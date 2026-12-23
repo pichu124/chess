@@ -3,12 +3,26 @@ import type { Quality } from '../lib/analysis'
 import { formatClock } from '../lib/clock'
 import { QUALITY } from '../lib/text'
 
-export function PlayerBar({ name, note, ms, active, children }: { name: string; note?: string; ms?: number | null; active?: boolean; children?: ReactNode }) {
+/** `ms` left as of `since`; it only falls while `on`. */
+export interface Ticking { ms: number; since: number; on: boolean }
+
+/** Ticks by itself, so the board and move list are not redrawn ten times a second. */
+function ClockFace({ ms, since, on }: Ticking) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!on) return
+    const t = setInterval(() => tick((n) => n + 1), 100)
+    return () => clearInterval(t)
+  }, [on])
+  const left = on ? Math.max(0, ms - Math.max(0, Date.now() - since)) : ms
+  return <div className={`clock${on ? ' on' : ''}${left < 20_000 ? ' low' : ''}`} role="timer">{formatClock(left)}</div>
+}
+
+export function PlayerBar({ name, note, clock }: { name: string; note?: string; clock?: Ticking | null }) {
   return (
     <div className="player">
       <div className="player-name"><strong>{name}</strong>{note && <span>{note}</span>}</div>
-      {children}
-      {ms != null && <div className={`clock${active ? ' on' : ''}${ms < 20_000 ? ' low' : ''}`} role="timer">{formatClock(ms)}</div>}
+      {clock && <ClockFace {...clock} />}
     </div>
   )
 }

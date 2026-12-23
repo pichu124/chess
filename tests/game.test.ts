@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { destsOf, isPromotion, outcomeOf, replay, toPgn, toSan, uciOf } from '../src/lib/game'
+import { destsOf, isPlayableFen, isPromotion, outcomeOf, replay, toPgn, toSan, uciOf } from '../src/lib/game'
 
 describe('game rules', () => {
   it('detects checkmate and the winner', () => {
@@ -42,5 +42,10 @@ describe('game rules', () => {
     expect(pgn).toContain('[White "Bạn"]')
     expect(pgn).toContain('[Date "2026.12.23"]')
     expect(pgn).toMatch(/1\. e4 e5 1-0/)
+  })
+  it('rejects positions where a king could be captured', () => {
+    expect(isPlayableFen('4k3/8/8/8/8/8/4R3/4K3 w - - 0 1')).toBe(false)
+    expect(isPlayableFen('4k3/8/8/8/8/8/4R3/4K3 b - - 0 1')).toBe(true)
+    expect(isPlayableFen('nonsense')).toBe(false)
   })
 })

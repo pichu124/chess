@@ -45,7 +45,7 @@ language sql stable set search_path = '' as $$
     'running', r.status = 'playing' and r.turn_at is not null,
     'status', r.status, 'result', r.result, 'reason', r.reason, 'drawOffer', r.draw_offer,
     'rematchOffer', r.rematch_offer, 'nextId', r.next_id, 'version', r.version,
-    'seat', private.seat(r, p_token), 'full', r.white_token is not null and r.black_token is not null)
+    'seat', private.seat(r, p_token), 'free', case when r.white_token is null then 'w' when r.black_token is null then 'b' end)
 $$;
 
 create or replace function private.new_id() returns text
@@ -89,19 +89,23 @@ begin
   return r;
 end $$;
 
-create or replace function private.finish(r private.rooms, p_result text, p_reason text) returns private.rooms
-language plpgsql volatile set search_path = '' as $$
-begin
-  r.status := 'over'; r.result := p_result; r.reason := p_reason; r.turn_at := null; r.draw_offer := null;
-  return private.save(r);
-end $$;
-
 -- Time left for the side to move, by the server's clock.
 create or replace function private.time_left(r private.rooms) returns integer
 language sql volatile set search_path = '' as $$
   select (case when cardinality(r.moves) % 2 = 0 then r.white_ms else r.black_ms end
     - case when r.turn_at is null then 0 else greatest(0, extract(epoch from clock_timestamp() - r.turn_at) * 1000) end)::integer
 $$;
+
+create or replace function private.finish(r private.rooms, p_result text, p_reason text) returns private.rooms
+language plpgsql volatile set search_path = '' as $$
+begin
+  if r.turn_at is not null then
+    if cardinality(r.moves) % 2 = 0 then r.white_ms := greatest(0, private.time_left(r));
+    else r.black_ms := greatest(0, private.time_left(r)); end if;
+  end if;
+  r.status := 'over'; r.result := p_result; r.reason := p_reason; r.turn_at := null; r.draw_offer := null;
+  return private.save(r);
+end $$;
 
 create or replace function public.create_room(p_token uuid, p_name text, p_base integer, p_inc integer, p_color text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
@@ -111,7 +115,9 @@ begin
     raise exception 'BAD_INPUT';
   end if;
   delete from private.rooms where created_at < now() - interval '7 days';
-  if (select count(*) from private.rooms where created_at > now() - interval '1 minute') >= 60 then
+  -- Tokens are free to make, so this slows abuse rather than stopping it.
+  if (select count(*) from private.rooms where created_at > now() - interval '1 minute' and p_token in (white_token, black_token)) >= 30
+     or (select count(*) from private.rooms where created_at > now() - interval '1 minute') >= 600 then
     raise exception 'TOO_MANY_ROOMS';
   end if;
   as_white := case p_color when 'w' then true when 'b' then false else random() < 0.5 end;
@@ -151,8 +157,9 @@ begin
 end $$;
 
 -- p_ply is how many moves the player saw. A stale or repeated request changes nothing.
--- p_result/p_reason are set when the move ends the game on the board.
-create or replace function public.play_move(p_id text, p_token uuid, p_ply integer, p_move text, p_result text default null, p_reason text default null)
+-- p_result/p_reason are set when the move ends the game on the board. p_bare: the opponent cannot
+-- mate, so if this move turns out to be too late the game is drawn instead of lost.
+create or replace function public.play_move(p_id text, p_token uuid, p_ply integer, p_move text, p_result text default null, p_reason text default null, p_bare boolean default false)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare r private.rooms := private.locked(p_id); me text; turn text; spare integer;
 begin
@@ -171,7 +178,9 @@ begin
   end if;
   spare := private.time_left(r);
   if spare <= 0 then
-    return private.view(private.finish(r, case me when 'w' then '0-1' else '1-0' end, 'timeout'), p_token);
+    if coalesce(p_bare, false) then r := private.finish(r, '1/2-1/2', 'timeout-insufficient');
+    else r := private.finish(r, case me when 'w' then '0-1' else '1-0' end, 'timeout'); end if;
+    return private.view(r, p_token);
   end if;
   if r.turn_at is not null then
     if me = 'w' then r.white_ms := spare + r.inc_ms; else r.black_ms := spare + r.inc_ms; end if;
@@ -222,8 +231,8 @@ end $$;
 revoke all on all tables in schema private from public;
 revoke execute on all functions in schema private from public;
 revoke execute on function public.create_room(uuid, text, integer, integer, text), public.join_room(text, uuid, text),
-  public.room_state(text, uuid), public.play_move(text, uuid, integer, text, text, text),
+  public.room_state(text, uuid), public.play_move(text, uuid, integer, text, text, text, boolean),
   public.room_action(text, uuid, text, boolean) from public;
 grant execute on function public.create_room(uuid, text, integer, integer, text), public.join_room(text, uuid, text),
-  public.room_state(text, uuid), public.play_move(text, uuid, integer, text, text, text),
+  public.room_state(text, uuid), public.play_move(text, uuid, integer, text, text, text, boolean),
   public.room_action(text, uuid, text, boolean) to anon, authenticated;

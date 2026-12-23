@@ -49,6 +49,15 @@ export function isPromotion(chess: Chess, from: string, to: string): boolean {
   return chess.moves({ square: from as Square, verbose: true }).some((m) => m.to === to && !!m.promotion)
 }
 
+/** False for unreadable positions and ones where the side to move could take the king. */
+export function isPlayableFen(fen: string): boolean {
+  try {
+    const chess = new Chess(fen)
+    const king = chess.findPiece({ type: 'k', color: opposite(chess.turn()) })[0]
+    return !!king && !chess.isAttacked(king, chess.turn())
+  } catch { return false }
+}
+
 export function toSan(moves: readonly string[], fen?: string): string[] {
   return replay(moves, fen).history()
 }

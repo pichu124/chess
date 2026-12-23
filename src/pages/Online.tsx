@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Board } from '../components/Board'
 import { Choice, ConfirmButton, MoveList, PlayerBar } from '../components/bits'
 import { timeoutOutcome } from '../lib/clock'
 import { type Color, opposite, outcomeOf, replay, toSan } from '../lib/game'
 import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legalPrefix, newer, onlineReady, roomAction, roomLink, roomState, sendMove, watchRoom } from '../lib/online'
-import { go } from '../lib/route'
+import { go, replaceWith } from '../lib/route'
 import { play } from '../lib/sound'
 import { store, useStore } from '../lib/store'
 import { REASON, TIME_CONTROLS, resultTitle } from '../lib/text'
@@ -22,6 +22,7 @@ export function Friends() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const open = useStore((s) => s.room)
   if (!onlineReady) {
     return (
       <div className="page narrow">
@@ -42,6 +43,7 @@ export function Friends() {
   return (
     <div className="page narrow setup">
       <h1>Chơi với bạn bè</h1>
+      {open && <div className="notice"><p>Bạn có một ván chưa xong.</p><a className="btn primary" href={`#/phong/${open}`}>Quay lại ván đang chơi</a></div>}
       <p>Tạo phòng rồi gửi link. Bạn của bạn mở link là chơi được, không cần tài khoản.</p>
       <NameField />
       <Choice label="Bạn cầm quân" value={color} onChange={setColor} options={[{ value: 'w', label: 'Trắng' }, { value: 'b', label: 'Đen' }, { value: 'random', label: 'Ngẫu nhiên' }]} />
@@ -97,8 +99,9 @@ function useRoom(id: string) {
     const send = async () => {
       const base = latest.current?.moves.slice(0, pending.ply) ?? []
       const o = outcomeOf(replay([...base, pending.move]))
+      const bare = timeoutOutcome(replay(base), base.length % 2 ? 'b' : 'w').reason === 'timeout-insufficient'
       while (!stopped) {
-        try { accept(await sendMove(id, pending.ply, pending.move, o?.result ?? null, o?.reason ?? null)); return }
+        try { accept(await sendMove(id, pending.ply, pending.move, o?.result ?? null, o?.reason ?? null, bare)); return }
         catch (e) {
           fail(e)
           if (e instanceof RoomError && !e.retry) return
@@ -121,41 +124,35 @@ export function Room({ id }: { id: string }) {
 
 function RoomView({ id }: { id: string }) {
   const { room, fatal, offline, pending, setPending, accept, act } = useRoom(id)
-  const [now, setNow] = useState(Date.now())
   const [view, setView] = useState<number | null>(null)
   const [joining, setJoining] = useState(false)
   const [joinError, setJoinError] = useState('')
   const [copied, setCopied] = useState(false)
   const s = room?.s
-  const claimed = useRef(0)
   const count = useRef<number | null>(null)
 
-  useEffect(() => {
-    if (!s?.running) return
-    const t = setInterval(() => setNow(Date.now()), 100)
-    return () => clearInterval(t)
-  }, [s?.running])
-
-  const received = s ? legalPrefix(s.moves) : []
+  const key = s?.moves.join(' ') ?? ''
+  const received = useMemo(() => legalPrefix(key ? key.split(' ') : []), [key])
   const broken = !!s && received.length < s.moves.length
-  const moves = pending && pending.ply === received.length ? [...received, pending.move] : received
-  const chess = replay(moves)
+  const moves = useMemo(() => (pending && pending.ply === received.length ? [...received, pending.move] : received), [received, pending])
+  const chess = useMemo(() => replay(moves), [moves])
+  const sans = useMemo(() => toSan(moves), [moves])
   const turn = chess.turn()
   // The clock belongs to whoever the server says is to move, even while our move is on its way.
   const serverTurn: Color = received.length % 2 ? 'b' : 'w'
-  const time = (c: Color) => {
-    if (!s) return null
-    const left = c === 'w' ? s.whiteMs : s.blackMs
-    return Math.max(0, s.running && c === serverTurn && !pending ? left - s.elapsedMs - Math.max(0, now - room.at) : left - (s.running && c === serverTurn ? s.elapsedMs : 0))
+  // It keeps falling until the server has our move, because that is how the server counts it.
+  const time = (c: Color) => s && {
+    ms: (c === 'w' ? s.whiteMs : s.blackMs) - (s.running && c === serverTurn ? s.elapsedMs : 0), since: room.at, on: s.running && c === serverTurn,
   }
 
-  // A side ran out of time: ask the server, whose clock decides.
-  const running = time(serverTurn)
+  // When a side runs out of time, ask the server, whose clock decides. Ask again if it says not yet.
   useEffect(() => {
-    if (!s?.running || !s.seat || pending || running !== 0 || now - claimed.current < 1000) return
-    claimed.current = now
-    void act('timeout', timeoutOutcome(chess, serverTurn).reason === 'timeout-insufficient')
-  }, [now, running])
+    if (!s?.running || !s.seat || pending || !room) return
+    const left = (serverTurn === 'w' ? s.whiteMs : s.blackMs) - s.elapsedMs - (Date.now() - room.at)
+    const claim = () => void act('timeout', timeoutOutcome(chess, serverTurn).reason === 'timeout-insufficient')
+    const t = setTimeout(claim, Math.max(left <= 0 ? 500 : 0, left) + 50)
+    return () => clearTimeout(t)
+  }, [room, pending])
 
   // Sounds, and saving the finished game.
   useEffect(() => {
@@ -169,7 +166,13 @@ function RoomView({ id }: { id: string }) {
     play('end')
     store.recordGame({ id: s.id, at: new Date().toISOString(), kind: 'friend', moves: received, white: s.white || 'Trắng', black: s.black || 'Đen', me: s.seat, result: s.result, reason: s.reason, rated: false })
   }, [s?.status])
-  useEffect(() => { if (s?.nextId && s.seat) go(`/phong/${s.nextId}`) }, [s?.nextId])
+  useEffect(() => { if (s?.nextId && s.seat) replaceWith(`/phong/${s.nextId}`) }, [s?.nextId])
+  // Remember an unfinished game so the Friends page can lead back to it.
+  const mine = !!s?.seat && s.status !== 'over'
+  useEffect(() => {
+    if (mine && store.get().room !== id) store.update(() => ({ room: id }))
+    if (!mine && (s || fatal) && store.get().room === id) store.update(() => ({ room: '' }))
+  }, [mine, !!s, fatal])
 
   if (fatal) return <div className="page narrow"><h1>Không vào được phòng</h1><p>{fatal}</p><a className="btn primary" href="#/ban-be">Tạo phòng mới</a></div>
   if (!s) return <div className="page narrow"><h1>Đang mở phòng…</h1>{offline && <p className="notice bad">Không kết nối được máy chủ. Đang thử lại.</p>}</div>
@@ -202,7 +205,7 @@ function RoomView({ id }: { id: string }) {
     return (
       <div className="page narrow setup">
         <h1>{s.white || s.black || 'Một người bạn'} mời bạn chơi</h1>
-        <p>Bạn cầm quân {s.white || !s.black ? (s.black ? 'Trắng' : 'Đen') : 'Trắng'}, {clockText}.</p>
+        <p>Bạn cầm quân {s.free === 'w' ? 'Trắng' : 'Đen'}, {clockText}.</p>
         <NameField />
         {joinError && <p className="notice bad" role="alert">{joinError}</p>}
         <button className="btn primary big" disabled={joining} onClick={() => void enter()}>{joining ? 'Đang vào…' : 'Vào chơi'}</button>
@@ -217,7 +220,7 @@ function RoomView({ id }: { id: string }) {
   const over = s.status === 'over'
   const ply = view ?? moves.length
   const live = ply === moves.length
-  const bar = (c: Color) => <PlayerBar name={nameOf(c)} note={c === me ? 'bạn' : undefined} ms={time(c)} active={!over && s.running && turn === c} />
+  const bar = (c: Color) => <PlayerBar name={nameOf(c)} note={c === me ? 'bạn' : undefined} clock={time(c)} />
 
   return (
     <div className="play">
@@ -252,7 +255,7 @@ function RoomView({ id }: { id: string }) {
             <div className="row"><button className="btn primary" onClick={() => void act('draw')}>Đồng ý hòa</button><button className="btn" onClick={() => void act('decline')}>Từ chối</button></div>
           </div>
         )}
-        <MoveList sans={toSan(moves)} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
+        <MoveList sans={sans} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
         {!live && <button className="btn" onClick={() => setView(null)}>Về thế hiện tại</button>}
         {!over && me && (
           <div className="row">

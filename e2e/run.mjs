@@ -115,6 +115,52 @@ const tests = {
     await page.getByRole('button', { name: /^Nf6/ }).click(); await saw(page, 'hỏng nặng'); await page.waitForTimeout(800); await shot(page, 'analysis-phone')
     return page
   },
+  async 'bot: engine download fails, then retry works; damaged links open'() {
+    const page = await open()
+    await page.route('**/engine/*.js', (r) => r.abort())
+    await page.goto(`${base}#/dau-may`)
+    await page.getByRole('button', { name: 'Trắng', exact: true }).click()
+    await page.getByRole('button', { name: 'Đấu tính điểm' }).click()
+    await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await move(page, 'e2e4')
+    await saw(page, 'Máy chơi không khởi động được')
+    await page.unroute('**/engine/*.js')
+    await page.getByRole('button', { name: 'Thử lại' }).click()
+    await page.locator('.moves .mv').nth(1).waitFor()
+    await page.goto(`${base}#/the-co/%`); await saw(page, 'Giải bài tiếp theo')
+    await page.goto(`${base}#/phan-tich?fen=${encodeURIComponent('4k3/8/8/8/8/8/4R3/4K3 w - - 0 1')}`); await saw(page, 'Không mở được ván này')
+    page.problems.length = 0 // the blocked download itself is reported as a page error
+    return page
+  },
+  async 'rush: a network drop pauses loading, not the run'() {
+    const page = await open()
+    let fail = true
+    await page.route('**/puzzles/*.json', (r) => (fail ? r.abort() : r.continue()))
+    await page.goto(`${base}#/tinh-gio/3`); await page.getByRole('button', { name: 'Bắt đầu' }).click()
+    await saw(page, 'Đang thử lại…')
+    assert.equal(await page.locator('.rush').count(), 0, 'clock must not start without a puzzle')
+    fail = false
+    await page.locator('.rush').waitFor(); assert.equal(await page.getByText('Đang thử lại…').count(), 0)
+    return page
+  },
+  async 'online: nameless host with Black, clock while offline, way back in'() {
+    const a = await open(), b = await open()
+    await a.goto(`${base}#/ban-be`)
+    await a.getByRole('button', { name: 'Đen', exact: true }).click(); await a.getByRole('button', { name: 'Tạo phòng' }).click()
+    const link = await a.locator('.link-box').inputValue()
+    await b.goto(link); await saw(b, /cầm quân Trắng/); await b.getByRole('button', { name: 'Vào chơi' }).click()
+    await b.waitForSelector('.orientation-white'); await a.waitForSelector('.orientation-black')
+    await move(b, 'e2e4'); await a.locator('.moves .mv').nth(0).waitFor(); await move(a, 'e7e5'); await b.locator('.moves .mv').nth(1).waitFor()
+    await b.goto(`${base}#/ban-be`); await b.getByText('Quay lại ván đang chơi').click(); await b.locator('.moves .mv').nth(1).waitFor()
+    await b.waitForTimeout(1500)
+    // Drop only this player's connection: their clock must keep falling after the move.
+    await b.route('**/rpc/*', (r) => r.abort())
+    await move(b, 'g1f3'); await saw(b, 'Mất kết nối')
+    const clock = async () => { const [m, s] = (await b.locator('.clock.on').innerText()).split(':').map(Number); return m * 60 + s }
+    const first = await clock(); await b.waitForTimeout(2200); assert.ok(await clock() < first, 'clock froze while offline')
+    await b.unroute('**/rpc/*'); await a.locator('.moves .mv').nth(2).waitFor()
+    return b
+  },
   async 'online: invite, play, lost connection, reload, draw, rematch, mate'() {
     const a = await open(), b = await open({ viewport: { width: 375, height: 740 }, hasTouch: true })
     await a.goto(`${base}#/ban-be`)
@@ -142,6 +188,7 @@ const tests = {
     const game = [[b, 'f2f3'], [a, 'e7e5'], [b, 'g2g4'], [a, 'd8h4']]
     for (const [i, [who, m]] of game.entries()) { await move(who, m); await count(who === a ? b : a, i + 1) }
     await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await shot(a, 'room-mate')
+    await a.goBack(); await saw(a, 'Tạo phòng'); assert.notEqual(a.url(), link, 'Back must not bounce through the old room')
     assert.deepEqual(b.problems, [])
     return a
   },

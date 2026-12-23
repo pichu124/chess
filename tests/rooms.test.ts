@@ -10,8 +10,8 @@ let db: PGlite
 const call = async (sql: string, args: unknown[]) => (await db.query<{ r: RoomState }>(`select ${sql} as r`, args)).rows[0]!.r
 const create = (color = 'w', base = 300, inc = 2, token = A) => call('create_room($1,$2,$3,$4,$5)', [token, 'An', base, inc, color])
 const join = (id: string, token = B, name = 'Bình') => call('join_room($1,$2,$3)', [id, token, name])
-const move = (id: string, t: string, ply: number, m: string, result: string | null = null, reason: string | null = null) =>
-  call('play_move($1,$2,$3,$4,$5,$6)', [id, t, ply, m, result, reason])
+const move = (id: string, t: string, ply: number, m: string, result: string | null = null, reason: string | null = null, bare = false) =>
+  call('play_move($1,$2,$3,$4,$5,$6,$7)', [id, t, ply, m, result, reason, bare])
 const act = (id: string, t: string, a: string, bare = false) => call('room_action($1,$2,$3,$4)', [id, t, a, bare])
 const state = (id: string, t: string | null) => call('room_state($1,$2)', [id, t])
 const elapse = (id: string, ms: number) => db.query(`reset role`).then(() => db.query(
@@ -28,9 +28,9 @@ beforeAll(async () => {
 describe('rooms', () => {
   it('seats two players and turns away a third', async () => {
     const r = await create('b')
-    expect(r).toMatchObject({ status: 'waiting', seat: 'b', black: 'An', full: false })
+    expect(r).toMatchObject({ status: 'waiting', seat: 'b', black: 'An', free: 'w' })
     expect(r.id).toMatch(/^[a-z2-9]{8}$/)
-    expect(await join(r.id)).toMatchObject({ status: 'playing', seat: 'w', white: 'Bình' })
+    expect(await join(r.id)).toMatchObject({ status: 'playing', seat: 'w', white: 'Bình', free: null })
     await expect(join(r.id, C)).rejects.toThrow('ROOM_FULL')
     expect((await state(r.id, C)).seat).toBeNull()
   })
@@ -71,6 +71,23 @@ describe('rooms', () => {
   it('refuses a move sent after time ran out', async () => {
     const id = await started(); await elapse(id, 301_000)
     expect(await move(id, A, 2, 'g1f3')).toMatchObject({ status: 'over', result: '0-1', moves: ['e2e4', 'e7e5'] })
+  })
+  it('draws when a late move meets an opponent who cannot mate', async () => {
+    const id = await started(); await elapse(id, 301_000)
+    expect(await move(id, A, 2, 'g1f3', null, null, true)).toMatchObject({ status: 'over', result: '1/2-1/2', reason: 'timeout-insufficient' })
+  })
+  it('keeps the time that was left when the game ended', async () => {
+    const id = await started(); await elapse(id, 60_000)
+    const s = await act(id, B, 'resign')
+    expect(s.whiteMs).toBeGreaterThan(239_000)
+    expect(s.whiteMs).toBeLessThanOrEqual(240_000)
+    const late = await started(); await elapse(late, 301_000)
+    expect((await act(late, B, 'timeout')).whiteMs).toBe(0)
+  })
+  it('limits rooms per person', async () => {
+    const D = '44444444-4444-4444-8444-444444444444'
+    for (let i = 0; i < 30; i++) await create('w', 300, 0, D)
+    await expect(create('w', 300, 0, D)).rejects.toThrow('TOO_MANY_ROOMS')
   })
   it('draws by agreement; an offer lapses when the other side moves', async () => {
     const id = await started()

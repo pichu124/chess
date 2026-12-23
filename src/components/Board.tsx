@@ -45,7 +45,7 @@ export function Board({ chess, orientation, movable, lastMove, onMove, shapes, m
     return () => api.current?.destroy()
   }, [])
 
-  useEffect(() => { setPromo(null) }, [fen])
+  useEffect(() => { setPromo(null) }, [fen, movable])
 
   // Runs on every render: chessground keeps its own piece state and must follow ours.
   useLayoutEffect(() => {

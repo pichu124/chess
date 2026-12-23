@@ -6,7 +6,7 @@ import { Board } from '../components/Board'
 import { MoveList } from '../components/bits'
 import { type GameReport, type Quality, analyseGame, winPercent } from '../lib/analysis'
 import { type Line, getEngine, isAbort } from '../lib/engine'
-import { type Color, START_FEN, replay, toPgn, toSan, uciOf } from '../lib/game'
+import { type Color, START_FEN, isPlayableFen, replay, toPgn, toSan, uciOf } from '../lib/game'
 import { loadBook } from '../lib/openings'
 import { go } from '../lib/route'
 import { store } from '../lib/store'
@@ -24,7 +24,7 @@ export function AnalysisPage({ id, query }: { id?: string; query: URLSearchParam
       const g = store.get().games.find((x) => x.id === id)
       return g ? { ...g, date: g.at, title: resultTitle(g.result, g.reason, g.me) + `, ${REASON[g.reason]}` } : null
     }
-    if (!fen) return null
+    if (!fen || !isPlayableFen(fen)) return null
     try {
       const moves = query.get('nuoc')?.split('_').filter(Boolean) ?? []
       replay(moves, fen)
@@ -44,6 +44,7 @@ function Import({ missing, onOpen }: { missing: boolean; onOpen: (s: Subject) =>
     const chess = new Chess()
     try {
       if (/^[1-8pnbrqkPNBRQK/]+ [wb] /.test(raw)) {
+        if (!isPlayableFen(raw)) throw new Error('unplayable')
         chess.load(raw)
         return onOpen({ moves: [], fen: chess.fen(), white: 'Trắng', black: 'Đen', me: chess.turn(), title: 'Phân tích thế cờ' })
       }
@@ -53,12 +54,12 @@ function Import({ missing, onOpen }: { missing: boolean; onOpen: (s: Subject) =>
       const h = chess.getHeaders()
       const start = history[0]!.before
       onOpen({ moves: history.map(uciOf), fen: start === START_FEN ? undefined : start, white: h.White || 'Trắng', black: h.Black || 'Đen', me: null, result: h.Result ?? undefined, title: 'Ván đã nhập' })
-    } catch { setError('Không đọc được. Dán nguyên phần PGN (danh sách nước đi) hoặc một dòng FEN.') }
+    } catch { setError('Không đọc được. Dán nguyên phần PGN (danh sách nước đi) hoặc một dòng FEN hợp lệ.') }
   }
   return (
     <div className="page narrow">
       <h1>Phân tích</h1>
-      {missing && <p className="notice bad">Không tìm thấy ván này trên thiết bị. Ván chỉ được lưu trên trình duyệt đã chơi.</p>}
+      {missing && <p className="notice bad">Không mở được ván này. Ván chỉ được lưu trên trình duyệt đã chơi, và link có thể đã hỏng.</p>}
       <label htmlFor="pgn">Dán PGN hoặc FEN. Trên chess.com, mở ván đấu rồi chọn Chia sẻ, PGN.</label>
       <textarea id="pgn" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="1. e4 e5 2. Nf3 Nc6 …" />
       {error && <p className="notice bad" role="alert">{error}</p>}

@@ -24,7 +24,7 @@ describe('win chances', () => {
 })
 
 describe('classify', () => {
-  const base = { before: 55, after: 55, second: 50 as number | null, isBest: true, inBook: false, onlyMove: false, sacrifice: false }
+  const base = { before: 55, after: 55, second: 50 as number | null, isBest: true, inBook: false, onlyMove: false, sacrifice: false, obvious: false }
   it('names each quality', () => {
     expect(classify({ ...base, inBook: true })).toBe('book')
     expect(classify(base)).toBe('best')
@@ -35,6 +35,19 @@ describe('classify', () => {
     expect(classify({ ...base, isBest: false, after: 47 })).toBe('inaccuracy')
     expect(classify({ ...base, isBest: false, after: 41 })).toBe('mistake')
     expect(classify({ ...base, isBest: false, after: 20 })).toBe('blunder')
+  })
+  it('does not call a plain recapture great', () => {
+    expect(classify({ ...base, second: 20, obvious: true })).toBe('best')
+  })
+  it('spots recaptures in a real game', async () => {
+    // 1.e4 d5 2.exd5 Qxd5: the only good move, but anyone would find it.
+    const moves = ['e2e4', 'd7d5', 'e4d5', 'd8d5']
+    const engine: Searcher = { search: async (pos) => {
+      const best = moves[pos.moves.length] ?? 'b1c3'
+      return { best, lines: [{ depth: 9, multipv: 1, cp: 0, mate: null, pv: [best] }, { depth: 9, multipv: 2, cp: -300, mate: null, pv: ['a2a3'] }] }
+    } }
+    const r = await analyseGame(moves, engine, { book: {} })
+    expect(r.moves[3]!.quality).toBe('best')
   })
   it('never praises a forced move', () => {
     expect(classify({ ...base, second: null, onlyMove: true })).toBe('forced')

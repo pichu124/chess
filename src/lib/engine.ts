@@ -20,11 +20,12 @@ export function parseInfo(text: string): Line | null {
   }
 }
 
-export interface EnginePort { post(cmd: string): void; onmessage: ((line: string) => void) | null; close(): void }
+export interface EnginePort { post(cmd: string): void; onmessage: ((line: string) => void) | null; onerror?: (() => void) | null; close(): void }
 
 export function workerPort(): EnginePort {
   const worker = new Worker(`${import.meta.env.BASE_URL}engine/stockfish-19-lite-single.js`)
-  const port: EnginePort = { post: (c) => worker.postMessage(c), onmessage: null, close: () => worker.terminate() }
+  const port: EnginePort = { post: (c) => worker.postMessage(c), onmessage: null, onerror: null, close: () => worker.terminate() }
+  worker.onerror = () => port.onerror?.()
   worker.onmessage = (e) => { for (const l of String(e.data).split('\n')) port.onmessage?.(l) }
   return port
 }
@@ -36,14 +37,16 @@ export const isAbort = (e: unknown) => e instanceof DOMException && e.name === '
 export class Engine {
   private port: EnginePort | null = null
   private listener: ((line: string) => void) | null = null
+  private fail: ((e: Error) => void) | null = null
   private queue: Promise<unknown> = Promise.resolve()
   private options = new Map<string, string>()
 
-  constructor(private readonly open: () => EnginePort = workerPort) {}
+  constructor(private readonly open: () => EnginePort = workerPort, private readonly startTimeout = 45_000) {}
 
   private wait(command: string, done: (line: string) => boolean): Promise<void> {
-    return new Promise((resolve) => {
-      this.listener = (l) => { if (done(l)) { this.listener = null; resolve() } }
+    return new Promise((resolve, reject) => {
+      this.fail = reject
+      this.listener = (l) => { if (done(l)) { this.listener = null; this.fail = null; resolve() } }
       this.port!.post(command)
     })
   }
@@ -51,7 +54,18 @@ export class Engine {
     if (this.port) return
     this.port = this.open()
     this.port.onmessage = (l) => this.listener?.(l)
-    await this.wait('uci', (l) => l.startsWith('uciok'))
+    this.port.onerror = () => this.crash()
+    // A download that stalls gives no error, so a silent start also counts as a failure.
+    const timer = setTimeout(() => this.crash(), this.startTimeout)
+    try { await this.wait('uci', (l) => l.startsWith('uciok')) } finally { clearTimeout(timer) }
+  }
+  /** Drops the broken engine so the next search starts a new one. */
+  private crash() {
+    const fail = this.fail
+    this.fail = null
+    this.listener = null
+    this.close()
+    fail?.(new Error('Engine failed'))
   }
   private set(name: string, value: string) {
     if (this.options.get(name) === value) return

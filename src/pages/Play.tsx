@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { Board } from '../components/Board'
 import { Choice, ConfirmButton, MoveList, PlayerBar } from '../components/bits'
 import { winPercent } from '../lib/analysis'
-import { type Clock, flagged, newClock, press, remaining, stop, timeoutOutcome } from '../lib/clock'
+import { type Clock, newClock, press, remaining, stop, timeoutOutcome } from '../lib/clock'
 import { getEngine, isAbort } from '../lib/engine'
 import { type Color, type Outcome, opposite, outcomeOf, replay, toSan, winFor } from '../lib/game'
 import { LEVELS, nearestLevel } from '../lib/levels'
@@ -81,7 +81,6 @@ function Setup({ onStart }: { onStart: (c: Config) => void }) {
 
 function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => void }) {
   const { moves, clock, outcome, me, level, training } = game
-  const [now, setNow] = useState(Date.now())
   const [view, setView] = useState<number | null>(null)
   const [hint, setHint] = useState<{ ply: number; move: string; full: boolean } | null>(null)
   const [warn, setWarn] = useState<{ ply: number; loss: number } | null>(null)
@@ -90,8 +89,10 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
   /** Eval before our move, so a blunder can be spotted right after it. */
   const evalBefore = useRef<{ ply: number; win: number; best: string } | null>(null)
   const accepted = useRef(-1)
-  const chess = replay(moves)
+  const chess = useMemo(() => replay(moves), [moves])
+  const sans = useMemo(() => toSan(moves), [moves])
   const turn = chess.turn()
+  const them = opposite(me)
   const myTurn = turn === me && !outcome
   const ply = view ?? moves.length
   const live = ply === moves.length
@@ -104,24 +105,27 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
     })
     return { ...g, outcome: o, clock: g.clock && stop(g.clock, Date.now()) }
   }
+  const flagFall = () => setGame(finish(game, timeoutOutcome(chess, me)))
   const apply = (uci: string) => {
+    if (outcome) return
+    if (clock && turn === me && remaining(clock, me, Date.now()) <= 0) return flagFall()
     const next = replay([...moves, uci])
     const last = next.history({ verbose: true }).at(-1)!
     play(last.captured ? 'capture' : 'move')
     const g: Game = { ...game, moves: [...moves, uci], clock: clock && press(clock, Date.now()) }
+    // A locked phone or a slow first download must not cost the machine the game.
+    if (g.clock && turn === them) g.clock[them] = Math.max(g.clock[them], 1000)
     const o = outcomeOf(next)
     setHint(null); setView(null)
     setGame(o ? finish(g, o) : g)
   }
 
-  // Clock.
+  // Only the person can lose on time; the machine always answers.
   useEffect(() => {
-    if (!clock || outcome) return
-    const t = setInterval(() => setNow(Date.now()), 100)
-    return () => clearInterval(t)
+    if (!clock || outcome || clock.running !== me) return
+    const t = setTimeout(flagFall, remaining(clock, me, Date.now()))
+    return () => clearTimeout(t)
   }, [clock, outcome])
-  const lost = clock && !outcome ? flagged(clock, now) : null
-  useEffect(() => { if (lost) setGame(finish(game, timeoutOutcome(chess, lost))) }, [lost])
 
   // Training: judge our move, then let the machine answer.
   useEffect(() => {
@@ -187,20 +191,18 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
     } catch { setError('Chưa lấy được gợi ý. Thử lại sau giây lát.') }
   }
 
-  const shown = live ? chess : replay(moves.slice(0, ply))
+  const shown = useMemo(() => (live ? chess : replay(moves.slice(0, ply))), [chess, live, ply])
   const activeHint = hint && hint.ply === moves.length && live ? hint : null
   const shapes: DrawShape[] = activeHint?.full ? [{ orig: activeHint.move.slice(0, 2) as Key, dest: activeHint.move.slice(2, 4) as Key, brush: 'green' }] : []
-  const time = (c: Color) => (clock ? remaining(clock, c, Math.max(now, clock.since)) : null)
-  const them = opposite(me)
-  const sans = toSan(moves)
+  const time = (c: Color) => clock && { ms: clock[c], since: clock.since, on: clock.running === c }
 
   return (
     <div className="play">
       <div className="play-board">
-        <PlayerBar name={`Máy ${level}`} note={!outcome && turn === them && !warn ? 'đang nghĩ…' : undefined} ms={time(them)} active={turn === them && !outcome} />
+        <PlayerBar name={`Máy ${level}`} note={!outcome && turn === them && !warn ? 'đang nghĩ…' : undefined} clock={time(them)} />
         <Board chess={shown} orientation={me} movable={myTurn && live ? me : null} lastMove={moves[ply - 1]} onMove={apply} shapes={shapes}
           marks={activeHint ? { [activeHint.move.slice(0, 2)]: 'hint' } : warn && live ? { [moves.at(-1)!.slice(2, 4)]: 'bad' } : undefined} />
-        <PlayerBar name="Bạn" ms={time(me)} active={myTurn} />
+        <PlayerBar name="Bạn" clock={time(me)} />
       </div>
       <aside className="play-side">
         {outcome && (

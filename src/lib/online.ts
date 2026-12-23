@@ -7,7 +7,7 @@ export interface RoomState {
   whiteMs: number; blackMs: number; elapsedMs: number; running: boolean
   status: 'waiting' | 'playing' | 'over'; result: Result | null; reason: EndReason | null
   drawOffer: Color | null; rematchOffer: Color | null; nextId: string | null
-  version: number; seat: Color | null; full: boolean
+  version: number; seat: Color | null; free: Color | null
 }
 export type RoomAction = 'resign' | 'draw' | 'decline' | 'timeout' | 'rematch'
 
@@ -63,8 +63,8 @@ export const createRoom = (name: string, base: number, inc: number, color: Color
   rpc('create_room', { p_token: seatToken(), p_name: name, p_base: base, p_inc: inc, p_color: color })
 export const joinRoom = (id: string, name: string) => rpc('join_room', { p_id: id, p_token: seatToken(), p_name: name })
 export const roomState = (id: string) => rpc('room_state', { p_id: id, p_token: seatToken() })
-export const sendMove = (id: string, ply: number, move: string, result: Result | null, reason: EndReason | null) =>
-  rpc('play_move', { p_id: id, p_token: seatToken(), p_ply: ply, p_move: move, p_result: result, p_reason: reason })
+export const sendMove = (id: string, ply: number, move: string, result: Result | null, reason: EndReason | null, bare: boolean) =>
+  rpc('play_move', { p_id: id, p_token: seatToken(), p_ply: ply, p_move: move, p_result: result, p_reason: reason, p_bare: bare })
 export const roomAction = (id: string, action: RoomAction, bare = false) =>
   rpc('room_action', { p_id: id, p_token: seatToken(), p_action: action, p_bare: bare })
 

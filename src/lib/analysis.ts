@@ -39,14 +39,16 @@ export function gameAccuracy(list: number[]): number | null {
 export interface QualityInput {
   before: number; after: number; second: number | null
   isBest: boolean; inBook: boolean; onlyMove: boolean; sacrifice: boolean
+  /** A recapture, or taking something undefended: right, but easy to see. */
+  obvious: boolean
 }
-export function classify({ before, after, second, isBest, inBook, onlyMove, sacrifice }: QualityInput): Quality {
+export function classify({ before, after, second, isBest, inBook, onlyMove, sacrifice, obvious }: QualityInput): Quality {
   if (inBook) return 'book'
   if (onlyMove) return 'forced'
   const loss = before - after
   if (isBest || loss <= 0) {
     if (sacrifice && after >= 45) return 'brilliant'
-    if (second !== null && before - second >= 15 && before >= 40) return 'great'
+    if (!obvious && second !== null && before - second >= 15 && before >= 40) return 'great'
     return 'best'
   }
   if (loss < 2) return 'excellent'
@@ -102,10 +104,11 @@ export async function analyseGame(moves: readonly string[], engine: Searcher, op
       evalMover = l ? { cp: l.cp === null ? null : -l.cp, mate: l.mate === null ? null : -l.mate } : { cp: 0, mate: null }
       after = winPercent(evalMover)
     }
+    const obvious = !!move.captured && (moves[i - 1]?.slice(2, 4) === move.to || !chess.attackers(move.to, chess.turn()).length)
     const isBest = moves[i] === best || chess.isCheckmate()
     const quality = classify({
       before, after: isBest ? Math.max(after, before) : after, second: second ? winPercent(second) : null, isBest,
-      inBook: !fen && !!book[bookKey(chess)], onlyMove: legal === 1, sacrifice: isBest && !chess.isCheckmate() && isSacrifice(chess, move),
+      inBook: !fen && !!book[bookKey(chess)], onlyMove: legal === 1, sacrifice: isBest && !chess.isCheckmate() && isSacrifice(chess, move), obvious,
     })
     const sign = color === 'w' ? 1 : -1
     const flip = (v: number | null) => (v === null ? null : v * sign || 0)

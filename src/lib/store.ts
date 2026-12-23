@@ -39,12 +39,14 @@ export interface AppState {
   daily: Record<string, 'solved' | 'failed'>
   rush: { three: number; five: number }
   sound: boolean
+  /** Friend game still open on this device. */
+  room: string
 }
 
 const fresh = (): AppState => ({
   name: '', puzzleRating: START_RATING, puzzleCount: 0, puzzleSolved: 0, puzzleHistory: [],
   gameRating: START_RATING, gameCount: 0, gameHistory: [], games: [], seen: [], mistakes: [],
-  days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true,
+  days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true, room: '',
 })
 
 /** Keeps each saved field only when its type matches, so damaged data never stops the app. */

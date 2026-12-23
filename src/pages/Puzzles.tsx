@@ -137,6 +137,7 @@ export function Rush({ minutes }: { minutes: 3 | 5 }) {
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null)
   const [error, setError] = useState('')
   const [over, setOver] = useState(false)
+  const [loading, setLoading] = useState(false)
   const used = useRef<string[]>([])
   const level = useRef(START)
   const alive = useRef(false)
@@ -145,21 +146,30 @@ export function Rush({ minutes }: { minutes: 3 | 5 }) {
   const strikes = log.length - solved
   const left = run ? run.ends - now : minutes * 60_000
 
+  /** Keeps trying while the run is alive: a network drop must not throw the run away. */
   const next = async () => {
-    try {
-      const p = await nextPuzzle(level.current, used.current)
-      if (!alive.current) return
-      used.current.push(p.id)
-      setPuzzle(p)
-    } catch { if (alive.current) setError('Không tải được thế cờ. Kiểm tra mạng rồi thử lại.') }
+    while (alive.current) {
+      try {
+        const p = await nextPuzzle(level.current, used.current)
+        if (!alive.current) return
+        used.current.push(p.id)
+        setError(''); setPuzzle(p)
+        return
+      } catch {
+        if (!alive.current) return
+        setError('Không tải được thế cờ. Đang thử lại…')
+        await new Promise((r) => setTimeout(r, 1500))
+      }
+    }
   }
   const start = async () => {
     alive.current = true
     used.current = store.get().seen.slice(0, 500)
     level.current = START
-    setLog([]); setOver(false); setError(''); setPuzzle(null)
+    setLog([]); setOver(false); setError(''); setPuzzle(null); setLoading(true)
     const before = store.get().rush[field]
     await next()
+    setLoading(false)
     // The clock starts once the first puzzle is on the board, not while it downloads.
     if (alive.current) { setNow(Date.now()); setRun({ ends: Date.now() + minutes * 60_000, before }) }
   }
@@ -207,7 +217,7 @@ export function Rush({ minutes }: { minutes: 3 | 5 }) {
         )}
         {log.length > 0 && <ul className="marks" aria-label="Kết quả từng bài">{log.map((l) => <li key={l.id} className={l.ok ? 'ok' : 'no'}>{l.ok ? '✓' : '✕'} {l.rating}</li>)}</ul>}
         {error && <div className="notice bad"><p>{error}</p></div>}
-        {(!run || over || error) && (
+        {!loading && (!run || over) && (
           <div className="row">
             <button className="btn primary" onClick={() => { setRun(null); void start() }}>{over ? 'Chơi lại' : 'Bắt đầu'}</button>
             {over && strikes > 0 && <button className="btn" onClick={() => go('/the-co/on-tap')}>Ôn bài sai</button>}

@@ -44,6 +44,7 @@ describe('levels', () => {
 /** Minimal scripted UCI engine. */
 class FakePort implements EnginePort {
   onmessage: ((line: string) => void) | null = null
+  onerror: (() => void) | null = null
   sent: string[] = []
   hold = false
   post(cmd: string) {
@@ -83,5 +84,19 @@ describe('Engine', () => {
     const ctl = new AbortController(); ctl.abort()
     await expect(e.search({ moves: [] }, { depth: 4, signal: ctl.signal })).rejects.toThrow(/abort/i)
     expect(port.sent.some((c) => c.startsWith('go'))).toBe(false)
+  })
+  it('reports a failed start and recovers on the next try', async () => {
+    let opened = 0
+    const e = new Engine(() => {
+      const port = new FakePort()
+      if (opened++ === 0) port.post = () => queueMicrotask(() => port.onerror?.())
+      return port
+    })
+    await expect(e.search({ moves: [] }, { depth: 4 })).rejects.toThrow(/engine/i)
+    expect((await e.search({ moves: [] }, { depth: 4 })).best).toBe('e2e4')
+  })
+  it('gives up when the engine never answers', async () => {
+    const e = new Engine(() => { const port = new FakePort(); port.post = () => {}; return port }, 20)
+    await expect(e.search({ moves: [] }, { depth: 4 })).rejects.toThrow(/engine/i)
   })
 })
