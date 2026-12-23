@@ -1,0 +1,36 @@
+/** Gạch bông: each tactic is drawn as the geometry of the idea on a floor tile. */
+const GLYPH: Record<string, string> = {
+  fork: 'M20 31V22M20 22L9 10M20 22L31 10', pin: 'M7 20h26M20 13v14M31 14v12', skewer: 'M8 32L32 8M13 19l8 8M21 11l8 8',
+  discoveredAttack: 'M7 28h26M20 23L20 8M15 13l5-5 5 5', sacrifice: 'M20 7v26M12 15h16M14 33h12', deflection: 'M8 30L20 18V7M20 18l12 6',
+  attraction: 'M20 8v9M20 32v-9M8 20h9M32 20h-9', hangingPiece: 'M20 7v11M14 24a6 6 0 1 0 12 0 6 6 0 1 0-12 0', trappedPiece: 'M10 10h20v20H10zM17 17h6v6h-6z',
+  intermezzo: 'M8 20h7M25 20h7M20 9v22', defensiveMove: 'M10 9h20v11c0 6-5 10-10 12-5-2-10-6-10-12z', quietMove: 'M9 20c4-7 7-7 11 0s7 7 11 0',
+  mateIn1: 'M20 9v22', mateIn2: 'M15 9v22M25 9v22', mateIn3: 'M11 9v22M20 9v22M29 9v22',
+  backRankMate: 'M8 10h24M12 20h4M18 20h4M24 20h4M20 10v0', smotheredMate: 'M11 11h18v18H11zM20 20v11h7', exposedKing: 'M20 7v10M15 12h10M11 32c0-8 4-12 9-12s9 4 9 12',
+  pawnEndgame: 'M16 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0M20 17l-6 14h12z', rookEndgame: 'M12 9v7h16V9M20 9v7M14 16v15h12V16', queenEndgame: 'M9 12l5 18h12l5-18-7 8-4-11-4 11z',
+  bishopEndgame: 'M20 8c-6 6-7 13-3 18h6c4-5 3-12-3-18M13 31h14M20 14v6', knightEndgame: 'M12 9v14h16v8', promotion: 'M20 32V10M12 18l8-8 8 8M10 7h20',
+}
+
+export function ThemeTile({ id }: { id: string }) {
+  return (
+    <svg className="tile" viewBox="0 0 40 40" aria-hidden="true">
+      <path className="tile-bg" d="M0 0h40v40H0z" />
+      <path className="tile-corner" d="M0 0h9A9 9 0 0 1 0 9zM40 0v9a9 9 0 0 1-9-9zM0 40v-9a9 9 0 0 1 9 9zM40 40h-9a9 9 0 0 1 9-9z" />
+      <path className="tile-line" d={GLYPH[id] ?? 'M10 20h20M20 10v20'} />
+    </svg>
+  )
+}
+
+const DAY = 86_400_000
+/** The last five weeks as a floor: every day of practice lays one tile. */
+export function StreakFloor({ days, dayKey }: { days: Record<string, number>; dayKey: (d: Date) => string }) {
+  const noon = new Date(); noon.setHours(12, 0, 0, 0)
+  const cells = Array.from({ length: 35 }, (_, i) => new Date(noon.getTime() - (34 - i) * DAY))
+  return (
+    <div className="floor" role="img" aria-label={`${cells.filter((d) => days[dayKey(d)]).length} ngày luyện trong 5 tuần qua`}>
+      {cells.map((d) => {
+        const n = days[dayKey(d)] ?? 0
+        return <span key={dayKey(d)} className={n ? 'laid' : ''} title={`${d.toLocaleDateString('vi-VN')}: ${n ? `${n} lượt luyện` : 'chưa luyện'}`} />
+      })}
+    </div>
+  )
+}

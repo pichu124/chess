@@ -1,0 +1,32 @@
+// Stands in for Supabase in tests: the real migration on PGlite behind the same RPC URLs.
+// Live signals are not offered, so the app also proves it works on polling alone.
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { PGlite } from '@electric-sql/pglite'
+
+export async function startFake(port) {
+  const db = new PGlite()
+  await db.exec('create role anon; create role authenticated; grant usage on schema public to anon, authenticated;')
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261223000000_rooms.sql', import.meta.url), 'utf8'))
+  await db.exec('set role anon')
+  const state = { down: false }
+  const server = createServer(async (req, res) => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-type': 'application/json' }
+    if (state.down) return req.socket.destroy()
+    if (req.method === 'OPTIONS') return res.writeHead(204, headers).end()
+    const fn = /^\/rest\/v1\/rpc\/(\w+)$/.exec(req.url)?.[1]
+    if (!fn) return res.writeHead(404, headers).end('{}')
+    let body = ''
+    for await (const c of req) body += c
+    const args = Object.entries(JSON.parse(body))
+    const list = args.map(([k], i) => `${k} => $${i + 1}`).join(', ')
+    try {
+      const { rows } = await db.query(`select public.${fn}(${list}) as r`, args.map(([, v]) => v))
+      res.writeHead(200, headers).end(JSON.stringify(rows[0].r))
+    } catch (e) {
+      res.writeHead(400, headers).end(JSON.stringify({ message: e.message, code: 'P0001' }))
+    }
+  })
+  await new Promise((r) => server.listen(port, r))
+  return { state, close: () => server.close() }
+}

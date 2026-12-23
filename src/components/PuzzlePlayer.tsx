@@ -1,0 +1,107 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { DrawShape } from 'chessground/draw'
+import type { Key } from 'chessground/types'
+import { play } from '../lib/sound'
+import { type Puzzle, PuzzleSession } from '../lib/puzzles'
+import { themeName } from '../lib/text'
+import { Board } from './Board'
+
+const REPLY_DELAY = 450
+
+export interface Finish { solved: boolean }
+export interface PuzzleView {
+  status: 'playing' | 'wrong' | 'solved' | 'shown'
+  side: 'w' | 'b'
+  /** The first result is final; later tries are only for learning. */
+  settled: boolean
+  hint: () => void
+  show: () => void
+}
+
+/** Runs one puzzle on a board. `onFinish` fires once, with the result that counts. */
+export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish) => void, opts: { stopOnWrong?: boolean; paused?: boolean } = {}) {
+  const session = useMemo(() => (puzzle ? new PuzzleSession(puzzle) : null), [puzzle])
+  const [status, setStatus] = useState<PuzzleView['status']>('playing')
+  const [hints, setHints] = useState(0)
+  const [busy, setBusy] = useState(true)
+  const [, redraw] = useState(0)
+  const settled = useRef<string | null>(null)
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  const finish = useRef(onFinish)
+  finish.current = onFinish
+
+  const later = (ms: number, fn: () => void) => { timers.current.push(setTimeout(fn, ms)) }
+  const settle = (solved: boolean) => {
+    if (!puzzle || settled.current === puzzle.id) return
+    settled.current = puzzle.id
+    finish.current(puzzle, { solved })
+  }
+
+  useEffect(() => {
+    setStatus('playing'); setHints(0); setBusy(true)
+    settled.current = null
+    if (session) {
+      session.moves = []; session.failed = false; session.solved = false
+      redraw((n) => n + 1)
+      later(500, () => { session.start(); play('move'); setBusy(false); redraw((n) => n + 1) })
+    }
+    return () => { timers.current.forEach(clearTimeout); timers.current = [] }
+  }, [session])
+
+  const onMove = (uci: string) => {
+    if (!session || busy) return
+    const outcome = session.tryMove(uci)
+    setHints(0)
+    if (outcome === 'wrong') {
+      play('bad'); setStatus('wrong'); settle(false)
+      return
+    }
+    if (outcome === 'solved') {
+      play('good'); setStatus('solved'); settle(!session.failed)
+      return
+    }
+    play('move'); setStatus('playing'); setBusy(true)
+    later(REPLY_DELAY, () => { session.reply(); play('move'); setBusy(false); redraw((n) => n + 1) })
+  }
+
+  const view: PuzzleView | null = session && {
+    status, side: session.side, settled: settled.current === session.puzzle.id,
+    hint: () => { session.failed = true; settle(false); setHints((h) => Math.min(2, h + 1)) },
+    show: () => {
+      session.failed = true; settle(false); setStatus('shown'); setHints(0); setBusy(true)
+      const step = () => {
+        if (session.moves.length >= session.puzzle.moves.length) return
+        session.reply(); play('move'); redraw((n) => n + 1); later(700, step)
+      }
+      later(200, step)
+    },
+  }
+
+  let board = null
+  if (session) {
+    const next = session.expected
+    const shapes: DrawShape[] = hints === 2 && next ? [{ orig: next.slice(0, 2) as Key, dest: next.slice(2, 4) as Key, brush: 'green' }] : []
+    const last = session.moves.at(-1)
+    const locked = busy || opts.paused || status === 'solved' || status === 'shown' || (opts.stopOnWrong && status === 'wrong')
+    board = (
+      <Board chess={session.position()} orientation={session.side} movable={locked ? null : session.side} lastMove={last} onMove={onMove} shapes={shapes}
+        marks={hints && next ? { [next.slice(0, 2)]: 'hint' } : status === 'solved' && last ? { [last.slice(2, 4)]: 'good' } : undefined}
+        label={`Thế cờ, ${session.side === 'w' ? 'Trắng' : 'Đen'} đi`} />
+    )
+  }
+  return { board, view }
+}
+
+export function PuzzleStatus({ view, puzzle, delta }: { view: PuzzleView; puzzle: Puzzle; delta?: number | null }) {
+  const names = puzzle.themes.map(themeName).filter(Boolean)
+  const side = view.side === 'w' ? 'Trắng' : 'Đen'
+  return (
+    <div className={`status ${view.status}`} aria-live="polite">
+      {view.status === 'playing' && <><h2>{side} đi</h2><p>Tìm nước tốt nhất cho {side}.</p></>}
+      {view.status === 'wrong' && <><h2>Chưa đúng</h2><p>Thử nước khác, hoặc xem lời giải.</p></>}
+      {view.status === 'solved' && <><h2>Đúng rồi</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
+      {view.status === 'shown' && <><h2>Lời giải</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
+      {delta != null && delta !== 0 && <p className="delta">Điểm thế cờ {delta > 0 ? `+${delta}` : delta}</p>}
+    </div>
+  )
+}

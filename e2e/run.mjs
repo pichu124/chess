@@ -1,0 +1,165 @@
+// Drives the built app in Chromium: puzzles, bot, analysis, and a two-player room.
+// Usage: npm run e2e [folder for screenshots]
+import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+import { preview } from 'vite'
+import { startFake } from './fake-supabase.mjs'
+
+const { chromium } = createRequire('/')('playwright')
+const shots = process.argv[2]
+const outDir = mkdtempSync(join(tmpdir(), 'o-co-e2e-'))
+const built = spawnSync('npx', ['vite', 'build', '--outDir', outDir], { env: { ...process.env, VITE_SUPABASE_URL: 'http://localhost:4274', VITE_SUPABASE_KEY: 'test' }, encoding: 'utf8' })
+assert.equal(built.status, 0, built.stderr)
+const fake = await startFake(4274)
+const server = await preview({ build: { outDir }, preview: { port: 4273, strictPort: true }, logLevel: 'silent' })
+const base = 'http://localhost:4273/'
+const browser = await chromium.launch()
+
+async function open(opts = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, ...opts })
+  const page = await context.newPage()
+  page.problems = []
+  page.on('pageerror', (e) => page.problems.push(e.message))
+  page.setDefaultTimeout(12_000)
+  return page
+}
+/** Clicks from-square then to-square, whichever way the board faces. */
+async function move(page, uci) {
+  const board = page.locator('.board-ground')
+  const box = await board.boundingBox()
+  const black = await board.evaluate((el) => el.classList.contains('orientation-black') || !!el.querySelector('.orientation-black'))
+  const at = (sq) => {
+    let x = sq.charCodeAt(0) - 97, y = 8 - Number(sq[1])
+    if (black) { x = 7 - x; y = 7 - y }
+    return [box.x + (x + 0.5) * (box.width / 8), box.y + (y + 0.5) * (box.height / 8)]
+  }
+  await page.mouse.click(...at(uci.slice(0, 2)))
+  await page.mouse.click(...at(uci.slice(2, 4)))
+}
+const shot = (page, name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
+const saw = (page, text) => page.getByText(text).first().waitFor()
+
+const tests = {
+  async 'puzzle: wrong move, retry, solve, review queue'() {
+    const page = await open()
+    // Serve one known puzzle everywhere so the solution is certain.
+    const row = ['000Zo', '4r3/1k6/pp3r2/1b2P2p/3R1p2/P1R2P2/1P4PP/6K1 w - - 0 35', 'e5f6 e8e1 g1f2 e1f1', 1363, [13]]
+    await page.route('**/puzzles/*.json', (r) => r.fulfill({ json: r.request().url().endsWith('index.json') ? { themes: Array(14).fill('mateIn2'), buckets: { 1300: 1, 1200: 1 }, daily: 1, total: 1 } : [row] }))
+    await page.goto(`${base}#/the-co/luyen`)
+    await saw(page, 'Tìm nước tốt nhất')
+    await page.waitForTimeout(900)
+    await move(page, 'b5a4'); await saw(page, 'Chưa đúng')
+    await move(page, 'e8e1'); await page.waitForTimeout(900)
+    await move(page, 'e1f1'); await saw(page, 'Đúng rồi')
+    await saw(page, /Điểm thế cờ -\d+/)
+    await shot(page, 'puzzle')
+    await page.goto(`${base}#/the-co`); await page.getByText('Ôn 1 bài đã sai').click()
+    await page.waitForTimeout(1000)
+    await move(page, 'e8e1'); await page.waitForTimeout(900); await move(page, 'e1f1')
+    await saw(page, 'Đúng rồi')
+    await page.getByRole('button', { name: 'Bài tiếp theo' }).click()
+    await saw(page, 'Hết bài cần ôn')
+    return page
+  },
+  async 'puzzle library: real files load, themes and rush start'() {
+    const page = await open({ viewport: { width: 375, height: 740 } })
+    await page.goto(`${base}#/the-co/luyen?chu-de=mateIn2`); await saw(page, 'Tìm nước tốt nhất')
+    await page.getByRole('button', { name: 'Gợi ý' }).click()
+    await page.waitForSelector('square.hint')
+    await page.goto(`${base}#/tinh-gio/3`); await page.getByRole('button', { name: 'Bắt đầu' }).click()
+    await saw(page, 'bài đúng'); await shot(page, 'rush')
+    return page
+  },
+  async 'bot: replies, hint, blunder warning, undo, resume, analysis'() {
+    const page = await open()
+    await page.goto(`${base}#/dau-may`)
+    await page.getByRole('button', { name: 'Trắng', exact: true }).click()
+    await page.getByRole('button', { name: '10 phút', exact: true }).click()
+    await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await page.waitForTimeout(1500)
+    await move(page, 'e2e4')
+    await page.locator('.moves .mv').nth(1).waitFor()
+    await page.getByRole('button', { name: 'Gợi ý' }).click(); await page.waitForSelector('square.hint')
+    await page.waitForTimeout(1500)
+    await page.reload()
+    await page.locator('.moves .mv').nth(1).waitFor()
+    await page.waitForTimeout(2000)
+    // King walk into the centre: a clear blunder in nearly every position.
+    for (const m of ['d1g4', 'g4g7', 'g4d7', 'g4e6', 'e1e2']) {
+      await move(page, m); await page.waitForTimeout(2600)
+      if (await page.getByText('Nước này hỏng').isVisible()) break
+    }
+    await saw(page, 'Nước này hỏng'); await shot(page, 'bot-warning')
+    const before = await page.locator('.moves .mv').count()
+    await page.getByRole('button', { name: 'Đi lại' }).first().click()
+    await page.waitForTimeout(300)
+    assert.equal(await page.locator('.moves .mv').count(), before - 1)
+    await page.getByRole('button', { name: 'Đầu hàng' }).click(); await page.getByRole('button', { name: 'Chắc chắn đầu hàng?' }).click()
+    await saw(page, 'Bạn thua')
+    await page.getByRole('button', { name: 'Phân tích ván này' }).click()
+    await page.locator('.summary').waitFor(); await page.waitForTimeout(1200); await shot(page, 'analysis')
+    await page.goto(`${base}#/ho-so`); await saw(page, /Chính xác/)
+    return page
+  },
+  async 'analysis: PGN import, bad input, stepping'() {
+    const page = await open({ viewport: { width: 375, height: 740 }, colorScheme: 'dark' })
+    await page.goto(`${base}#/phan-tich`)
+    await page.fill('textarea', 'xin chào'); await page.getByRole('button', { name: 'Phân tích', exact: true }).click(); await saw(page, 'Không đọc được')
+    await page.fill('textarea', '[White "An"]\n[Black "Binh"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6?? 4. Qxf7# 1-0')
+    await page.getByRole('button', { name: 'Phân tích', exact: true }).click()
+    await page.locator('.summary').waitFor()
+    await page.getByRole('button', { name: /^Nf6/ }).click(); await saw(page, 'hỏng nặng'); await page.waitForTimeout(800); await shot(page, 'analysis-phone')
+    return page
+  },
+  async 'online: invite, play, lost connection, reload, draw, rematch, mate'() {
+    const a = await open(), b = await open({ viewport: { width: 375, height: 740 }, hasTouch: true })
+    await a.goto(`${base}#/ban-be`)
+    await a.fill('input >> nth=0', 'An')
+    await a.getByRole('button', { name: 'Trắng', exact: true }).click(); await a.getByRole('button', { name: 'Tạo phòng' }).click()
+    const link = await a.locator('.link-box').inputValue(); await shot(a, 'invite')
+    await b.goto(link); await saw(b, 'An mời bạn chơi'); await saw(b, /cầm quân Đen/)
+    await b.fill('input', 'Bình'); await b.getByRole('button', { name: 'Vào chơi' }).click()
+    await saw(a, 'Bình')
+    const count = (p, n) => p.waitForFunction((n) => document.querySelectorAll('.moves .mv').length === n, n)
+    await move(a, 'f2f3'); await count(b, 1); await move(b, 'e7e5'); await count(a, 2)
+    // Server drops: the move must survive and arrive once it is back.
+    fake.state.down = true
+    await move(a, 'a2a3'); await saw(a, 'Mất kết nối'); await count(a, 3)
+    fake.state.down = false
+    await count(b, 3)
+    await b.reload(); await count(b, 3); await shot(b, 'room-phone')
+    const c = await open(); await c.goto(link); await saw(c, 'Bạn đang xem'); await c.context().close()
+    await a.getByRole('button', { name: 'Xin hòa' }).click(); await b.getByRole('button', { name: 'Đồng ý hòa' }).click()
+    await saw(a, 'hai bên đồng ý hòa')
+    await a.getByRole('button', { name: 'Đấu lại, đổi màu' }).click(); await b.getByRole('button', { name: 'Nhận lời đấu lại' }).click()
+    await a.waitForFunction((old) => location.href !== old && document.querySelector('.orientation-black'), link)
+    await b.waitForFunction((old) => location.href !== old && document.querySelector('.orientation-white'), link)
+    await count(b, 0)
+    const game = [[b, 'f2f3'], [a, 'e7e5'], [b, 'g2g4'], [a, 'd8h4']]
+    for (const [i, [who, m]] of game.entries()) { await move(who, m); await count(who === a ? b : a, i + 1) }
+    await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await shot(a, 'room-mate')
+    assert.deepEqual(b.problems, [])
+    return a
+  },
+}
+
+const only = process.env.ONLY
+const results = await Promise.all(Object.entries(tests).filter(([n]) => !only || n.includes(only)).map(async ([name, run]) => {
+  const t = Date.now()
+  try {
+    const page = await run()
+    assert.deepEqual(page.problems, [])
+    console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`)
+    return true
+  } catch (e) {
+    console.log(`FAIL  ${name}\n${String(e.stack ?? e).split('\n').slice(0, 14).join('\n')}`)
+    for (const c of browser.contexts()) for (const p of c.pages()) if (p.problems?.length) console.log('  page error:', p.problems)
+    return false
+  }
+}))
+await browser.close(); await server.close(); fake.close()
+process.exit(results.every(Boolean) ? 0 : 1)

@@ -10,12 +10,14 @@ export type EngineSetup =
   /** Below the limiter's floor: shallow search, then a deliberately imperfect pick. */
   | { kind: 'human'; temperature: number; depth: number; multipv: number }
 
-const TEMPERATURE: Record<number, number> = { 1200: 200, 1300: 150 }
+const TEMPERATURE: Record<number, number> = { 1200: 108, 1300: 95, 1400: 82, 1500: 69 }
+
+export const humanSetup = (temperature: number): EngineSetup => ({ kind: 'human', temperature, depth: 4, multipv: 12 })
+export const limiterSetup = (elo: number): EngineSetup => ({ kind: 'engine', elo, depth: limiterDepth(elo) })
 
 export function engineSetup(level: number): EngineSetup {
   const temperature = TEMPERATURE[level]
-  if (temperature) return { kind: 'human', temperature, depth: 4, multipv: 12 }
-  return { kind: 'engine', elo: level, depth: limiterDepth(level) }
+  return temperature ? humanSetup(temperature) : limiterSetup(level)
 }
 
 /**

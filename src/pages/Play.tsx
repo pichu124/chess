@@ -1,0 +1,242 @@
+import { useEffect, useRef, useState } from 'react'
+import type { DrawShape } from 'chessground/draw'
+import type { Key } from 'chessground/types'
+import { Board } from '../components/Board'
+import { Choice, ConfirmButton, MoveList, PlayerBar } from '../components/bits'
+import { winPercent } from '../lib/analysis'
+import { type Clock, flagged, newClock, press, remaining, stop, timeoutOutcome } from '../lib/clock'
+import { getEngine, isAbort } from '../lib/engine'
+import { type Color, type Outcome, opposite, outcomeOf, replay, toSan, winFor } from '../lib/game'
+import { LEVELS, nearestLevel } from '../lib/levels'
+import { go } from '../lib/route'
+import { play } from '../lib/sound'
+import { store, useStore } from '../lib/store'
+import { REASON, TIME_CONTROLS, resultTitle } from '../lib/text'
+
+interface Config { level: number; me: Color; base: number; inc: number; training: boolean }
+interface Game extends Config { id: string; moves: string[]; clock: Clock | null; outcome: Outcome | null }
+
+const SAVE_KEY = 'o-co:bot'
+function loadGame(): Game | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Game | null
+    if (!g || !LEVELS.includes(g.level) || g.outcome) return null
+    const running = replay(g.moves).turn()
+    // Time does not run while the page is closed.
+    return { ...g, clock: g.clock && { ...g.clock, running, since: Date.now() } }
+  } catch { return null }
+}
+function saveGame(g: Game | null) {
+  try {
+    if (!g || g.outcome) return localStorage.removeItem(SAVE_KEY)
+    const now = Date.now()
+    const clock = g.clock && { ...g.clock, w: remaining(g.clock, 'w', now), b: remaining(g.clock, 'b', now), since: now }
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...g, clock }))
+  } catch { /* resuming is a convenience */ }
+}
+
+export function PlayBot() {
+  const [game, setGame] = useState<Game | null>(loadGame)
+  useEffect(() => { saveGame(game) }, [game])
+  useEffect(() => {
+    if (!game) return
+    const save = () => saveGame(game)
+    window.addEventListener('pagehide', save)
+    return () => { window.removeEventListener('pagehide', save); save() }
+  }, [game])
+  if (!game) return <Setup onStart={(c) => setGame({ ...c, id: crypto.randomUUID?.() ?? String(Date.now()), moves: [], clock: c.base ? newClock(c, Date.now()) : null, outcome: null })} />
+  return <BotGame key={game.id} game={game} setGame={setGame} />
+}
+
+function Setup({ onStart }: { onStart: (c: Config) => void }) {
+  const rating = useStore((s) => s.gameRating)
+  const last = useStore((s) => s.games.find((g) => g.kind === 'bot')?.level)
+  const [level, setLevel] = useState(last ?? nearestLevel(rating))
+  const [color, setColor] = useState<Color | 'random'>('random')
+  const [time, setTime] = useState(0)
+  const [training, setTraining] = useState(true)
+  const start = () => {
+    const tc = TIME_CONTROLS[time - 1]
+    onStart({ level, me: color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color, base: tc?.base ?? 0, inc: tc?.inc ?? 0, training })
+  }
+  return (
+    <div className="page narrow setup">
+      <h1>Đấu với máy</h1>
+      <div className="level">
+        <label htmlFor="level">Sức cờ của máy</label>
+        <output htmlFor="level">{level}</output>
+        <input id="level" type="range" min={1200} max={2500} step={100} value={level} onChange={(e) => setLevel(Number(e.target.value))} />
+        <div className="level-ends"><span>1200</span><span>2500</span></div>
+        <p className="quiet">Ước lượng theo thang chess.com, có thể lệch so với điểm thật.</p>
+      </div>
+      <Choice label="Kiểu chơi" value={training ? 'training' : 'match'} onChange={(v) => setTraining(v === 'training')}
+        options={[{ value: 'training', label: 'Luyện tập' }, { value: 'match', label: 'Đấu tính điểm' }]} />
+      <p className="quiet">{training ? 'Có gợi ý, đi lại và cảnh báo khi bạn đi hỏng. Không tính điểm.' : `Không trợ giúp. Điểm đấu máy của bạn đang là ${rating}.`}</p>
+      <Choice label="Bạn cầm quân" value={color} onChange={setColor} options={[{ value: 'w', label: 'Trắng' }, { value: 'b', label: 'Đen' }, { value: 'random', label: 'Ngẫu nhiên' }]} />
+      <Choice label="Thời gian mỗi bên" value={time} onChange={setTime} options={[{ value: 0, label: 'Không giới hạn' }, ...TIME_CONTROLS.map((t, i) => ({ value: i + 1, label: t.label }))]} />
+      <button className="btn primary big" onClick={start}>Bắt đầu ván</button>
+    </div>
+  )
+}
+
+function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => void }) {
+  const { moves, clock, outcome, me, level, training } = game
+  const [now, setNow] = useState(Date.now())
+  const [view, setView] = useState<number | null>(null)
+  const [hint, setHint] = useState<{ ply: number; move: string; full: boolean } | null>(null)
+  const [warn, setWarn] = useState<{ ply: number; loss: number } | null>(null)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  /** Eval before our move, so a blunder can be spotted right after it. */
+  const evalBefore = useRef<{ ply: number; win: number; best: string } | null>(null)
+  const accepted = useRef(-1)
+  const chess = replay(moves)
+  const turn = chess.turn()
+  const myTurn = turn === me && !outcome
+  const ply = view ?? moves.length
+  const live = ply === moves.length
+
+  const finish = (g: Game, o: Outcome): Game => {
+    play('end')
+    store.recordGame({
+      id: g.id, at: new Date().toISOString(), kind: 'bot', moves: g.moves, me, level, result: o.result, reason: o.reason, rated: !training,
+      white: me === 'w' ? 'Bạn' : `Máy ${level}`, black: me === 'b' ? 'Bạn' : `Máy ${level}`,
+    })
+    return { ...g, outcome: o, clock: g.clock && stop(g.clock, Date.now()) }
+  }
+  const apply = (uci: string) => {
+    const next = replay([...moves, uci])
+    const last = next.history({ verbose: true }).at(-1)!
+    play(last.captured ? 'capture' : 'move')
+    const g: Game = { ...game, moves: [...moves, uci], clock: clock && press(clock, Date.now()) }
+    const o = outcomeOf(next)
+    setHint(null); setView(null)
+    setGame(o ? finish(g, o) : g)
+  }
+
+  // Clock.
+  useEffect(() => {
+    if (!clock || outcome) return
+    const t = setInterval(() => setNow(Date.now()), 100)
+    return () => clearInterval(t)
+  }, [clock, outcome])
+  const lost = clock && !outcome ? flagged(clock, now) : null
+  useEffect(() => { if (lost) setGame(finish(game, timeoutOutcome(chess, lost))) }, [lost])
+
+  // Training: judge our move, then let the machine answer.
+  useEffect(() => {
+    if (outcome || turn === me) return
+    const ctl = new AbortController()
+    const started = Date.now()
+    const run = async () => {
+      try {
+        const engine = getEngine()
+        const before = evalBefore.current
+        if (training && before?.ply === moves.length - 1 && accepted.current !== moves.length && before.best !== moves.at(-1)) {
+          const { lines } = await engine.search({ moves }, { depth: 10, signal: ctl.signal })
+          const loss = lines[0] ? before.win - (100 - winPercent(lines[0])) : 0
+          if (loss >= 15) {
+            play('bad'); setWarn({ ply: moves.length, loss })
+            if (clock) setGame({ ...game, clock: stop(clock, Date.now()) }) // no one loses time while deciding
+            return
+          }
+        }
+        const uci = await engine.play({ moves }, level, ctl.signal)
+        // Think a little, but never enough to matter on the clock.
+        const left = clock ? remaining(clock, turn, Date.now()) : Infinity
+        const pause = Math.min(500 + Math.random() * 900, left / 40) - (Date.now() - started)
+        if (pause > 0) await new Promise((r) => setTimeout(r, pause))
+        if (!ctl.signal.aborted) apply(uci)
+      } catch (e) {
+        if (!isAbort(e) && !ctl.signal.aborted) setError('Máy chơi không khởi động được. Kiểm tra mạng rồi thử lại.')
+      }
+    }
+    void run()
+    return () => ctl.abort()
+  }, [moves.length, outcome, retry])
+
+  // Training: evaluate our position in the background.
+  useEffect(() => {
+    if (!training || outcome || turn !== me) return
+    const ctl = new AbortController()
+    getEngine().search({ moves }, { depth: 12, signal: ctl.signal })
+      .then(({ best, lines }) => { evalBefore.current = { ply: moves.length, win: lines[0] ? winPercent(lines[0]) : 50, best } }).catch(() => {})
+    return () => ctl.abort()
+  }, [moves.length, outcome])
+
+  const undo = () => {
+    // Back to our previous turn: one move if the machine has not answered, otherwise two.
+    const n = moves.length - (turn === me ? 2 : 1)
+    if (n < 0) return
+    accepted.current = -1
+    setWarn(null); setHint(null); setView(null)
+    setGame({ ...game, moves: moves.slice(0, n), clock: clock && { ...stop(clock, Date.now()), running: me, since: Date.now() } })
+  }
+  const keep = () => {
+    accepted.current = moves.length
+    setWarn(null); setRetry((n) => n + 1)
+    if (clock) setGame({ ...game, clock: { ...clock, running: turn, since: Date.now() } })
+  }
+  const askHint = async () => {
+    if (hint) return setHint({ ...hint, full: true })
+    const known = evalBefore.current
+    const at = moves.length
+    try {
+      const best = known?.ply === at ? known.best : (await getEngine().search({ moves }, { depth: 12 })).best
+      setHint({ ply: at, move: best, full: false })
+    } catch { setError('Chưa lấy được gợi ý. Thử lại sau giây lát.') }
+  }
+
+  const shown = live ? chess : replay(moves.slice(0, ply))
+  const activeHint = hint && hint.ply === moves.length && live ? hint : null
+  const shapes: DrawShape[] = activeHint?.full ? [{ orig: activeHint.move.slice(0, 2) as Key, dest: activeHint.move.slice(2, 4) as Key, brush: 'green' }] : []
+  const time = (c: Color) => (clock ? remaining(clock, c, Math.max(now, clock.since)) : null)
+  const them = opposite(me)
+  const sans = toSan(moves)
+
+  return (
+    <div className="play">
+      <div className="play-board">
+        <PlayerBar name={`Máy ${level}`} note={!outcome && turn === them && !warn ? 'đang nghĩ…' : undefined} ms={time(them)} active={turn === them && !outcome} />
+        <Board chess={shown} orientation={me} movable={myTurn && live ? me : null} lastMove={moves[ply - 1]} onMove={apply} shapes={shapes}
+          marks={activeHint ? { [activeHint.move.slice(0, 2)]: 'hint' } : warn && live ? { [moves.at(-1)!.slice(2, 4)]: 'bad' } : undefined} />
+        <PlayerBar name="Bạn" ms={time(me)} active={myTurn} />
+      </div>
+      <aside className="play-side">
+        {outcome && (
+          <div className="status solved" aria-live="polite">
+            <h2>{resultTitle(outcome.result, outcome.reason, me)}</h2>
+            <p>Kết thúc do {REASON[outcome.reason]}.</p>
+            <div className="row">
+              <button className="btn primary" onClick={() => go(`/phan-tich/${game.id}`)}>Phân tích ván này</button>
+              <button className="btn" onClick={() => setGame({ ...game, id: `${game.id}+`, me: them, moves: [], outcome: null, clock: game.base ? newClock(game, Date.now()) : null })}>Đấu lại, đổi màu</button>
+              <button className="btn" onClick={() => setGame(null)}>Ván mới</button>
+            </div>
+          </div>
+        )}
+        {warn && !outcome && (
+          <div className="notice bad" role="alert">
+            <h2>Nước này hỏng</h2>
+            <p>Cơ hội thắng của bạn giảm khoảng {Math.round(warn.loss)}%. Bạn có muốn đi lại?</p>
+            <div className="row">
+              <button className="btn primary" onClick={undo}>Đi lại</button>
+              <button className="btn" onClick={keep}>Giữ nước này</button>
+            </div>
+          </div>
+        )}
+        {error && <div className="notice bad"><p>{error}</p><button className="btn" onClick={() => { setError(''); setRetry((n) => n + 1) }}>Thử lại</button></div>}
+        <MoveList sans={sans} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
+        {!live && <button className="btn" onClick={() => setView(null)}>Về thế hiện tại</button>}
+        {!outcome && (
+          <div className="row">
+            {training && <button className="btn" disabled={!myTurn || !live} onClick={() => void askHint()}>{activeHint && !activeHint.full ? 'Hiện nước đi' : 'Gợi ý'}</button>}
+            {training && <button className="btn" disabled={moves.length < (turn === me ? 2 : 1)} onClick={undo}>Đi lại</button>}
+            {moves.length < 2
+              ? <button className="btn" onClick={() => setGame(null)}>Bỏ ván</button>
+              : <ConfirmButton confirm="Chắc chắn đầu hàng?" onConfirm={() => setGame(finish(game, { result: winFor(them), reason: 'resign' }))}>Đầu hàng</ConfirmButton>}
+          </div>
+        )}
+      </aside>
+    </div>
+  )
+}

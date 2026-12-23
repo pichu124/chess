@@ -1,16 +1,16 @@
 // Plays bot levels against each other and reports measured rating gaps.
-// Usage: node scripts/calibrate.mjs [gamesPerPair] [pairs e.g. 1200:1400,1400:1600] [T1200] [T1300]
+// Usage: node scripts/calibrate.mjs [gamesPerPair] [pairs e.g. 1200:1400,1400:1600]
+// To try a setting before giving it to a level: T75 = softmax temperature, E2850 = Stockfish UCI_Elo.
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import { Chess } from 'chess.js'
-import { chooseHumanMove, engineSetup } from '../src/lib/levels.ts'
+import { chooseHumanMove, engineSetup, humanSetup, limiterSetup } from '../src/lib/levels.ts'
 
 const enginePath = createRequire(import.meta.url)('stockfish').findEngine('lite-single')
 const games = Number(process.argv[2] ?? 40)
-const pairs = (process.argv[3] ?? '1200:1300,1300:1400,1400:1600,1600:1800,1800:2000,2000:2200,2200:2500').split(',').map((p) => p.split(':').map(Number))
-const override = { 1200: Number(process.argv[4]) || 0, 1300: Number(process.argv[5]) || 0 }
-const setupOf = (level) => { const s = engineSetup(level); return s.kind === 'human' && override[level] ? { ...s, temperature: override[level] } : s }
+const pairs = (process.argv[3] ?? '1200:1300,1300:1400,1400:1600,1600:1800,1800:2000,2000:2200,2200:2500').split(',').map((p) => p.split(':'))
+const setupOf = (s) => (s[0] === 'T' ? humanSetup(+s.slice(1)) : s[0] === 'E' ? limiterSetup(+s.slice(1)) : engineSetup(+s))
 
 class Uci {
   constructor() {
@@ -62,5 +62,5 @@ for (const [a, b] of pairs) {
   const p = Math.min(0.995, Math.max(0.005, s / n))
   const gap = 400 * Math.log10((1 - p) / p)
   const err = (400 / Math.LN10) * Math.sqrt(p * (1 - p) / n) / (p * (1 - p))
-  console.log(`${a} vs ${b}: weaker side scored ${(100 * p).toFixed(0)}% over ${n} games, measured gap ${gap.toFixed(0)} ± ${err.toFixed(0)} (target ${b - a})`)
+  console.log(`${a} vs ${b}: weaker side scored ${(100 * p).toFixed(0)}% over ${n} games, measured gap ${gap.toFixed(0)} ± ${err.toFixed(0)}${+a && +b ? ` (target ${b - a})` : ''}`)
 }

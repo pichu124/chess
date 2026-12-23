@@ -1,0 +1,57 @@
+import type { Quality } from './analysis'
+import type { Color, EndReason, Result } from './game'
+
+export const REASON: Record<EndReason, string> = {
+  checkmate: 'chiếu hết', stalemate: 'hết nước đi', threefold: 'lặp lại thế cờ 3 lần',
+  insufficient: 'không đủ quân để chiếu hết', fifty: 'luật 50 nước', timeout: 'hết giờ',
+  'timeout-insufficient': 'hết giờ, đối thủ không đủ quân để thắng', resign: 'đầu hàng', agreement: 'hai bên đồng ý hòa', aborted: 'ván bị hủy',
+}
+
+export function resultTitle(result: Result, reason: EndReason, me: Color | null): string {
+  if (reason === 'aborted') return 'Ván đã hủy'
+  if (result === '1/2-1/2') return 'Hòa'
+  const white = result === '1-0'
+  if (!me) return white ? 'Trắng thắng' : 'Đen thắng'
+  return white === (me === 'w') ? 'Bạn thắng' : 'Bạn thua'
+}
+
+export const QUALITY: Record<Quality, { label: string; sign: string }> = {
+  brilliant: { label: 'Xuất sắc', sign: '!!' }, great: { label: 'Rất hay', sign: '!' }, best: { label: 'Tốt nhất', sign: '★' },
+  excellent: { label: 'Rất tốt', sign: '✓' }, good: { label: 'Tốt', sign: '✓' }, book: { label: 'Khai cuộc', sign: '≡' },
+  forced: { label: 'Nước duy nhất', sign: '□' }, inaccuracy: { label: 'Chưa chính xác', sign: '?!' },
+  mistake: { label: 'Sai lầm', sign: '?' }, blunder: { label: 'Hỏng nặng', sign: '??' },
+}
+
+export interface Theme { id: string; name: string; tip: string; group: 'tactic' | 'mate' | 'ending' }
+export const THEMES: Theme[] = [
+  { id: 'fork', name: 'Bắt đôi', tip: 'Một quân tấn công hai mục tiêu cùng lúc', group: 'tactic' },
+  { id: 'pin', name: 'Ghim', tip: 'Quân bị ghim không dám rời chỗ', group: 'tactic' },
+  { id: 'skewer', name: 'Xiên', tip: 'Quân lớn phải tránh, lộ quân phía sau', group: 'tactic' },
+  { id: 'discoveredAttack', name: 'Tấn công mở', tip: 'Quân đi khỏi, quân phía sau đánh tới', group: 'tactic' },
+  { id: 'sacrifice', name: 'Thí quân', tip: 'Bỏ quân để đổi lấy lợi thế lớn hơn', group: 'tactic' },
+  { id: 'deflection', name: 'Kéo lệch', tip: 'Buộc quân phòng thủ rời vị trí', group: 'tactic' },
+  { id: 'attraction', name: 'Dụ quân', tip: 'Kéo quân địch tới ô bất lợi', group: 'tactic' },
+  { id: 'hangingPiece', name: 'Quân treo', tip: 'Ăn quân không được bảo vệ', group: 'tactic' },
+  { id: 'trappedPiece', name: 'Bẫy quân', tip: 'Quân địch không còn đường thoát', group: 'tactic' },
+  { id: 'intermezzo', name: 'Nước chen giữa', tip: 'Chen một nước mạnh trước khi ăn lại', group: 'tactic' },
+  { id: 'defensiveMove', name: 'Phòng thủ', tip: 'Tìm nước duy nhất để giữ thế', group: 'tactic' },
+  { id: 'quietMove', name: 'Nước êm', tip: 'Không chiếu, không ăn mà vẫn thắng', group: 'tactic' },
+  { id: 'mateIn1', name: 'Chiếu hết 1 nước', tip: 'Kết thúc ngay', group: 'mate' },
+  { id: 'mateIn2', name: 'Chiếu hết 2 nước', tip: 'Tính trước một nhịp', group: 'mate' },
+  { id: 'mateIn3', name: 'Chiếu hết 3 nước', tip: 'Tính sâu hơn', group: 'mate' },
+  { id: 'backRankMate', name: 'Chiếu hết hàng cuối', tip: 'Vua kẹt sau hàng tốt của mình', group: 'mate' },
+  { id: 'smotheredMate', name: 'Chiếu hết nghẹt thở', tip: 'Mã kết liễu vua bị quân nhà vây kín', group: 'mate' },
+  { id: 'exposedKing', name: 'Vua hở', tip: 'Khai thác vua thiếu che chắn', group: 'mate' },
+  { id: 'pawnEndgame', name: 'Tàn cuộc tốt', tip: 'Chỉ còn vua và tốt', group: 'ending' },
+  { id: 'rookEndgame', name: 'Tàn cuộc xe', tip: 'Loại tàn cuộc hay gặp nhất', group: 'ending' },
+  { id: 'queenEndgame', name: 'Tàn cuộc hậu', tip: 'Chiếu liên tục và giữ vua', group: 'ending' },
+  { id: 'bishopEndgame', name: 'Tàn cuộc tượng', tip: 'Đường chéo quyết định', group: 'ending' },
+  { id: 'knightEndgame', name: 'Tàn cuộc mã', tip: 'Tính từng bước nhảy', group: 'ending' },
+  { id: 'promotion', name: 'Phong cấp', tip: 'Đưa tốt tới hàng cuối', group: 'ending' },
+]
+export const themeName = (id: string) => THEMES.find((t) => t.id === id)?.name
+
+export const TIME_CONTROLS = [
+  { base: 60, inc: 0, label: '1 phút' }, { base: 180, inc: 2, label: '3 phút + 2 giây' }, { base: 300, inc: 0, label: '5 phút' },
+  { base: 600, inc: 0, label: '10 phút' }, { base: 900, inc: 10, label: '15 phút + 10 giây' }, { base: 1800, inc: 0, label: '30 phút' },
+]

@@ -1,1 +1,92 @@
-export interface RoomState { id: string }
+import { type SupabaseClient, createClient } from '@supabase/supabase-js'
+import { Chess } from 'chess.js'
+import { type Color, type EndReason, type Result, playUci } from './game'
+
+export interface RoomState {
+  id: string; baseMs: number; incMs: number; white: string; black: string; moves: string[]
+  whiteMs: number; blackMs: number; elapsedMs: number; running: boolean
+  status: 'waiting' | 'playing' | 'over'; result: Result | null; reason: EndReason | null
+  drawOffer: Color | null; rematchOffer: Color | null; nextId: string | null
+  version: number; seat: Color | null; full: boolean
+}
+export type RoomAction = 'resign' | 'draw' | 'decline' | 'timeout' | 'rematch'
+
+const url = import.meta.env.VITE_SUPABASE_URL
+const key = import.meta.env.VITE_SUPABASE_KEY
+export const onlineReady = !!(url && key)
+
+let client: SupabaseClient | null = null
+const supabase = () => (client ??= createClient(url!, key!, { auth: { persistSession: false, autoRefreshToken: false } }))
+
+const MESSAGES: Record<string, string> = {
+  ROOM_NOT_FOUND: 'Không tìm thấy phòng. Link có thể sai hoặc phòng đã quá 7 ngày.',
+  ROOM_FULL: 'Phòng này đã đủ hai người.',
+  NOT_A_PLAYER: 'Bạn không ngồi trong ván này.',
+  TOO_MANY_ROOMS: 'Đang có quá nhiều phòng được tạo. Thử lại sau một phút.',
+  BAD_INPUT: 'Máy chủ không nhận yêu cầu này. Tải lại trang rồi thử lại.',
+}
+export class RoomError extends Error {
+  constructor(readonly code: string) { super(MESSAGES[code] ?? 'Mất kết nối tới máy chủ. Đang thử lại…') }
+  /** Network trouble is worth retrying; a refusal from the server is not. */
+  get retry() { return !(this.code in MESSAGES) }
+}
+
+async function rpc(name: string, args: Record<string, unknown>): Promise<RoomState> {
+  const { data, error } = await supabase().rpc(name, args)
+  if (error) throw new RoomError(Object.keys(MESSAGES).find((c) => error.message.includes(c)) ?? 'NETWORK')
+  return data as RoomState
+}
+
+const TOKEN_KEY = 'o-co:seat'
+let memoryToken = ''
+/** Secret that proves which seat is ours. It stays in this browser. */
+export function seatToken(): string {
+  const make = () => {
+    const b = crypto.getRandomValues(new Uint8Array(16))
+    b[6] = (b[6]! & 15) | 64
+    b[8] = (b[8]! & 63) | 128
+    return [...b].map((x) => x.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
+  }
+  try {
+    const saved = localStorage.getItem(TOKEN_KEY)
+    if (saved && /^[0-9a-f-]{36}$/.test(saved)) return saved
+    const token = memoryToken || make()
+    memoryToken = token
+    localStorage.setItem(TOKEN_KEY, token)
+    return token
+  } catch {
+    return (memoryToken ||= make())
+  }
+}
+
+export const createRoom = (name: string, base: number, inc: number, color: Color | 'random') =>
+  rpc('create_room', { p_token: seatToken(), p_name: name, p_base: base, p_inc: inc, p_color: color })
+export const joinRoom = (id: string, name: string) => rpc('join_room', { p_id: id, p_token: seatToken(), p_name: name })
+export const roomState = (id: string) => rpc('room_state', { p_id: id, p_token: seatToken() })
+export const sendMove = (id: string, ply: number, move: string, result: Result | null, reason: EndReason | null) =>
+  rpc('play_move', { p_id: id, p_token: seatToken(), p_ply: ply, p_move: move, p_result: result, p_reason: reason })
+export const roomAction = (id: string, action: RoomAction, bare = false) =>
+  rpc('room_action', { p_id: id, p_token: seatToken(), p_action: action, p_bare: bare })
+
+/** Calls back when the room changes; `onLink` reports whether live updates are working. */
+export function watchRoom(id: string, onChange: () => void, onLink: (live: boolean) => void): () => void {
+  const channel = supabase().channel(`room:${id}`).on('broadcast', { event: 'changed' }, onChange)
+    .subscribe((status) => { onLink(status === 'SUBSCRIBED'); if (status === 'SUBSCRIBED') onChange() })
+  return () => void supabase().removeChannel(channel)
+}
+
+/** The server does not know chess rules, so each browser checks the moves it receives. */
+export function legalPrefix(moves: readonly string[]): string[] {
+  const chess = new Chess()
+  const ok: string[] = []
+  for (const m of moves) {
+    try { playUci(chess, m) } catch { break }
+    ok.push(m)
+  }
+  return ok
+}
+
+/** An older answer can arrive after a newer one; keep the newest. */
+export const newer = (a: RoomState | null, b: RoomState) => (a && a.id === b.id && a.version > b.version ? a : b)
+
+export const roomLink = (id: string) => `${window.location.href.split('#')[0]}#/phong/${id}`

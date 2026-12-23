@@ -1,0 +1,97 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import type { Quality } from '../lib/analysis'
+import { formatClock } from '../lib/clock'
+import { QUALITY } from '../lib/text'
+
+export function PlayerBar({ name, note, ms, active, children }: { name: string; note?: string; ms?: number | null; active?: boolean; children?: ReactNode }) {
+  return (
+    <div className="player">
+      <div className="player-name"><strong>{name}</strong>{note && <span>{note}</span>}</div>
+      {children}
+      {ms != null && <div className={`clock${active ? ' on' : ''}${ms < 20_000 ? ' low' : ''}`} role="timer">{formatClock(ms)}</div>}
+    </div>
+  )
+}
+
+export function MoveList({ sans, ply, onSelect, qualities }: { sans: string[]; ply: number; onSelect?: (ply: number) => void; qualities?: Quality[] }) {
+  const box = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const ol = box.current
+    const el = ol?.querySelector<HTMLElement>('[aria-current]')
+    if (ol && el) ol.scrollTop = el.offsetTop - ol.clientHeight / 2
+  }, [ply, sans.length])
+  if (!sans.length) return <p className="quiet">Chưa có nước đi nào.</p>
+  const cell = (i: number) => {
+    const san = sans[i]
+    if (san === undefined) return <span />
+    const q = qualities?.[i]
+    return (
+      <button className={`mv${q ? ` q-${q}` : ''}`} aria-current={ply === i + 1 || undefined} disabled={!onSelect} onClick={() => onSelect?.(i + 1)}
+        title={q && QUALITY[q].label}>
+        {san}{q && !['excellent', 'good', 'book', 'forced', 'best'].includes(q) && <i>{QUALITY[q].sign}</i>}
+      </button>
+    )
+  }
+  return (
+    <ol className="moves" ref={box}>
+      {Array.from({ length: Math.ceil(sans.length / 2) }, (_, n) => <li key={n}><span className="num">{n + 1}.</span>{cell(n * 2)}{cell(n * 2 + 1)}</li>)}
+    </ol>
+  )
+}
+
+export function Choice<T extends string | number>({ label, value, options, onChange }: {
+  label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void
+}) {
+  return (
+    <fieldset className="choice">
+      <legend>{label}</legend>
+      <div>{options.map((o) => <button type="button" key={o.value} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>)}</div>
+    </fieldset>
+  )
+}
+
+/** Two-step button for actions that end a game. */
+export function ConfirmButton({ children, confirm, onConfirm, disabled }: { children: ReactNode; confirm: string; onConfirm: () => void; disabled?: boolean }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(false), 4000)
+    return () => clearTimeout(t)
+  }, [armed])
+  return (
+    <button className={armed ? 'btn danger' : 'btn'} disabled={disabled} onClick={() => { if (armed) onConfirm(); setArmed(!armed) }}>
+      {armed ? confirm : children}
+    </button>
+  )
+}
+
+export interface Point { label: string; value: number }
+/** One-series line with crosshair and tooltip. */
+export function LineChart({ points, name }: { points: Point[]; name: string }) {
+  const [at, setAt] = useState<number | null>(null)
+  if (points.length < 2) return <p className="quiet">Cần ít nhất 2 kết quả để vẽ biểu đồ.</p>
+  const W = 600, H = 180, L = 44, R = 12, T = 12, B = 14
+  const values = points.map((p) => p.value)
+  const lo = Math.floor((Math.min(...values) - 20) / 50) * 50
+  const hi = Math.ceil((Math.max(...values) + 20) / 50) * 50
+  const x = (i: number) => L + (i / (points.length - 1)) * (W - L - R)
+  const y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B)
+  const ticks = [lo, (lo + hi) / 2, hi]
+  const shown = at === null ? null : points[at]!
+  return (
+    <figure className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${name}: từ ${values[0]} đến ${values.at(-1)} qua ${points.length} lần`}
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          const px = ((e.clientX - box.left) / box.width) * W
+          setAt(Math.min(points.length - 1, Math.max(0, Math.round(((px - L) / (W - L - R)) * (points.length - 1)))))
+        }} onPointerLeave={() => setAt(null)}>
+        {ticks.map((t) => <g key={t}><line className="grid" x1={L} x2={W - R} y1={y(t)} y2={y(t)} /><text x={L - 8} y={y(t) + 4} textAnchor="end">{Math.round(t)}</text></g>)}
+        <polyline className="series" points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
+        {at !== null && <line className="cross" x1={x(at)} x2={x(at)} y1={T} y2={H - B} />}
+        <circle className="dot" cx={x(at ?? points.length - 1)} cy={y(values[at ?? points.length - 1]!)} r={5} />
+      </svg>
+      {shown && <div className="tip" style={{ left: `${(x(at!) / W) * 100}%` }}><strong>{shown.value}</strong> {shown.label}</div>}
+    </figure>
+  )
+}
