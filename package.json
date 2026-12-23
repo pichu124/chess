@@ -14,7 +14,7 @@
     "calibrate": "node scripts/calibrate.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/phudu": "^5.3.1",
+    "@fontsource-variable/baloo-2": "^5.3.1",
     "@fontsource/be-vietnam-pro": "^5.3.1",
     "@supabase/supabase-js": "^2.121.0",
     "chess.js": "^1.4.0",

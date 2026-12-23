@@ -1,5 +1,5 @@
 import { START_FEN } from './game'
-import { chooseHumanMove, engineSetup } from './levels'
+import { type EngineSetup, chooseHumanMove, engineSetup } from './levels'
 
 export interface Line { depth: number; multipv: number; cp: number | null; mate: number | null; pv: string[] }
 export interface SearchResult { best: string; lines: Line[] }
@@ -41,7 +41,8 @@ export class Engine {
   private queue: Promise<unknown> = Promise.resolve()
   private options = new Map<string, string>()
 
-  constructor(private readonly open: () => EnginePort = workerPort, private readonly startTimeout = 45_000) {}
+  constructor(private readonly open: () => EnginePort = workerPort, private readonly startTimeout = 45_000,
+    private readonly setupOf: (level: number) => EngineSetup = engineSetup, private readonly init: readonly string[] = []) {}
 
   private wait(command: string, done: (line: string) => boolean): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -58,6 +59,7 @@ export class Engine {
     // A download that stalls gives no error, so a silent start also counts as a failure.
     const timer = setTimeout(() => this.crash(), this.startTimeout)
     try { await this.wait('uci', (l) => l.startsWith('uciok')) } finally { clearTimeout(timer) }
+    for (const c of this.init) this.port.post(c)
   }
   /** Drops the broken engine so the next search starts a new one. */
   private crash() {
@@ -104,7 +106,7 @@ export class Engine {
 
   /** The bot's move at a given level. */
   async play(pos: Position, level: number, signal?: AbortSignal): Promise<string> {
-    const setup = engineSetup(level)
+    const setup = this.setupOf(level)
     if (setup.kind === 'engine') return (await this.search(pos, { depth: setup.depth, elo: setup.elo, signal })).best
     const { best, lines } = await this.search(pos, { depth: setup.depth, multipv: setup.multipv, signal })
     return lines.length ? chooseHumanMove(lines, setup.temperature) : best
@@ -112,6 +114,3 @@ export class Engine {
 
   close() { this.port?.close(); this.port = null; this.options.clear() }
 }
-
-let shared: Engine | null = null
-export const getEngine = () => (shared ??= new Engine())

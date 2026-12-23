@@ -1,7 +1,7 @@
-import type { Chess, Move } from 'chess.js'
 import type { Engine } from './engine'
-import { type Color, playUci, replay } from './game'
+import type { Color } from './game'
 import { type Opening, type OpeningBook, bookKey, findOpening } from './openings'
+import { type Rules, chessRules } from './rules'
 
 export type Quality = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'forced' | 'inaccuracy' | 'mistake' | 'blunder'
 export interface Eval { cp: number | null; mate: number | null }
@@ -58,62 +58,51 @@ export function classify({ before, after, second, isBest, inBook, onlyMove, sacr
   return 'blunder'
 }
 
-const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
-
-/** True when the moved piece can be taken for a clear material loss. */
-function isSacrifice(chess: Chess, move: Move): boolean {
-  const moved = VALUE[move.promotion ?? move.piece]
-  if (moved < 3) return false
-  const gained = move.captured ? VALUE[move.captured] : 0
-  const takers = chess.moves({ verbose: true }).filter((m) => m.to === move.to && m.captured)
-  if (!takers.length) return false
-  const cheapest = Math.min(...takers.map((m) => VALUE[m.piece] || 100))
-  const defended = chess.attackers(move.to, move.color).length > 0
-  const lost = defended ? moved - (cheapest === 100 ? moved : cheapest) : moved
-  return lost - gained >= 2
-}
-
 export interface AnalyseOptions {
   book: OpeningBook; fen?: string; depth?: number; signal?: AbortSignal; onProgress?: (fraction: number) => void
+  rules?: Rules
 }
 
 export async function analyseGame(moves: readonly string[], engine: Searcher, opts: AnalyseOptions): Promise<GameReport> {
-  const { book, fen, depth = 13, signal, onProgress } = opts
-  const chess = replay([], fen)
+  const { book, fen, depth = 13, signal, onProgress, rules = chessRules } = opts
+  const chess = rules.replay([], fen)
   const reports: MoveReport[] = []
   const lookup = (n: number) => engine.search({ fen, moves: moves.slice(0, n) }, { depth, multipv: 2, signal })
 
   let current = moves.length ? await lookup(0) : null
   for (let i = 0; i < moves.length; i++) {
     const color = chess.turn()
-    const legal = chess.moves().length
+    const legal = rules.legalCount(chess)
     const [first, second] = current!.lines
     const best = current!.best
     const before = first ? winPercent(first) : 50
-    const bestSan = best ? replay([best], chess.fen()).history()[0]! : ''
-    const move = playUci(chess, moves[i]!)
+    const bestSan = best ? rules.replay([best], chess.fen()).history()[0]! : ''
+    const target = rules.lastMove(chess)?.to
+    rules.push(chess, moves[i]!)
+    const move = rules.lastMove(chess)!
+    const over = rules.outcomeOf(chess)
 
     let evalMover: Eval
     let after: number
     let next: typeof current = null
     if (chess.isCheckmate()) { evalMover = { cp: null, mate: 0 }; after = 100 }
-    else if (chess.isDraw() && !chess.isThreefoldRepetition() || chess.isStalemate()) { evalMover = { cp: 0, mate: null }; after = 50 }
+    else if (over && over.reason !== 'threefold' && over.reason !== 'perpetual') { evalMover = { cp: 0, mate: null }; after = 50 }
     else {
       next = await lookup(i + 1)
       const l = next.lines[0]
       evalMover = l ? { cp: l.cp === null ? null : -l.cp, mate: l.mate === null ? null : -l.mate } : { cp: 0, mate: null }
       after = winPercent(evalMover)
     }
-    const obvious = !!move.captured && (moves[i - 1]?.slice(2, 4) === move.to || !chess.attackers(move.to, chess.turn()).length)
+    const obvious = move.captured && (target === move.to || move.unguarded)
     const isBest = moves[i] === best || chess.isCheckmate()
     const quality = classify({
       before, after: isBest ? Math.max(after, before) : after, second: second ? winPercent(second) : null, isBest,
-      inBook: !fen && !!book[bookKey(chess)], onlyMove: legal === 1, sacrifice: isBest && !chess.isCheckmate() && isSacrifice(chess, move), obvious,
+      inBook: !fen && !!book[bookKey(chess)], onlyMove: legal === 1, sacrifice: isBest && !chess.isCheckmate() && move.sacrifice, obvious,
     })
     const sign = color === 'w' ? 1 : -1
     const flip = (v: number | null) => (v === null ? null : v * sign || 0)
     reports.push({
-      uci: moves[i]!, san: move.san, color, quality, best, bestSan,
+      uci: moves[i]!, san: move.name, color, quality, best, bestSan,
       accuracy: isBest || quality === 'book' ? 100 : moveAccuracy(before, after),
       evalAfter: { cp: flip(evalMover.cp), mate: flip(evalMover.mate) }, winWhite: color === 'w' ? after : 100 - after,
     })
@@ -121,5 +110,5 @@ export async function analyseGame(moves: readonly string[], engine: Searcher, op
     current = next ?? current
   }
   const of = (c: Color) => gameAccuracy(reports.filter((r) => r.color === c).map((r) => r.accuracy))
-  return { moves: reports, accuracy: { w: of('w'), b: of('b') }, opening: fen ? null : findOpening(moves, book) }
+  return { moves: reports, accuracy: { w: of('w'), b: of('b') }, opening: fen ? null : findOpening(moves, book, rules) }
 }

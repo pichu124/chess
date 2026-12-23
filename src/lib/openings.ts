@@ -1,17 +1,16 @@
-import type { Chess } from 'chess.js'
-import { playUci, replay } from './game'
+import { type Pos, type Rules, chessRules } from './rules'
 
 export type OpeningBook = Record<string, [eco: string, name: string]>
 export interface Opening { eco: string; name: string; ply: number }
 
-export const bookKey = (chess: Chess) => chess.fen().split(' ').slice(0, 3).join(' ')
+export const bookKey = (chess: Pos) => chess.fen().split(' ').slice(0, 3).join(' ')
 
 /** The deepest named position reached, so transpositions are recognised. */
-export function findOpening(moves: readonly string[], book: OpeningBook): Opening | null {
-  const chess = replay([])
+export function findOpening(moves: readonly string[], book: OpeningBook, rules: Rules = chessRules): Opening | null {
+  const chess = rules.replay([])
   let found: Opening | null = null
   moves.slice(0, 40).forEach((m, i) => {
-    playUci(chess, m)
+    rules.push(chess, m)
     const hit = book[bookKey(chess)]
     if (hit) found = { eco: hit[0], name: hit[1], ply: i + 1 }
   })

@@ -1,6 +1,6 @@
 import { type SupabaseClient, createClient } from '@supabase/supabase-js'
-import { Chess } from 'chess.js'
-import { type Color, type EndReason, type Result, playUci } from './game'
+import type { Color, EndReason, Result } from './game'
+import { type Rules, chessRules } from './rules'
 
 export interface RoomState {
   id: string; baseMs: number; incMs: number; white: string; black: string; moves: string[]
@@ -8,6 +8,7 @@ export interface RoomState {
   status: 'waiting' | 'playing' | 'over'; result: Result | null; reason: EndReason | null
   drawOffer: Color | null; rematchOffer: Color | null; nextId: string | null
   version: number; seat: Color | null; free: Color | null
+  sport: Rules['id']
 }
 export type RoomAction = 'resign' | 'draw' | 'decline' | 'timeout' | 'rematch'
 
@@ -59,8 +60,8 @@ export function seatToken(): string {
   }
 }
 
-export const createRoom = (name: string, base: number, inc: number, color: Color | 'random') =>
-  rpc('create_room', { p_token: seatToken(), p_name: name, p_base: base, p_inc: inc, p_color: color })
+export const createRoom = (name: string, base: number, inc: number, color: Color | 'random', sport: Rules['id']) =>
+  rpc('create_room', { p_token: seatToken(), p_name: name, p_base: base, p_inc: inc, p_color: color, p_sport: sport })
 export const joinRoom = (id: string, name: string) => rpc('join_room', { p_id: id, p_token: seatToken(), p_name: name })
 export const roomState = (id: string) => rpc('room_state', { p_id: id, p_token: seatToken() })
 export const sendMove = (id: string, ply: number, move: string, result: Result | null, reason: EndReason | null, bare: boolean) =>
@@ -75,12 +76,12 @@ export function watchRoom(id: string, onChange: () => void, onLink: (live: boole
   return () => void supabase().removeChannel(channel)
 }
 
-/** The server does not know chess rules, so each browser checks the moves it receives. */
-export function legalPrefix(moves: readonly string[]): string[] {
-  const chess = new Chess()
+/** The server does not know the rules, so each browser checks the moves it receives. */
+export function legalPrefix(moves: readonly string[], rules: Rules = chessRules): string[] {
+  const pos = rules.replay([])
   const ok: string[] = []
   for (const m of moves) {
-    try { playUci(chess, m) } catch { break }
+    try { rules.push(pos, m) } catch { break }
     ok.push(m)
   }
   return ok
@@ -89,4 +90,4 @@ export function legalPrefix(moves: readonly string[]): string[] {
 /** An older answer can arrive after a newer one; keep the newest. */
 export const newer = (a: RoomState | null, b: RoomState) => (a && a.id === b.id && a.version > b.version ? a : b)
 
-export const roomLink = (id: string) => `${window.location.href.split('#')[0]}#/phong/${id}`
+export const roomLink = (path: string) => `${window.location.href.split('#')[0]}#${path}`

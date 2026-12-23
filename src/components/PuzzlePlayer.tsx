@@ -3,8 +3,8 @@ import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { play } from '../lib/sound'
 import { type Puzzle, PuzzleSession } from '../lib/puzzles'
-import { themeName } from '../lib/text'
-import { Board } from './Board'
+import { useSport } from '../lib/sport'
+import { Buddy, Burst } from './Buddy'
 
 const REPLY_DELAY = 450
 
@@ -20,7 +20,8 @@ export interface PuzzleView {
 
 /** Runs one puzzle on a board. `onFinish` fires once, with the result that counts. */
 export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish) => void, opts: { stopOnWrong?: boolean; paused?: boolean } = {}) {
-  const session = useMemo(() => (puzzle ? new PuzzleSession(puzzle) : null), [puzzle])
+  const { rules, Board, sides } = useSport()
+  const session = useMemo(() => (puzzle ? new PuzzleSession(puzzle, rules) : null), [puzzle, rules])
   const [status, setStatus] = useState<PuzzleView['status']>('playing')
   const [hints, setHints] = useState(0)
   const [busy, setBusy] = useState(true)
@@ -84,24 +85,31 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
     const last = session.moves.at(-1)
     const locked = busy || opts.paused || status === 'solved' || status === 'shown' || (opts.stopOnWrong && status === 'wrong')
     board = (
+      <div className="stage">
       <Board chess={session.position()} orientation={session.side} movable={locked ? null : session.side} lastMove={last} onMove={onMove} shapes={shapes}
         marks={hints && next ? { [next.slice(0, 2)]: 'hint' } : status === 'solved' && last ? { [last.slice(2, 4)]: 'good' } : undefined}
-        label={`Thế cờ, ${session.side === 'w' ? 'Trắng' : 'Đen'} đi`} />
+        label={`Thế cờ, ${sides[session.side]} đi`} />
+      {status === 'solved' && !session.failed && <Burst />}
+      </div>
     )
   }
   return { board, view }
 }
 
 export function PuzzleStatus({ view, puzzle, delta }: { view: PuzzleView; puzzle: Puzzle; delta?: number | null }) {
-  const names = puzzle.themes.map(themeName).filter(Boolean)
-  const side = view.side === 'w' ? 'Trắng' : 'Đen'
+  const { themes, sides } = useSport()
+  const names = puzzle.themes.flatMap((id) => themes.find((t) => t.id === id)?.name ?? [])
+  const side = sides[view.side]
   return (
     <div className={`status ${view.status}`} aria-live="polite">
+      <Buddy size={76} mood={({ playing: 'think', wrong: 'oops', solved: 'joy', shown: 'happy' } as const)[view.status]} />
+      <div>
       {view.status === 'playing' && <><h2>{side} đi</h2><p>Tìm nước tốt nhất cho {side}.</p></>}
       {view.status === 'wrong' && <><h2>Chưa đúng</h2><p>Thử nước khác, hoặc xem lời giải.</p></>}
       {view.status === 'solved' && <><h2>Đúng rồi</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
       {view.status === 'shown' && <><h2>Lời giải</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
       {delta != null && delta !== 0 && <p className="delta">Điểm thế cờ {delta > 0 ? `+${delta}` : delta}</p>}
+      </div>
     </div>
   )
 }

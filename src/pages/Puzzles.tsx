@@ -1,42 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Buddy, Icon } from '../components/Buddy'
 import { PuzzleStatus, usePuzzle } from '../components/PuzzlePlayer'
 import { ThemeTile } from '../components/Tile'
 import { formatClock } from '../lib/clock'
-import { type Puzzle, dailyPuzzle, nextPuzzle } from '../lib/puzzles'
-import { go } from '../lib/route'
+import type { Puzzle } from '../lib/puzzles'
 import { play } from '../lib/sound'
-import { dayKey, store, useStore } from '../lib/store'
-import { THEMES, themeName } from '../lib/text'
+import { useNav, useSave, useSport } from '../lib/sport'
+import { dayKey } from '../lib/store'
 
 const GROUPS = [['tactic', 'Đòn phối hợp'], ['mate', 'Chiếu hết'], ['ending', 'Tàn cuộc']] as const
 
 export function PuzzleHub() {
-  const s = useStore((x) => x)
+  const s = useSave((x) => x)
+  const { themes } = useSport()
+  const { href } = useNav()
   return (
     <div className="page">
-      <header className="lead">
-        <h1>Thế cờ</h1>
-        <p>Điểm của bạn là <strong>{s.puzzleRating}</strong>. Bài kế tiếp sẽ khó lên hay dễ đi theo điểm này.</p>
-        <div className="row">
-          <a className="btn primary" href="#/the-co/luyen">Giải bài tiếp theo</a>
-          <a className="btn" href="#/the-co/moi-ngay">Bài hôm nay</a>
-          {s.mistakes.length > 0 && <a className="btn" href="#/the-co/on-tap">Ôn {s.mistakes.length} bài đã sai</a>}
+      <header className="banner">
+        <Buddy size={132} mood="happy" rank={2} />
+        <div>
+          <h1>Luyện thế cờ</h1>
+          <p>Điểm của bạn là <strong>{s.puzzleRating}</strong>. Giải đúng thì bài sau khó hơn, sai thì dễ lại.</p>
+          <a className="btn primary big" href={href('/the-co/luyen')}>Giải bài tiếp theo</a>
         </div>
       </header>
-      <section>
-        <h2>Tính giờ</h2>
-        <p>Giải được càng nhiều càng tốt. Sai 3 lần là dừng.</p>
-        <div className="row">
-          <a className="btn" href="#/tinh-gio/3">3 phút{s.rush.three > 0 && `, kỷ lục ${s.rush.three}`}</a>
-          <a className="btn" href="#/tinh-gio/5">5 phút{s.rush.five > 0 && `, kỷ lục ${s.rush.five}`}</a>
-        </div>
-      </section>
+      <ul className="modes">
+        <li><a href={href('/the-co/moi-ngay')}><Icon id="star" /><span><strong>Bài hôm nay</strong><small>Mỗi ngày một bài chung cho mọi người</small></span></a></li>
+        <li><a href={href('/tinh-gio/3')}><Icon id="clock" /><span><strong>Tính giờ 3 phút</strong><small>{s.rush.three > 0 ? `Kỷ lục ${s.rush.three} bài` : 'Sai 3 lần là dừng'}</small></span></a></li>
+        <li><a href={href('/tinh-gio/5')}><Icon id="clock" /><span><strong>Tính giờ 5 phút</strong><small>{s.rush.five > 0 ? `Kỷ lục ${s.rush.five} bài` : 'Sai 3 lần là dừng'}</small></span></a></li>
+        <li><a href={href('/the-co/on-tap')}><Icon id="repeat" /><span><strong>Ôn bài đã sai</strong><small>{s.mistakes.length ? `Còn ${s.mistakes.length} bài` : 'Chưa có bài nào'}</small></span></a></li>
+      </ul>
       {GROUPS.map(([id, title]) => (
         <section key={id}>
           <h2>{title}</h2>
           <ul className="themes">
-            {THEMES.filter((t) => t.group === id).map((t) => (
-              <li key={t.id}><a href={`#/the-co/luyen?chu-de=${t.id}`}><ThemeTile id={t.id} /><span><strong>{t.name}</strong><small>{t.tip}</small></span></a></li>
+            {themes.filter((t) => t.group === id).map((t) => (
+              <li key={t.id}><a href={href(`/the-co/luyen?chu-de=${t.id}`)}><ThemeTile id={t.id} /><span><strong>{t.name}</strong><small>{t.tip}</small></span></a></li>
             ))}
           </ul>
         </section>
@@ -49,6 +48,7 @@ type Mode = 'train' | 'daily' | 'review'
 
 /** Loads and scores puzzles for one mode; shared by the training page and Home. */
 export function usePuzzleFlow(mode: Mode, theme?: string) {
+  const { store, library } = useSport()
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null)
   const [error, setError] = useState('')
   const [delta, setDelta] = useState<number | null>(null)
@@ -65,12 +65,12 @@ export function usePuzzleFlow(mode: Mode, theme?: string) {
         // Oldest mistake first; the one just missed goes to the back of the line.
         next = s.mistakes.at(-1)
         setEmpty(!next)
-      } else next = mode === 'daily' ? await dailyPuzzle(dayKey(new Date())) : await nextPuzzle(s.puzzleRating, s.seen, theme)
+      } else next = mode === 'daily' ? await library.daily(dayKey(new Date())) : await library.next(s.puzzleRating, s.seen, theme)
       if (mine === turn.current) setPuzzle(next ? { ...next } : null)
     } catch {
       if (mine === turn.current) setError('Không tải được thế cờ. Kiểm tra mạng rồi thử lại.')
     }
-  }, [mode, theme])
+  }, [mode, theme, store, library])
   useEffect(() => { void load(); return () => { turn.current++ } }, [load])
 
   const flow = usePuzzle(puzzle, (p, { solved }) => {
@@ -87,18 +87,21 @@ export function usePuzzleFlow(mode: Mode, theme?: string) {
 }
 
 export function PuzzleTrain({ mode, theme }: { mode: Mode; theme?: string }) {
-  const rating = useStore((s) => s.puzzleRating)
-  const left = useStore((s) => s.mistakes.length)
+  const rating = useSave((s) => s.puzzleRating)
+  const left = useSave((s) => s.mistakes.length)
+  const { themes } = useSport()
+  const { href } = useNav()
   const { board, view, puzzle, error, delta, load, empty } = usePuzzleFlow(mode, theme)
-  const title = mode === 'daily' ? 'Bài hôm nay' : mode === 'review' ? 'Ôn bài đã sai' : theme ? (themeName(theme) ?? 'Theo chủ đề') : 'Luyện thế cờ'
+  const title = mode === 'daily' ? 'Bài hôm nay' : mode === 'review' ? 'Ôn bài đã sai' : theme ? (themes.find((t) => t.id === theme)?.name ?? 'Theo chủ đề') : 'Luyện thế cờ'
   const done = view?.status === 'solved' || view?.status === 'shown'
 
   if (mode === 'review' && empty) {
     return (
       <div className="page narrow">
+        <Buddy size={120} mood="rest" />
         <h1>Hết bài cần ôn</h1>
         <p>Bài nào bạn giải sai sẽ nằm ở đây cho tới khi giải đúng.</p>
-        <a className="btn primary" href="#/the-co/luyen">Giải bài mới</a>
+        <a className="btn primary" href={href('/the-co/luyen')}>Giải bài mới</a>
       </div>
     )
   }
@@ -117,8 +120,8 @@ export function PuzzleTrain({ mode, theme }: { mode: Mode; theme?: string }) {
             {!done && <button className="btn" onClick={view.hint}>Gợi ý</button>}
             {!done && <button className="btn" onClick={view.show}>Xem lời giải</button>}
             {done && mode !== 'daily' && <button className="btn primary" autoFocus onClick={() => void load()}>Bài tiếp theo</button>}
-            {done && mode === 'daily' && <a className="btn primary" href="#/the-co/luyen">Giải thêm bài khác</a>}
-            {done && <a className="btn" href={`#/phan-tich?fen=${encodeURIComponent(puzzle.fen)}&nuoc=${puzzle.moves.join('_')}`}>Phân tích thế này</a>}
+            {done && mode === 'daily' && <a className="btn primary" href={href('/the-co/luyen')}>Giải thêm bài khác</a>}
+            {done && <a className="btn" href={href(`/phan-tich?fen=${encodeURIComponent(puzzle.fen)}&nuoc=${puzzle.moves.join('_')}`)}>Phân tích thế này</a>}
           </div>
         )}
         {view && !view.settled && mode === 'train' && !theme && <p className="quiet">Dùng gợi ý hoặc xem lời giải thì bài tính là chưa giải được.</p>}
@@ -130,7 +133,9 @@ export function PuzzleTrain({ mode, theme }: { mode: Mode; theme?: string }) {
 const START = 600
 export function Rush({ minutes }: { minutes: 3 | 5 }) {
   const field = minutes === 3 ? 'three' : 'five'
-  const best = useStore((s) => s.rush[field])
+  const { store, library, sides } = useSport()
+  const { go } = useNav()
+  const best = useSave((s) => s.rush[field])
   const [run, setRun] = useState<{ ends: number; before: number } | null>(null)
   const [now, setNow] = useState(Date.now())
   const [log, setLog] = useState<{ id: string; ok: boolean; rating: number }[]>([])
@@ -150,7 +155,7 @@ export function Rush({ minutes }: { minutes: 3 | 5 }) {
   const next = async () => {
     while (alive.current) {
       try {
-        const p = await nextPuzzle(level.current, used.current)
+        const p = await library.next(level.current, used.current)
         if (!alive.current) return
         used.current.push(p.id)
         setError(''); setPuzzle(p)
@@ -206,13 +211,16 @@ export function Rush({ minutes }: { minutes: 3 | 5 }) {
           <div className="rush">
             <div className={`clock on${left < 20_000 ? ' low' : ''}`} role="timer">{formatClock(Math.max(0, left))}</div>
             <p><strong>{solved}</strong> bài đúng</p>
-            <p>{view && `${view.side === 'w' ? 'Trắng' : 'Đen'} đi`}</p>
+            <p>{view && `${sides[view.side]} đi`}</p>
           </div>
         )}
         {over && (
           <div className="status solved">
+            <Buddy size={76} mood={solved ? 'joy' : 'happy'} />
+            <div>
             <h2>{solved} bài đúng</h2>
             <p>{run && solved > run.before ? 'Kỷ lục mới.' : strikes >= 3 ? 'Dừng vì sai 3 lần.' : 'Hết giờ.'}{strikes > 0 && ' Các bài sai đã vào phần ôn tập.'}</p>
+            </div>
           </div>
         )}
         {log.length > 0 && <ul className="marks" aria-label="Kết quả từng bài">{log.map((l) => <li key={l.id} className={l.ok ? 'ok' : 'no'}>{l.ok ? '✓' : '✕'} {l.rating}</li>)}</ul>}

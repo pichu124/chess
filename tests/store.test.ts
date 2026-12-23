@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { STORAGE_KEY, createStore, dayKey, streak, type GameRecord } from '../src/lib/store'
+import { STORAGE_KEY, XQ_STORAGE_KEY, createStore, mergeDays, dayKey, streak, type GameRecord } from '../src/lib/store'
 
 class FakeStorage {
   data = new Map<string, string>()
@@ -76,5 +76,21 @@ describe('streak', () => {
   })
   it('uses the local day', () => {
     expect(dayKey(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
+  })
+})
+
+describe('two games', () => {
+  const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } }
+  it('keeps ratings, history and mistakes apart', () => {
+    const disk = memory()
+    const chess = createStore(disk), xq = createStore(disk, XQ_STORAGE_KEY)
+    xq.recordPuzzle({ id: 'x1', rating: 1200, solved: true, rated: true })
+    xq.addMistake({ id: 'x2', fen: '', moves: [], rating: 1000, themes: [] })
+    expect(chess.get().puzzleRating).toBe(1200)
+    expect(createStore(disk).get().mistakes).toEqual([])
+    expect(createStore(disk, XQ_STORAGE_KEY).get()).toMatchObject({ puzzleRating: 1220, puzzleCount: 1 })
+  })
+  it('counts a day once for the streak, whichever game was practised', () => {
+    expect(mergeDays({ '2026-12-22': 2 }, { '2026-12-22': 1, '2026-12-23': 4 })).toEqual({ '2026-12-22': 3, '2026-12-23': 4 })
   })
 })

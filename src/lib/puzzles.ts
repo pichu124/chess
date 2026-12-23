@@ -1,4 +1,5 @@
-import { type Color, playUci, replay } from './game'
+import type { Color } from './game'
+import { type Rules, chessRules } from './rules'
 
 export interface Puzzle { id: string; fen: string; moves: string[]; rating: number; themes: string[] }
 /** id, FEN, moves, rating, indexes into the theme list. */
@@ -14,11 +15,11 @@ export class PuzzleSession {
   failed = false
   solved = false
   readonly side: Color
-  constructor(readonly puzzle: Puzzle) {
+  constructor(readonly puzzle: Puzzle, private readonly rules: Rules = chessRules) {
     this.side = puzzle.fen.split(' ')[1] === 'w' ? 'b' : 'w'
   }
   get expected(): string | undefined { return this.puzzle.moves[this.moves.length] }
-  position() { return replay(this.moves, this.puzzle.fen) }
+  position() { return this.rules.replay(this.moves, this.puzzle.fen) }
 
   start() { if (this.moves.length === 0) this.reply() }
   reply() { this.moves = this.puzzle.moves.slice(0, this.moves.length + 1) }
@@ -26,7 +27,7 @@ export class PuzzleSession {
   tryMove(uci: string): 'wrong' | 'continue' | 'solved' {
     if (uci !== this.expected) {
       const chess = this.position()
-      playUci(chess, uci)
+      this.rules.push(chess, uci)
       // Several mates can exist; any of them solves the puzzle.
       if (!chess.isCheckmate()) {
         this.failed = true
@@ -60,44 +61,45 @@ export function dailyIndex(day: string, size: number): number {
   return ((n % size) + size) % size
 }
 
-const cache = new Map<string, Promise<unknown>>()
-function load<T>(file: string): Promise<T> {
-  let hit = cache.get(file) as Promise<T> | undefined
-  if (!hit) {
-    hit = fetch(`${import.meta.env.BASE_URL}puzzles/${file}`).then((r) => {
-      if (!r.ok) throw new Error(`HTTP ${r.status}`)
-      return r.json() as Promise<T>
-    })
-    hit.catch(() => cache.delete(file))
-    cache.set(file, hit)
+/** The puzzle files of one game, downloaded only when needed. */
+export function createLibrary(folder: string) {
+  const cache = new Map<string, Promise<unknown>>()
+  function load<T>(file: string): Promise<T> {
+    let hit = cache.get(file) as Promise<T> | undefined
+    if (!hit) {
+      hit = fetch(`${import.meta.env.BASE_URL}${folder}/${file}`).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json() as Promise<T>
+      })
+      hit.catch(() => cache.delete(file))
+      cache.set(file, hit)
+    }
+    return hit
   }
-  return hit
-}
-
-export const loadIndex = () => load<PuzzleIndex>('index.json')
-
-async function loadBucket(name: string): Promise<Puzzle[]> {
-  const [index, rows] = await Promise.all([loadIndex(), load<PuzzleRow[]>(`${name}.json`)])
-  return rows.map((r) => decodePuzzle(r, index.themes))
-}
-
-/** Loads the rating bands around `rating`; rare themes fall back to wider bands. */
-export async function nextPuzzle(rating: number, seen: readonly string[], theme?: string): Promise<Puzzle> {
-  const index = await loadIndex()
-  const bands = Object.keys(index.buckets).map(Number).sort((a, b) => Math.abs(a + 50 - rating) - Math.abs(b + 50 - rating))
-  const pool: Puzzle[] = []
-  const seenSet = new Set(seen)
-  for (let i = 0; i < bands.length; i++) {
-    pool.push(...(await loadBucket(String(bands[i]))))
-    if (i < 1) continue
-    if (pool.filter((p) => (!theme || p.themes.includes(theme)) && !seenSet.has(p.id)).length >= 20) break
+  const loadIndex = () => load<PuzzleIndex>('index.json')
+  async function loadBucket(name: string): Promise<Puzzle[]> {
+    const [index, rows] = await Promise.all([loadIndex(), load<PuzzleRow[]>(`${name}.json`)])
+    return rows.map((r) => decodePuzzle(r, index.themes))
   }
-  const found = pickPuzzle(pool, rating, seen, theme)
-  if (!found) throw new Error('Không có bài cho chủ đề này')
-  return found
-}
-
-export async function dailyPuzzle(day: string): Promise<Puzzle> {
-  const list = await loadBucket('daily')
-  return list[dailyIndex(day, list.length)]!
+  return {
+    /** Loads the rating bands around `rating`; rare themes fall back to wider bands. */
+    async next(rating: number, seen: readonly string[], theme?: string): Promise<Puzzle> {
+      const index = await loadIndex()
+      const bands = Object.keys(index.buckets).map(Number).sort((a, b) => Math.abs(a + 50 - rating) - Math.abs(b + 50 - rating))
+      const pool: Puzzle[] = []
+      const seenSet = new Set(seen)
+      for (let i = 0; i < bands.length; i++) {
+        pool.push(...(await loadBucket(String(bands[i]))))
+        if (i < 1) continue
+        if (pool.filter((p) => (!theme || p.themes.includes(theme)) && !seenSet.has(p.id)).length >= 20) break
+      }
+      const found = pickPuzzle(pool, rating, seen, theme)
+      if (!found) throw new Error('Không có bài cho chủ đề này')
+      return found
+    },
+    async daily(day: string): Promise<Puzzle> {
+      const list = await loadBucket('daily')
+      return list[dailyIndex(day, list.length)]!
+    },
+  }
 }

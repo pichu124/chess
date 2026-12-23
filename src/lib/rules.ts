@@ -1,0 +1,94 @@
+import type { Chess, Move } from 'chess.js'
+import { timeoutOutcome } from './clock'
+import { type Color, type Outcome, START_FEN, isPlayableFen, opposite, outcomeOf, playUci, replay, winFor } from './game'
+import { XQ_START, Xiangqi, type XqType, replayXq } from './xiangqi'
+
+/** What every screen needs from a position, whichever game it belongs to. */
+export interface Pos {
+  turn(): Color
+  fen(): string
+  inCheck(): boolean
+  /** The side to move has lost on the board. */
+  isCheckmate(): boolean
+  isGameOver(): boolean
+  /** Moves so far in written notation. */
+  history(): string[]
+}
+
+export interface LastMove {
+  name: string
+  to: string
+  captured: boolean
+  /** The piece can be taken for a clear material loss. */
+  sacrifice: boolean
+  /** Nothing guards the square the piece landed on. */
+  unguarded: boolean
+}
+
+export interface Rules {
+  id: 'chess' | 'xiangqi'
+  startFen: string
+  replay(moves: readonly string[], fen?: string): Pos
+  /** Plays one move; throws when it is illegal. */
+  push(pos: Pos, uci: string): void
+  outcomeOf(pos: Pos): Outcome | null
+  timeoutOutcome(pos: Pos, loser: Color): Outcome
+  isPlayableFen(fen: string): boolean
+  legalCount(pos: Pos): number
+  lastMove(pos: Pos): LastMove | null
+}
+
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+
+function isSacrifice(chess: Chess, move: Move): boolean {
+  const moved = VALUE[move.promotion ?? move.piece]
+  if (moved < 3) return false
+  const gained = move.captured ? VALUE[move.captured] : 0
+  const takers = chess.moves({ verbose: true }).filter((m) => m.to === move.to && m.captured)
+  if (!takers.length) return false
+  const cheapest = Math.min(...takers.map((m) => VALUE[m.piece] || 100))
+  const defended = chess.attackers(move.to, move.color).length > 0
+  const lost = defended ? moved - (cheapest === 100 ? moved : cheapest) : moved
+  return lost - gained >= 2
+}
+
+export const chessRules: Rules = {
+  id: 'chess', startFen: START_FEN, replay, isPlayableFen,
+  push: (p, uci) => void playUci(p as Chess, uci),
+  outcomeOf: (p) => outcomeOf(p as Chess),
+  timeoutOutcome: (p, loser) => timeoutOutcome(p as Chess, loser),
+  legalCount: (p) => (p as Chess).moves().length,
+  lastMove(p) {
+    const chess = p as Chess
+    const m = chess.history({ verbose: true }).at(-1)
+    if (!m) return null
+    return {
+      name: m.san, to: m.to, captured: !!m.captured, sacrifice: !chess.isCheckmate() && isSacrifice(chess, m), unguarded: !chess.attackers(m.to, chess.turn()).length,
+    }
+  },
+}
+
+export const XQ_VALUE: Record<XqType, number> = { k: 0, r: 9, c: 4.5, n: 4, a: 2, b: 2, p: 1 }
+
+export const xiangqiRules: Rules = {
+  id: 'xiangqi', startFen: XQ_START, replay: replayXq,
+  push: (p, uci) => void (p as Xiangqi).move(uci),
+  outcomeOf: (p) => (p as Xiangqi).outcome(),
+  timeoutOutcome(p, loser) {
+    const winner = opposite(loser)
+    return (p as Xiangqi).canWin(winner) ? { result: winFor(winner), reason: 'timeout' } : { result: '1/2-1/2', reason: 'timeout-insufficient' }
+  },
+  isPlayableFen(fen) { try { return new Xiangqi(fen).isPlayable() } catch { return false } },
+  legalCount: (p) => (p as Xiangqi).moves().length,
+  lastMove(p) {
+    const pos = p as Xiangqi
+    const m = pos.last()
+    if (!m) return null
+    const takers = pos.moves().filter((u) => u.slice(2) === m.to).map((u) => XQ_VALUE[pos.get(u.slice(0, 2))!.type] || 100)
+    const guarded = pos.attackers(m.to, m.color).length > 0
+    const moved = XQ_VALUE[m.piece], gained = m.captured ? XQ_VALUE[m.captured] : 0
+    const cheapest = Math.min(...takers)
+    const lost = !takers.length ? 0 : guarded ? moved - (cheapest >= 100 ? moved : cheapest) : moved
+    return { name: m.name, to: m.to, captured: !!m.captured, sacrifice: moved >= 4 && lost - gained >= 3, unguarded: !pos.attackers(m.to, opposite(m.color)).length }
+  },
+}

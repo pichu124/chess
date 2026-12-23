@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseRoute } from '../src/lib/route'
+import { parseRoute, splitSport } from '../src/lib/route'
 
 describe('parseRoute', () => {
   it('splits path and query', () => {
@@ -9,5 +9,16 @@ describe('parseRoute', () => {
   })
   it('survives a damaged link', () => {
     expect(parseRoute('/the-co/%').parts).toEqual(['the-co', '%'])
+  })
+})
+
+describe('which game an address belongs to', () => {
+  it('leaves chess addresses as they were', () => {
+    expect(splitSport(['the-co', 'luyen'])).toEqual({ sport: 'chess', parts: ['the-co', 'luyen'] })
+    expect(splitSport([])).toEqual({ sport: 'chess', parts: [] })
+  })
+  it('finds xiangqi pages under their own prefix', () => {
+    expect(splitSport(['co-tuong', 'phong', 'abcd2345'])).toEqual({ sport: 'xiangqi', parts: ['phong', 'abcd2345'] })
+    expect(splitSport(['co-tuong'])).toEqual({ sport: 'xiangqi', parts: [] })
   })
 })

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RoomState } from '../src/lib/online'
@@ -21,7 +21,7 @@ const started = async () => { const r = await create(); await join(r.id); await 
 beforeAll(async () => {
   db = new PGlite()
   await db.exec('create role anon; create role authenticated; grant usage on schema public to anon, authenticated;')
-  await db.exec(readFileSync('supabase/migrations/20261223000000_rooms.sql', 'utf8'))
+  for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync(`supabase/migrations/${f}`, 'utf8'))
   await db.exec('set role anon')
 }, 30_000)
 
@@ -130,5 +130,42 @@ describe('rooms', () => {
   it('validates time controls', async () => {
     await expect(create('w', 5, 0)).rejects.toThrow('BAD_INPUT')
     await expect(create('w', 60, 999)).rejects.toThrow('BAD_INPUT')
+  })
+})
+
+describe('xiangqi rooms', () => {
+  const xq = async () => { const r = await call('create_room($1,$2,$3,$4,$5,$6)', [A, 'An', 300, 0, 'w', 'xiangqi']); await join(r.id); return r.id }
+  it('remembers the game, and a call without one still makes a chess room', async () => {
+    expect((await state(await xq(), A)).sport).toBe('xiangqi')
+    expect((await create()).sport).toBe('chess')
+    await expect(call('create_room($1,$2,$3,$4,$5,$6)', [A, 'An', 300, 0, 'w', 'go'])).rejects.toThrow('BAD_INPUT')
+  })
+  it('accepts the moves of its own game only', async () => {
+    const id = await xq()
+    expect((await move(id, A, 0, 'h2e2')).moves).toEqual(['h2e2'])
+    expect((await move(id, B, 1, 'i9i8')).moves).toHaveLength(2)
+    await expect(move(id, A, 2, 'a7a8q')).rejects.toThrow('BAD_INPUT')
+    const chess = await create(); await join(chess.id)
+    await expect(move(chess.id, A, 0, 'i0i1')).rejects.toThrow('BAD_INPUT')
+  })
+  it('having no move loses, unlike chess', async () => {
+    const id = await xq()
+    await expect(move(id, A, 0, 'h2e2', '1/2-1/2', 'stalemate')).rejects.toThrow('BAD_INPUT')
+    expect(await move(id, A, 0, 'h2e2', '1-0', 'stalemate')).toMatchObject({ status: 'over', result: '1-0' })
+    const chess = await create(); await join(chess.id)
+    await expect(move(chess.id, A, 0, 'e2e4', '1-0', 'stalemate')).rejects.toThrow('BAD_INPUT')
+  })
+  it('endless checking has a loser on either side, never in chess', async () => {
+    expect(await move(await xq(), A, 0, 'h2e2', '0-1', 'perpetual')).toMatchObject({ result: '0-1', reason: 'perpetual' })
+    expect(await move(await xq(), A, 0, 'h2e2', '1-0', 'perpetual')).toMatchObject({ result: '1-0' })
+    await expect(move(await xq(), A, 0, 'h2e2', '1/2-1/2', 'perpetual')).rejects.toThrow('BAD_INPUT')
+    const chess = await create(); await join(chess.id)
+    await expect(move(chess.id, A, 0, 'e2e4', '0-1', 'perpetual')).rejects.toThrow('BAD_INPUT')
+  })
+  it('a rematch stays the same game', async () => {
+    const id = await xq()
+    await move(id, A, 0, 'h2e2'); await move(id, B, 1, 'h9g7'); await act(id, A, 'resign'); await act(id, A, 'rematch')
+    const next = (await act(id, B, 'rematch')).nextId!
+    expect(await state(next, A)).toMatchObject({ sport: 'xiangqi', seat: 'b', status: 'playing' })
   })
 })

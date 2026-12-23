@@ -1,71 +1,58 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Chess } from 'chess.js'
 import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
-import { Board } from '../components/Board'
-import { MoveList } from '../components/bits'
+import { MoveList, NoEngine } from '../components/bits'
 import { type GameReport, type Quality, analyseGame, winPercent } from '../lib/analysis'
-import { type Line, getEngine, isAbort } from '../lib/engine'
-import { type Color, START_FEN, isPlayableFen, replay, toPgn, toSan, uciOf } from '../lib/game'
-import { loadBook } from '../lib/openings'
-import { go } from '../lib/route'
-import { store } from '../lib/store'
-import { QUALITY, REASON, resultTitle } from '../lib/text'
+import { type Line, isAbort } from '../lib/engine'
+import type { Color } from '../lib/game'
+import { reasonText, titleOf, useNav, useSport } from '../lib/sport'
+import { QUALITY } from '../lib/text'
 
 interface Subject { id?: string; moves: string[]; fen?: string; white: string; black: string; me: Color | null; result?: string; date?: string; title: string }
 const reports = new Map<string, GameReport>()
 const SUMMARY: Quality[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder']
 
 export function AnalysisPage({ id, query }: { id?: string; query: URLSearchParams }) {
+  const sport = useSport()
+  const { rules, store, sides } = sport
+  const { go } = useNav()
   const [pasted, setPasted] = useState<Subject | null>(null)
   const fen = query.get('fen')
   const subject = useMemo((): Subject | null => {
     if (id) {
       const g = store.get().games.find((x) => x.id === id)
-      return g ? { ...g, date: g.at, title: resultTitle(g.result, g.reason, g.me) + `, ${REASON[g.reason]}` } : null
+      return g ? { ...g, date: g.at, title: `${titleOf(sport, g.result, g.reason, g.me)}, ${reasonText(sport, g.reason)}` } : null
     }
-    if (!fen || !isPlayableFen(fen)) return null
+    if (!fen || !rules.isPlayableFen(fen)) return null
     try {
       const moves = query.get('nuoc')?.split('_').filter(Boolean) ?? []
-      replay(moves, fen)
-      return { moves, fen, white: 'Trắng', black: 'Đen', me: fen.split(' ')[1] === 'w' ? 'b' : 'w', title: 'Phân tích thế cờ' }
+      rules.replay(moves, fen)
+      return { moves, fen, white: sides.w, black: sides.b, me: fen.split(' ')[1] === 'w' ? 'b' : 'w', title: 'Phân tích thế cờ' }
     } catch { return null }
   }, [id, fen, query.get('nuoc')])
   const current = subject ?? pasted
+  if (!sport.engineReady) return <NoEngine />
   if (!current) return <Import missing={!!id || !!fen} onOpen={setPasted} />
   return <Analysis key={current.id ?? `${current.fen}${current.moves.join()}`} subject={current} onClose={() => { setPasted(null); go('/phan-tich') }} />
 }
 
 function Import({ missing, onOpen }: { missing: boolean; onOpen: (s: Subject) => void }) {
+  const sport = useSport()
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const open = () => {
-    const raw = text.trim()
-    const chess = new Chess()
-    try {
-      if (/^[1-8pnbrqkPNBRQK/]+ [wb] /.test(raw)) {
-        if (!isPlayableFen(raw)) throw new Error('unplayable')
-        chess.load(raw)
-        return onOpen({ moves: [], fen: chess.fen(), white: 'Trắng', black: 'Đen', me: chess.turn(), title: 'Phân tích thế cờ' })
-      }
-      chess.loadPgn(raw)
-      const history = chess.history({ verbose: true })
-      if (!history.length) throw new Error('empty')
-      const h = chess.getHeaders()
-      const start = history[0]!.before
-      onOpen({ moves: history.map(uciOf), fen: start === START_FEN ? undefined : start, white: h.White || 'Trắng', black: h.Black || 'Đen', me: null, result: h.Result ?? undefined, title: 'Ván đã nhập' })
-    } catch { setError('Không đọc được. Dán nguyên phần PGN (danh sách nước đi) hoặc một dòng FEN hợp lệ.') }
+    try { onOpen(sport.read(text.trim())) } catch { setError(sport.importHelp.error) }
   }
   return (
     <div className="page narrow">
       <h1>Phân tích</h1>
       {missing && <p className="notice bad">Không mở được ván này. Ván chỉ được lưu trên trình duyệt đã chơi, và link có thể đã hỏng.</p>}
-      <label htmlFor="pgn">Dán PGN hoặc FEN. Trên chess.com, mở ván đấu rồi chọn Chia sẻ, PGN.</label>
-      <textarea id="pgn" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="1. e4 e5 2. Nf3 Nc6 …" />
+      <label htmlFor="pgn">{sport.importHelp.label}</label>
+      <textarea id="pgn" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={sport.importHelp.placeholder} />
       {error && <p className="notice bad" role="alert">{error}</p>}
       <div className="row">
         <button className="btn primary" disabled={!text.trim()} onClick={open}>Phân tích</button>
-        <button className="btn" onClick={() => onOpen({ moves: [], white: 'Trắng', black: 'Đen', me: 'w', title: 'Bàn phân tích' })}>Mở bàn cờ từ đầu</button>
+        <button className="btn" onClick={() => onOpen({ moves: [], white: sport.sides.w, black: sport.sides.b, me: 'w', title: 'Bàn phân tích' })}>Mở bàn cờ từ đầu</button>
       </div>
     </div>
   )
@@ -76,7 +63,9 @@ const evalText = (l: { cp: number | null; mate: number | null }) =>
 
 function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void }) {
   const { moves, fen } = subject
-  const key = subject.id ?? moves.join()
+  const sport = useSport()
+  const { rules, store, sides, Board } = sport
+  const key = `${sport.id}:${subject.id ?? moves.join()}`
   const [report, setReport] = useState<GameReport | null>(reports.get(key) ?? null)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
@@ -90,7 +79,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
   useEffect(() => {
     if (report || !whole) return
     const ctl = new AbortController()
-    loadBook().then((book) => analyseGame(moves, getEngine(), { book, signal: ctl.signal, onProgress: setProgress })).then((r) => {
+    sport.book().then((book) => analyseGame(moves, sport.engine(), { book, rules, signal: ctl.signal, onProgress: setProgress })).then((r) => {
       reports.set(key, r)
       setReport(r)
       const { w, b } = r.accuracy
@@ -100,7 +89,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
   }, [key])
 
   const path = [...moves.slice(0, ply), ...side]
-  const chess = useMemo(() => replay(path, fen), [path.join(), fen])
+  const chess = useMemo(() => rules.replay(path, fen), [path.join(), fen])
   const position = chess.fen()
   const ready = !whole || !!report || !!error
 
@@ -108,7 +97,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
     if (!ready || chess.isGameOver()) return
     const ctl = new AbortController()
     const found: Line[] = []
-    getEngine().search({ fen, moves: path }, { depth: 18, multipv: 3, signal: ctl.signal, onLine: (l) => {
+    sport.engine().search({ fen, moves: path }, { depth: 18, multipv: 3, signal: ctl.signal, onLine: (l) => {
       found[l.multipv - 1] = l
       if (l.depth >= 8) setLines({ fen: position, list: found.filter(Boolean) })
     } }).catch((e) => { if (!isAbort(e)) setError('Máy phân tích không khởi động được. Kiểm tra mạng rồi tải lại trang.') })
@@ -132,19 +121,20 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
   const sign = chess.turn() === 'w' ? 1 : -1
   const list = lines.fen === position ? lines.list.map((l) => ({ ...l, cp: l.cp === null ? null : l.cp * sign, mate: l.mate === null ? null : l.mate * sign })) : []
   const at = side.length ? null : report?.moves[ply - 1]
-  const over = chess.isCheckmate() ? (chess.turn() === 'w' ? 0 : 100) : chess.isDraw() ? 50 : null
+  const end = rules.outcomeOf(chess)
+  const over = end && (end.result === '1-0' ? 100 : end.result === '0-1' ? 0 : 50)
   const win = over ?? (list[0] ? winPercent(list[0]) : (at?.winWhite ?? 50))
   const shapes: DrawShape[] = []
   if (list[0]) shapes.push({ orig: list[0].pv[0]!.slice(0, 2) as Key, dest: list[0].pv[0]!.slice(2, 4) as Key, brush: 'paleBlue' })
   const score = list[0] ? evalText(list[0]) : at ? evalText(at.evalAfter) : ''
-  const pgn = () => toPgn({ moves, white: subject.white, black: subject.black, result: subject.result ?? '*', date: subject.date ?? new Date().toISOString() })
-  const sanLine = (pv: string[]) => { try { return replay(pv.slice(0, 8), position).history().join(' ') } catch { return '' } }
+  const pgn = () => sport.write({ moves, white: subject.white, black: subject.black, result: subject.result ?? '*', date: subject.date ?? new Date().toISOString() })
+  const sanLine = (pv: string[]) => { try { return rules.replay(pv.slice(0, 8), position).history().join(' ') } catch { return '' } }
 
   return (
     <div className="play">
       <div className="play-board">
         <div className="with-eval">
-          <div className={`evalbar${flip ? ' flip' : ''}`} role="img" aria-label={`Trắng có ${Math.round(win)}% cơ hội`}><div style={{ height: `${win}%` }} /></div>
+          <div className={`evalbar${flip ? ' flip' : ''}`} role="img" aria-label={`${sides.w} có ${Math.round(win)}% cơ hội`}><div style={{ height: `${win}%` }} /></div>
           <Board chess={chess} orientation={flip ? 'b' : 'w'} movable="both" lastMove={path.at(-1)} onMove={(m) => (!side.length && moves[ply] === m ? step(ply + 1) : setSide([...side, m]))}
             shapes={shapes} marks={at ? { [at.uci.slice(2, 4)]: `q-${at.quality}` } : undefined} />
         </div>
@@ -159,7 +149,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
       <aside className="play-side">
         <div className="side-head">
           <h1>{subject.title}</h1>
-          {whole && <p>{subject.white} gặp {subject.black}{report?.opening && <>. Khai cuộc: {report.opening.name} ({report.opening.eco})</>}</p>}
+          {whole && <p>{subject.white} gặp {subject.black}{report?.opening && <>. Khai cuộc: {report.opening.name}{report.opening.eco && ` (${report.opening.eco})`}</>}</p>}
         </div>
         {error && <p className="notice bad" role="alert">{error}</p>}
         {whole && !report && !error && <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-label="Đang phân tích"><div style={{ width: `${progress * 100}%` }} /><span>Đang phân tích ván, {Math.round(progress * 100)}%</span></div>}
@@ -172,10 +162,10 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
         )}
         {side.length > 0 && moves.length > 0 && <p className="quiet">Bạn đang thử nhánh khác. <button className="link" onClick={() => setSide([])}>Về ván chính</button></p>}
         <div className="lines">
-          <strong className="score">{over !== null ? (chess.isCheckmate() ? 'Chiếu hết' : 'Hòa') : score || '…'}</strong>
+          <strong className="score">{end ? (end.result === '1/2-1/2' ? 'Hòa' : reasonText(sport, end.reason).replace(/^./, (c) => c.toUpperCase())) : score || '…'}</strong>
           <ol>{list.map((l) => <li key={l.multipv}><b>{evalText(l)}</b> {sanLine(l.pv)}</li>)}</ol>
         </div>
-        {moves.length > 0 && <MoveList sans={toSan(moves, fen)} ply={side.length ? -1 : ply} onSelect={step} qualities={report?.moves.map((m) => m.quality)} />}
+        {moves.length > 0 && <MoveList sans={rules.replay(moves, fen).history()} ply={side.length ? -1 : ply} onSelect={step} qualities={report?.moves.map((m) => m.quality)} />}
         {side.length > 0 && !moves.length && <MoveList sans={chess.history()} ply={side.length} onSelect={(n) => setSide(side.slice(0, n))} />}
         {report && (
           <table className="summary">
@@ -190,7 +180,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
           </table>
         )}
         <div className="row">
-          {whole && <button className="btn" onClick={() => void navigator.clipboard?.writeText(pgn()).then(() => setCopied(true))}>{copied ? 'Đã chép PGN' : 'Chép PGN'}</button>}
+          {whole && <button className="btn" onClick={() => void navigator.clipboard?.writeText(pgn()).then(() => setCopied(true))}>{copied ? `Đã chép ${sport.copyLabel}` : `Chép ${sport.copyLabel}`}</button>}
           <button className="btn" onClick={onClose}>Phân tích ván khác</button>
         </div>
       </aside>
@@ -200,6 +190,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
 
 /** White's winning chances over the game; click to jump to a move. */
 function WinGraph({ report, ply, onSelect }: { report: GameReport; ply: number; onSelect: (n: number) => void }) {
+  const { sides } = useSport()
   const [hover, setHover] = useState<number | null>(null)
   const values = [50, ...report.moves.map((m) => m.winWhite)]
   const W = 600, H = 110
@@ -213,14 +204,14 @@ function WinGraph({ report, ply, onSelect }: { report: GameReport; ply: number; 
   const m = report.moves[h - 1]
   return (
     <figure className="wingraph">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Cơ hội thắng của Trắng qua từng nước"
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Cơ hội thắng của ${sides.w} qua từng nước`}
         onPointerMove={(e) => setHover(pick(e))} onPointerLeave={() => setHover(null)} onClick={(e) => onSelect(pick(e))}>
         <rect className="black" width={W} height={H} />
         <polygon className="white" points={`0,${H} ${values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} ${W},${H}`} />
         <line className="mid" x1={0} x2={W} y1={H / 2} y2={H / 2} />
         <line className="cross" x1={x(h)} x2={x(h)} y1={0} y2={H} />
       </svg>
-      <figcaption>{m ? `Nước ${Math.ceil(h / 2)}${h % 2 ? '.' : '…'} ${m.san}: Trắng có ${Math.round(m.winWhite)}% cơ hội` : 'Cơ hội thắng của Trắng. Bấm vào biểu đồ để tới nước đó.'}</figcaption>
+      <figcaption>{m ? `Nước ${Math.ceil(h / 2)}${h % 2 ? '.' : '…'} ${m.san}: ${sides.w} có ${Math.round(m.winWhite)}% cơ hội` : `Cơ hội thắng của ${sides.w}. Bấm vào biểu đồ để tới nước đó.`}</figcaption>
     </figure>
   )
 }

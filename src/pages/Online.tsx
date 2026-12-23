@@ -1,34 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Board } from '../components/Board'
+import { Buddy } from '../components/Buddy'
 import { Choice, ConfirmButton, MoveList, PlayerBar } from '../components/bits'
-import { timeoutOutcome } from '../lib/clock'
-import { type Color, opposite, outcomeOf, replay, toSan } from '../lib/game'
+import { type Color, opposite, winFor } from '../lib/game'
 import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legalPrefix, newer, onlineReady, roomAction, roomLink, roomState, sendMove, watchRoom } from '../lib/online'
-import { go, replaceWith } from '../lib/route'
+import { go as goTo, replaceWith } from '../lib/route'
+import type { Rules } from '../lib/rules'
 import { play } from '../lib/sound'
-import { store, useStore } from '../lib/store'
-import { REASON, TIME_CONTROLS, resultTitle } from '../lib/text'
+import { SPORTS, reasonText, titleOf, useNav, useSport } from '../lib/sport'
+import { store as settings, useSettings } from '../lib/store'
+import { TIME_CONTROLS } from '../lib/text'
 
 const message = (e: unknown) => (e instanceof RoomError ? (e.retry ? 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.' : e.message) : 'Có lỗi xảy ra. Thử lại.')
 
 function NameField() {
-  const name = useStore((s) => s.name)
-  return <label className="field">Tên của bạn<input maxLength={24} value={name} placeholder="Ví dụ: Bình" onChange={(e) => store.update(() => ({ name: e.target.value }))} /></label>
+  const name = useSettings((s) => s.name)
+  return <label className="field">Tên của bạn<input maxLength={24} value={name} placeholder="Ví dụ: Bình" onChange={(e) => settings.update(() => ({ name: e.target.value }))} /></label>
 }
 
 export function Friends() {
+  const sport = useSport()
+  const { sides } = sport
+  const { go, href } = useNav()
   const [color, setColor] = useState<Color | 'random'>('random')
   const [time, setTime] = useState(3)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const open = useStore((s) => s.room)
+  const open = useSettings((s) => s.room)
   if (!onlineReady) {
     return (
       <div className="page narrow">
         <h1>Chơi với bạn bè</h1>
         <p className="notice">Phần chơi online chưa được nối với máy chủ. Các phần khác vẫn dùng bình thường.</p>
-        <a className="btn primary" href="#/dau-may">Đấu với máy</a>
+        <a className="btn primary" href={href('/dau-may')}>Đấu với máy</a>
       </div>
     )
   }
@@ -36,17 +40,18 @@ export function Friends() {
     setBusy(true); setError('')
     try {
       const tc = TIME_CONTROLS[time]!
-      go(`/phong/${(await createRoom(store.get().name.trim(), tc.base, tc.inc, color)).id}`)
+      go(`/phong/${(await createRoom(settings.get().name.trim(), tc.base, tc.inc, color, sport.id)).id}`)
     } catch (e) { setError(message(e)); setBusy(false) }
   }
-  const enter = () => { const id = /([a-z0-9]{8})\/?$/i.exec(code.trim())?.[1]; if (id) go(`/phong/${id.toLowerCase()}`); else setError('Mã phòng gồm 8 chữ và số.') }
+  const enter = () => { const id = /([a-z0-9]{8})\/?$/i.exec(code.trim())?.[1]; if (id) goTo(`${/co-tuong/.test(code) ? '/co-tuong' : sport.path}/phong/${id.toLowerCase()}`); else setError('Mã phòng gồm 8 chữ và số.') }
   return (
     <div className="page narrow setup">
-      <h1>Chơi với bạn bè</h1>
-      {open && <div className="notice"><p>Bạn có một ván chưa xong.</p><a className="btn primary" href={`#/phong/${open}`}>Quay lại ván đang chơi</a></div>}
+      <div className="pair"><Buddy size={104} mood="happy" /><Buddy size={104} mood="joy" rival /></div>
+      <h1>Chơi {sport.name.toLowerCase()} với bạn bè</h1>
+      {open && <div className="notice"><p>Bạn có một ván chưa xong.</p><a className="btn primary" href={`#${open.startsWith('/') ? open : `/phong/${open}`}`}>Quay lại ván đang chơi</a></div>}
       <p>Tạo phòng rồi gửi link. Bạn của bạn mở link là chơi được, không cần tài khoản.</p>
       <NameField />
-      <Choice label="Bạn cầm quân" value={color} onChange={setColor} options={[{ value: 'w', label: 'Trắng' }, { value: 'b', label: 'Đen' }, { value: 'random', label: 'Ngẫu nhiên' }]} />
+      <Choice label="Bạn cầm quân" value={color} onChange={setColor} options={[{ value: 'w', label: sides.w }, { value: 'b', label: sides.b }, { value: 'random', label: 'Ngẫu nhiên' }]} />
       <Choice label="Thời gian mỗi bên" value={time} onChange={setTime} options={TIME_CONTROLS.map((t, i) => ({ value: i, label: t.label }))} />
       {error && <p className="notice bad" role="alert">{error}</p>}
       <button className="btn primary big" disabled={busy} onClick={() => void create()}>{busy ? 'Đang tạo phòng…' : 'Tạo phòng'}</button>
@@ -59,7 +64,7 @@ export function Friends() {
 }
 
 /** Keeps one room in sync: live signals when possible, polling always, and moves resent until they land. */
-function useRoom(id: string) {
+function useRoom(id: string, rules: Rules) {
   const [room, setRoom] = useState<{ s: RoomState; at: number } | null>(null)
   const [fatal, setFatal] = useState('')
   const [offline, setOffline] = useState(false)
@@ -98,8 +103,8 @@ function useRoom(id: string) {
     let stopped = false
     const send = async () => {
       const base = latest.current?.moves.slice(0, pending.ply) ?? []
-      const o = outcomeOf(replay([...base, pending.move]))
-      const bare = timeoutOutcome(replay(base), base.length % 2 ? 'b' : 'w').reason === 'timeout-insufficient'
+      const o = rules.outcomeOf(rules.replay([...base, pending.move]))
+      const bare = rules.timeoutOutcome(rules.replay(base), base.length % 2 ? 'b' : 'w').reason === 'timeout-insufficient'
       while (!stopped) {
         try { accept(await sendMove(id, pending.ply, pending.move, o?.result ?? null, o?.reason ?? null, bare)); return }
         catch (e) {
@@ -123,7 +128,10 @@ export function Room({ id }: { id: string }) {
 }
 
 function RoomView({ id }: { id: string }) {
-  const { room, fatal, offline, pending, setPending, accept, act } = useRoom(id)
+  const sport = useSport()
+  const { rules, store, sides, Board } = sport
+  const { go, href, replace } = useNav()
+  const { room, fatal, offline, pending, setPending, accept, act } = useRoom(id, rules)
   const [view, setView] = useState<number | null>(null)
   const [joining, setJoining] = useState(false)
   const [joinError, setJoinError] = useState('')
@@ -132,11 +140,11 @@ function RoomView({ id }: { id: string }) {
   const count = useRef<number | null>(null)
 
   const key = s?.moves.join(' ') ?? ''
-  const received = useMemo(() => legalPrefix(key ? key.split(' ') : []), [key])
+  const received = useMemo(() => legalPrefix(key ? key.split(' ') : [], rules), [key])
   const broken = !!s && received.length < s.moves.length
   const moves = useMemo(() => (pending && pending.ply === received.length ? [...received, pending.move] : received), [received, pending])
-  const chess = useMemo(() => replay(moves), [moves])
-  const sans = useMemo(() => toSan(moves), [moves])
+  const chess = useMemo(() => rules.replay(moves), [moves])
+  const sans = useMemo(() => chess.history(), [chess])
   const turn = chess.turn()
   // The clock belongs to whoever the server says is to move, even while our move is on its way.
   const serverTurn: Color = received.length % 2 ? 'b' : 'w'
@@ -149,7 +157,7 @@ function RoomView({ id }: { id: string }) {
   useEffect(() => {
     if (!s?.running || !s.seat || pending || !room) return
     const left = (serverTurn === 'w' ? s.whiteMs : s.blackMs) - s.elapsedMs - (Date.now() - room.at)
-    const claim = () => void act('timeout', timeoutOutcome(chess, serverTurn).reason === 'timeout-insufficient')
+    const claim = () => void act('timeout', rules.timeoutOutcome(chess, serverTurn).reason === 'timeout-insufficient')
     const t = setTimeout(claim, Math.max(left <= 0 ? 500 : 0, left) + 50)
     return () => clearTimeout(t)
   }, [room, pending])
@@ -157,38 +165,43 @@ function RoomView({ id }: { id: string }) {
   // Sounds, and saving the finished game.
   useEffect(() => {
     if (!s) return
-    if (count.current !== null && moves.length > count.current) play(chess.history({ verbose: true }).at(-1)?.captured ? 'capture' : 'move')
+    if (count.current !== null && moves.length > count.current) play(rules.lastMove(chess)?.captured ? 'capture' : 'move')
     count.current = moves.length
   }, [moves.length, !!s])
   useEffect(() => {
-    if (s?.status !== 'over' || !s.seat || !s.result || !s.reason || s.reason === 'aborted') return
+    if (s?.status !== 'over' || (s.sport ?? 'chess') !== sport.id || !s.seat || !s.result || !s.reason || s.reason === 'aborted') return
     if (store.get().games.some((g) => g.id === s.id)) return
     play('end')
-    store.recordGame({ id: s.id, at: new Date().toISOString(), kind: 'friend', moves: received, white: s.white || 'Trắng', black: s.black || 'Đen', me: s.seat, result: s.result, reason: s.reason, rated: false })
+    store.recordGame({ id: s.id, at: new Date().toISOString(), kind: 'friend', moves: received, white: s.white || sides.w, black: s.black || sides.b, me: s.seat, result: s.result, reason: s.reason, rated: false })
   }, [s?.status])
-  useEffect(() => { if (s?.nextId && s.seat) replaceWith(`/phong/${s.nextId}`) }, [s?.nextId])
+  useEffect(() => { if (s?.nextId && s.seat) replace(`/phong/${s.nextId}`) }, [s?.nextId])
   // Remember an unfinished game so the Friends page can lead back to it.
-  const mine = !!s?.seat && s.status !== 'over'
+  const other = s && (s.sport ?? 'chess') !== sport.id ? SPORTS[s.sport] : null
+  useEffect(() => { if (other) replaceWith(`${other.path}/phong/${id}`) }, [other])
+  const mine = !!s?.seat && s.status !== 'over' && !other
   useEffect(() => {
-    if (mine && store.get().room !== id) store.update(() => ({ room: id }))
-    if (!mine && (s || fatal) && store.get().room === id) store.update(() => ({ room: '' }))
+    const here = `${sport.path}/phong/${id}`
+    if (mine && settings.get().room !== here) settings.update(() => ({ room: here }))
+    if (!mine && (s || fatal) && [here, id].includes(settings.get().room)) settings.update(() => ({ room: '' }))
   }, [mine, !!s, fatal])
 
-  if (fatal) return <div className="page narrow"><h1>Không vào được phòng</h1><p>{fatal}</p><a className="btn primary" href="#/ban-be">Tạo phòng mới</a></div>
-  if (!s) return <div className="page narrow"><h1>Đang mở phòng…</h1>{offline && <p className="notice bad">Không kết nối được máy chủ. Đang thử lại.</p>}</div>
+  if (fatal) return <div className="page narrow"><Buddy size={120} mood="oops" /><h1>Không vào được phòng</h1><p>{fatal}</p><a className="btn primary" href={href('/ban-be')}>Tạo phòng mới</a></div>
+  // A link can carry the wrong game, for instance a code typed by hand: the server knows which it is.
+  if (!s || (s.sport ?? 'chess') !== sport.id) return <div className="page narrow"><Buddy size={120} mood="think" /><h1>Đang mở phòng…</h1>{offline && <p className="notice bad">Không kết nối được máy chủ. Đang thử lại.</p>}</div>
 
   const clockText = TIME_CONTROLS.find((t) => t.base * 1000 === s.baseMs && t.inc * 1000 === s.incMs)?.label ?? `${s.baseMs / 60_000} phút`
 
   if (s.status === 'waiting' && s.seat) {
-    const link = roomLink(id)
+    const link = roomLink(`${sport.path}/phong/${id}`)
     const share = () => {
-      if (navigator.share) void navigator.share({ title: 'Ô Cờ', text: 'Vào đánh với mình một ván cờ', url: link }).catch(() => {})
+      if (navigator.share) void navigator.share({ title: 'Ô Cờ', text: `Vào đánh với mình một ván ${sport.name.toLowerCase()}`, url: link }).catch(() => {})
       else void navigator.clipboard?.writeText(link).then(() => setCopied(true))
     }
     return (
       <div className="page narrow">
+        <Buddy size={112} mood="happy" />
         <h1>Gửi link này cho bạn của bạn</h1>
-        <p>Ván sẽ bắt đầu ngay khi người kia vào. Bạn cầm quân {s.seat === 'w' ? 'Trắng' : 'Đen'}, {clockText}.</p>
+        <p>Ván sẽ bắt đầu ngay khi người kia vào. Bạn cầm quân {sides[s.seat]}, {clockText}.</p>
         <input className="link-box" readOnly value={link} aria-label="Link mời" onFocus={(e) => e.target.select()} />
         <button className="btn primary big" onClick={share}>{copied ? 'Đã chép link' : 'Gửi link mời'}</button>
         <p className="quiet">Mã phòng: <strong>{id}</strong>. Giữ trang này mở để chờ.</p>
@@ -199,13 +212,14 @@ function RoomView({ id }: { id: string }) {
   if (s.status === 'waiting') {
     const enter = async () => {
       setJoining(true); setJoinError('')
-      try { accept(await joinRoom(id, store.get().name.trim())) } catch (e) { setJoinError(message(e)) }
+      try { accept(await joinRoom(id, settings.get().name.trim())) } catch (e) { setJoinError(message(e)) }
       setJoining(false)
     }
     return (
       <div className="page narrow setup">
-        <h1>{s.white || s.black || 'Một người bạn'} mời bạn chơi</h1>
-        <p>Bạn cầm quân {s.free === 'w' ? 'Trắng' : 'Đen'}, {clockText}.</p>
+        <Buddy size={112} mood="joy" />
+        <h1>{s.white || s.black || 'Một người bạn'} mời bạn chơi {sport.name.toLowerCase()}</h1>
+        <p>Bạn cầm quân {sides[s.free ?? 'w']}, {clockText}.</p>
         <NameField />
         {joinError && <p className="notice bad" role="alert">{joinError}</p>}
         <button className="btn primary big" disabled={joining} onClick={() => void enter()}>{joining ? 'Đang vào…' : 'Vào chơi'}</button>
@@ -216,17 +230,17 @@ function RoomView({ id }: { id: string }) {
   const me = s.seat
   const bottom: Color = me ?? 'w'
   const top = opposite(bottom)
-  const nameOf = (c: Color) => (c === 'w' ? s.white : s.black) || (c === 'w' ? 'Trắng' : 'Đen')
+  const nameOf = (c: Color) => (c === 'w' ? s.white : s.black) || sides[c]
   const over = s.status === 'over'
   const ply = view ?? moves.length
   const live = ply === moves.length
-  const bar = (c: Color) => <PlayerBar name={nameOf(c)} note={c === me ? 'bạn' : undefined} clock={time(c)} />
+  const bar = (c: Color) => <PlayerBar face={<Buddy size={40} rival={c !== bottom} />} name={nameOf(c)} note={c === me ? 'bạn' : undefined} clock={time(c)} />
 
   return (
     <div className="play">
       <div className="play-board">
         {bar(top)}
-        <Board chess={live ? chess : replay(moves.slice(0, ply))} orientation={bottom} lastMove={moves[ply - 1]}
+        <Board chess={live ? chess : rules.replay(moves.slice(0, ply))} orientation={bottom} lastMove={moves[ply - 1]}
           movable={me && !over && live && !pending && !broken && turn === me ? me : null} onMove={(m) => { setView(null); setPending({ ply: moves.length, move: m }) }} />
         {bar(bottom)}
       </div>
@@ -236,8 +250,10 @@ function RoomView({ id }: { id: string }) {
         {!me && <p className="notice">Bạn đang xem. Phòng này đã đủ hai người.</p>}
         {over && s.result && s.reason && (
           <div className="status solved" aria-live="polite">
-            <h2>{resultTitle(s.result, s.reason, me)}</h2>
-            <p>Kết thúc do {REASON[s.reason]}.</p>
+            <Buddy size={76} mood={me && s.result === winFor(me) ? 'joy' : me && s.result === winFor(opposite(me)) ? 'oops' : 'happy'} />
+            <div>
+            <h2>{titleOf(sport, s.result, s.reason, me)}</h2>
+            <p>Kết thúc do {reasonText(sport, s.reason)}.</p>
             {me && (
               <div className="row">
                 <button className="btn primary" disabled={s.rematchOffer === me} onClick={() => void act('rematch')}>
@@ -246,6 +262,7 @@ function RoomView({ id }: { id: string }) {
                 {s.reason !== 'aborted' && <button className="btn" onClick={() => go(`/phan-tich/${s.id}`)}>Phân tích ván này</button>}
               </div>
             )}
+            </div>
           </div>
         )}
         {!over && s.moves.length < 2 && <p className="quiet">Đồng hồ chạy sau khi mỗi bên đi một nước.</p>}

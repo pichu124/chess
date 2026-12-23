@@ -3,15 +3,15 @@ import type { Color, EndReason, Result } from './game'
 
 export const REASON: Record<EndReason, string> = {
   checkmate: 'chiếu hết', stalemate: 'hết nước đi', threefold: 'lặp lại thế cờ 3 lần',
-  insufficient: 'không đủ quân để chiếu hết', fifty: 'luật 50 nước', timeout: 'hết giờ',
+  perpetual: 'chiếu dai', insufficient: 'không đủ quân để chiếu hết', fifty: 'luật 50 nước', timeout: 'hết giờ',
   'timeout-insufficient': 'hết giờ, đối thủ không đủ quân để thắng', resign: 'đầu hàng', agreement: 'hai bên đồng ý hòa', aborted: 'ván bị hủy',
 }
 
-export function resultTitle(result: Result, reason: EndReason, me: Color | null): string {
+export function resultTitle(result: Result, reason: EndReason, me: Color | null, sides: Record<Color, string> = { w: 'Trắng', b: 'Đen' }): string {
   if (reason === 'aborted') return 'Ván đã hủy'
   if (result === '1/2-1/2') return 'Hòa'
   const white = result === '1-0'
-  if (!me) return white ? 'Trắng thắng' : 'Đen thắng'
+  if (!me) return `${white ? sides.w : sides.b} thắng`
   return white === (me === 'w') ? 'Bạn thắng' : 'Bạn thua'
 }
 
@@ -49,7 +49,25 @@ export const THEMES: Theme[] = [
   { id: 'knightEndgame', name: 'Tàn cuộc mã', tip: 'Tính từng bước nhảy', group: 'ending' },
   { id: 'promotion', name: 'Phong cấp', tip: 'Đưa tốt tới hàng cuối', group: 'ending' },
 ]
-export const themeName = (id: string) => THEMES.find((t) => t.id === id)?.name
+
+export const XQ_THEMES: Theme[] = [
+  { id: 'winPiece', name: 'Bắt quân', tip: 'Ăn không một quân lớn', group: 'tactic' },
+  { id: 'fork', name: 'Bắt đôi', tip: 'Một quân dọa ăn hai quân cùng lúc', group: 'tactic' },
+  { id: 'discoveredCheck', name: 'Chiếu mở', tip: 'Quân đi khỏi, quân phía sau chiếu Tướng', group: 'tactic' },
+  { id: 'sacrifice', name: 'Thí quân', tip: 'Bỏ quân để đổi lấy lợi thế lớn hơn', group: 'tactic' },
+  { id: 'quietMove', name: 'Nước êm', tip: 'Không chiếu, không ăn mà vẫn thắng', group: 'tactic' },
+  { id: 'mateIn1', name: 'Chiếu hết 1 nước', tip: 'Kết thúc ngay', group: 'mate' },
+  { id: 'mateIn2', name: 'Chiếu hết 2 nước', tip: 'Tính trước một nhịp', group: 'mate' },
+  { id: 'mateIn3', name: 'Chiếu hết 3 nước', tip: 'Tính sâu hơn', group: 'mate' },
+  { id: 'doubleCannon', name: 'Pháo trùng', tip: 'Hai Pháo thẳng hàng, Pháo sau chiếu hết', group: 'mate' },
+  { id: 'horseCannon', name: 'Mã hậu Pháo', tip: 'Mã chặn đường, Pháo sau lưng chiếu hết', group: 'mate' },
+  { id: 'openGeneral', name: 'Lộ mặt Tướng', tip: 'Tướng nhà khóa cột, Tướng địch hết đường', group: 'mate' },
+  { id: 'twoRooks', name: 'Song Xe', tip: 'Hai Xe phối hợp chiếu hết', group: 'mate' },
+  { id: 'pawnEnding', name: 'Tàn cuộc Tốt', tip: 'Tốt qua sông quyết định', group: 'ending' },
+  { id: 'rookEnding', name: 'Tàn cuộc Xe', tip: 'Xe thắng nhờ chiếm đúng cột, đúng hàng', group: 'ending' },
+  { id: 'horseEnding', name: 'Tàn cuộc Mã', tip: 'Tính từng bước nhảy', group: 'ending' },
+  { id: 'cannonEnding', name: 'Tàn cuộc Pháo', tip: 'Tìm ngòi để Pháo còn sức', group: 'ending' },
+]
 
 export const TIME_CONTROLS = [
   { base: 60, inc: 0, label: '1 phút' }, { base: 180, inc: 2, label: '3 phút + 2 giây' }, { base: 300, inc: 0, label: '5 phút' },

@@ -5,12 +5,13 @@ import type { Api } from 'chessground/api'
 import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { type Color, destsOf, isPromotion } from '../lib/game'
+import type { Pos } from '../lib/rules'
 
 const full = (c: Color) => (c === 'w' ? 'white' : 'black')
 const PIECES = [['q', 'queen', 'Hậu'], ['n', 'knight', 'Mã'], ['r', 'rook', 'Xe'], ['b', 'bishop', 'Tượng']] as const
 
 export interface BoardProps {
-  chess: Chess
+  chess: Pos
   orientation: Color
   /** Side the person may move, or null for a board that is only shown. */
   movable: Color | 'both' | null
@@ -21,7 +22,8 @@ export interface BoardProps {
   label?: string
 }
 
-export function Board({ chess, orientation, movable, lastMove, onMove, shapes, marks, label }: BoardProps) {
+export function Board({ chess: position, orientation, movable, lastMove, onMove, shapes, marks, label }: BoardProps) {
+  const chess = position as Chess
   const host = useRef<HTMLDivElement>(null)
   const api = useRef<Api>(null)
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null)

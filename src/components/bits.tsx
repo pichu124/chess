@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Quality } from '../lib/analysis'
 import { formatClock } from '../lib/clock'
+import { Buddy } from './Buddy'
 import { QUALITY } from '../lib/text'
 
 /** `ms` left as of `since`; it only falls while `on`. */
@@ -18,9 +19,10 @@ function ClockFace({ ms, since, on }: Ticking) {
   return <div className={`clock${on ? ' on' : ''}${left < 20_000 ? ' low' : ''}`} role="timer">{formatClock(left)}</div>
 }
 
-export function PlayerBar({ name, note, clock }: { name: string; note?: string; clock?: Ticking | null }) {
+export function PlayerBar({ name, note, clock, face }: { name: string; note?: string; clock?: Ticking | null; face?: ReactNode }) {
   return (
     <div className="player">
+      {face}
       <div className="player-name"><strong>{name}</strong>{note && <span>{note}</span>}</div>
       {clock && <ClockFace {...clock} />}
     </div>
@@ -61,6 +63,19 @@ export function Choice<T extends string | number>({ label, value, options, onCha
       <legend>{label}</legend>
       <div>{options.map((o) => <button type="button" key={o.value} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>)}</div>
     </fieldset>
+  )
+}
+
+/** Shown where the xiangqi engine is needed but the browser cannot run it. */
+export function NoEngine() {
+  return (
+    <div className="page narrow">
+      <Buddy size={120} mood="oops" />
+      <h1>Trình duyệt này chưa chạy được máy cờ tướng</h1>
+      <p>Mở trang bằng Chrome, Edge, Firefox hoặc Safari bản mới, ngoài chế độ ẩn danh. Nếu đang xem trong Zalo hay Facebook, chọn "Mở bằng trình duyệt".</p>
+      <button className="btn primary" onClick={() => { try { sessionStorage.removeItem('o-co:isolate') } catch { /* storage may be blocked */ } window.location.reload() }}>Thử lại</button>
+      <p className="quiet">Thế cờ và chơi với bạn bè vẫn dùng bình thường.</p>
+    </div>
   )
 }
 

@@ -4,6 +4,7 @@ import type { Puzzle } from './puzzles'
 import { START_RATING, updateRating } from './rating'
 
 export const STORAGE_KEY = 'o-co:v1'
+export const XQ_STORAGE_KEY = 'o-co:xq:v1'
 const MAX_GAMES = 300
 const MAX_SEEN = 3000
 const MAX_POINTS = 400
@@ -39,14 +40,18 @@ export interface AppState {
   daily: Record<string, 'solved' | 'failed'>
   rush: { three: number; five: number }
   sound: boolean
-  /** Friend game still open on this device. */
+  /** Friend game still open on this device: a path such as /phong/abcd2345. */
   room: string
+  /** Shown on xiangqi pieces: Han characters, or Vietnamese names for beginners. */
+  pieces: string
+  /** The game shown last, opened again next time. */
+  sport: string
 }
 
 const fresh = (): AppState => ({
   name: '', puzzleRating: START_RATING, puzzleCount: 0, puzzleSolved: 0, puzzleHistory: [],
   gameRating: START_RATING, gameCount: 0, gameHistory: [], games: [], seen: [], mistakes: [],
-  days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true, room: '',
+  days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true, room: '', pieces: 'han', sport: 'chess',
 })
 
 /** Keeps each saved field only when its type matches, so damaged data never stops the app. */
@@ -85,16 +90,16 @@ export function streak(days: Record<string, number>, today: Date): number {
 
 type Backend = Pick<Storage, 'getItem' | 'setItem'>
 
-export function createStore(backend: Backend | null) {
+export function createStore(backend: Backend | null, storageKey: string = STORAGE_KEY) {
   let state: AppState
-  try { state = parse(backend?.getItem(STORAGE_KEY) ?? null) } catch { state = fresh() }
+  try { state = parse(backend?.getItem(storageKey) ?? null) } catch { state = fresh() }
   const listeners = new Set<() => void>()
 
   const persist = () => {
     // When storage is full, retry with fewer old games before giving up on saving.
     for (const keep of [MAX_GAMES, 100, 20]) {
       try {
-        backend?.setItem(STORAGE_KEY, JSON.stringify({ ...state, games: state.games.slice(0, keep) }))
+        backend?.setItem(storageKey, JSON.stringify({ ...state, games: state.games.slice(0, keep) }))
         return
       } catch { /* try a smaller copy */ }
     }
@@ -113,7 +118,7 @@ export function createStore(backend: Backend | null) {
     get: () => state,
     update,
     subscribe: (l: () => void) => { listeners.add(l); return () => void listeners.delete(l) },
-    reload: () => { state = parse(backend?.getItem(STORAGE_KEY) ?? null); listeners.forEach((l) => l()) },
+    reload: () => { state = parse(backend?.getItem(storageKey) ?? null); listeners.forEach((l) => l()) },
 
     recordPuzzle(p: { id: string; rating: number; solved: boolean; rated: boolean }, now = new Date()) {
       update((s) => {
@@ -150,9 +155,22 @@ export function createStore(backend: Backend | null) {
 const browserStorage = (): Backend | null => {
   try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null }
 }
+export type Store = ReturnType<typeof createStore>
+/** Chess progress, plus the settings both games share: name, sound, room, pieces, sport. */
 export const store = createStore(browserStorage())
+/** Xiangqi progress. */
+export const xqStore = createStore(browserStorage(), XQ_STORAGE_KEY)
 if (typeof window !== 'undefined') {
   // Another tab saved something: pick it up instead of overwriting it later.
-  window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) store.reload() })
+  window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) store.reload(); else if (e.key === XQ_STORAGE_KEY) xqStore.reload() })
 }
-export const useStore = <T,>(select: (s: AppState) => T): T => useSyncExternalStore(store.subscribe, () => select(store.get()))
+export const useStoreOf = <T,>(from: Store, select: (s: AppState) => T): T => useSyncExternalStore(from.subscribe, () => select(from.get()))
+/** Shared settings. */
+export const useSettings = <T,>(select: (s: AppState) => T): T => useStoreOf(store, select)
+
+/** A day counts for the streak whichever game was practised. */
+export function mergeDays(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
+  const out = { ...a }
+  for (const [day, n] of Object.entries(b)) out[day] = (out[day] ?? 0) + n
+  return out
+}

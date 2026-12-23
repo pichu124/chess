@@ -1,56 +1,59 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
-import { Board } from '../components/Board'
-import { Choice, ConfirmButton, MoveList, PlayerBar } from '../components/bits'
+import { Buddy, rankOf } from '../components/Buddy'
+import { Choice, ConfirmButton, MoveList, NoEngine, PlayerBar } from '../components/bits'
 import { winPercent } from '../lib/analysis'
-import { type Clock, newClock, press, remaining, stop, timeoutOutcome } from '../lib/clock'
-import { getEngine, isAbort } from '../lib/engine'
-import { type Color, type Outcome, opposite, outcomeOf, replay, toSan, winFor } from '../lib/game'
+import { type Clock, newClock, press, remaining, stop } from '../lib/clock'
+import { isAbort } from '../lib/engine'
+import { type Color, type Outcome, opposite, winFor } from '../lib/game'
 import { LEVELS, nearestLevel } from '../lib/levels'
-import { go } from '../lib/route'
 import { play } from '../lib/sound'
-import { store, useStore } from '../lib/store'
-import { REASON, TIME_CONTROLS, resultTitle } from '../lib/text'
+import { type Sport, reasonText, titleOf, useNav, useSave, useSport } from '../lib/sport'
+import { TIME_CONTROLS } from '../lib/text'
 
 interface Config { level: number; me: Color; base: number; inc: number; training: boolean }
 interface Game extends Config { id: string; moves: string[]; clock: Clock | null; outcome: Outcome | null }
 
-const SAVE_KEY = 'o-co:bot'
-function loadGame(): Game | null {
+function loadGame(sport: Sport): Game | null {
   try {
-    const g = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Game | null
+    const g = JSON.parse(localStorage.getItem(sport.saveKey) ?? 'null') as Game | null
     if (!g || !LEVELS.includes(g.level) || g.outcome) return null
-    const running = replay(g.moves).turn()
+    const running = sport.rules.replay(g.moves).turn()
     // Time does not run while the page is closed.
     return { ...g, clock: g.clock && { ...g.clock, running, since: Date.now() } }
   } catch { return null }
 }
-function saveGame(g: Game | null) {
+function saveGame(sport: Sport, g: Game | null) {
   try {
-    if (!g || g.outcome) return localStorage.removeItem(SAVE_KEY)
+    if (!g || g.outcome) return localStorage.removeItem(sport.saveKey)
     const now = Date.now()
     const clock = g.clock && { ...g.clock, w: remaining(g.clock, 'w', now), b: remaining(g.clock, 'b', now), since: now }
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...g, clock }))
+    localStorage.setItem(sport.saveKey, JSON.stringify({ ...g, clock }))
   } catch { /* resuming is a convenience */ }
 }
 
 export function PlayBot() {
-  const [game, setGame] = useState<Game | null>(loadGame)
-  useEffect(() => { saveGame(game) }, [game])
+  const sport = useSport()
+  const [game, setGame] = useState<Game | null>(() => loadGame(sport))
+  useEffect(() => { saveGame(sport, game) }, [game])
   useEffect(() => {
     if (!game) return
-    const save = () => saveGame(game)
+    const save = () => saveGame(sport, game)
     window.addEventListener('pagehide', save)
     return () => { window.removeEventListener('pagehide', save); save() }
   }, [game])
+  if (!sport.engineReady) return <NoEngine />
   if (!game) return <Setup onStart={(c) => setGame({ ...c, id: crypto.randomUUID?.() ?? String(Date.now()), moves: [], clock: c.base ? newClock(c, Date.now()) : null, outcome: null })} />
   return <BotGame key={game.id} game={game} setGame={setGame} />
 }
 
+const TIERS = ['Người mới', 'Vững tay', 'Cao thủ', 'Kiện tướng']
+
 function Setup({ onStart }: { onStart: (c: Config) => void }) {
-  const rating = useStore((s) => s.gameRating)
-  const last = useStore((s) => s.games.find((g) => g.kind === 'bot')?.level)
+  const { scale, sides } = useSport()
+  const rating = useSave((s) => s.gameRating)
+  const last = useSave((s) => s.games.find((g) => g.kind === 'bot')?.level)
   const [level, setLevel] = useState(last ?? nearestLevel(rating))
   const [color, setColor] = useState<Color | 'random'>('random')
   const [time, setTime] = useState(0)
@@ -63,16 +66,20 @@ function Setup({ onStart }: { onStart: (c: Config) => void }) {
     <div className="page narrow setup">
       <h1>Đấu với máy</h1>
       <div className="level">
-        <label htmlFor="level">Sức cờ của máy</label>
-        <output htmlFor="level">{level}</output>
+        <Buddy size={112} rank={rankOf(level)} rival />
+        <div>
+          <label htmlFor="level">Sức cờ của máy</label>
+          <output htmlFor="level">{level}</output>
+          <strong className="tier">{TIERS[rankOf(level)]}</strong>
+        </div>
         <input id="level" type="range" min={1200} max={2500} step={100} value={level} onChange={(e) => setLevel(Number(e.target.value))} />
         <div className="level-ends"><span>1200</span><span>2500</span></div>
-        <p className="quiet">Ước lượng theo thang chess.com, có thể lệch so với điểm thật.</p>
+        <p className="quiet">{scale}</p>
       </div>
       <Choice label="Kiểu chơi" value={training ? 'training' : 'match'} onChange={(v) => setTraining(v === 'training')}
         options={[{ value: 'training', label: 'Luyện tập' }, { value: 'match', label: 'Đấu tính điểm' }]} />
       <p className="quiet">{training ? 'Có gợi ý, đi lại và cảnh báo khi bạn đi hỏng. Không tính điểm.' : `Không trợ giúp. Điểm đấu máy của bạn đang là ${rating}.`}</p>
-      <Choice label="Bạn cầm quân" value={color} onChange={setColor} options={[{ value: 'w', label: 'Trắng' }, { value: 'b', label: 'Đen' }, { value: 'random', label: 'Ngẫu nhiên' }]} />
+      <Choice label="Bạn cầm quân" value={color} onChange={setColor} options={[{ value: 'w', label: sides.w }, { value: 'b', label: sides.b }, { value: 'random', label: 'Ngẫu nhiên' }]} />
       <Choice label="Thời gian mỗi bên" value={time} onChange={setTime} options={[{ value: 0, label: 'Không giới hạn' }, ...TIME_CONTROLS.map((t, i) => ({ value: i + 1, label: t.label }))]} />
       <button className="btn primary big" onClick={start}>Bắt đầu ván</button>
     </div>
@@ -81,6 +88,9 @@ function Setup({ onStart }: { onStart: (c: Config) => void }) {
 
 function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => void }) {
   const { moves, clock, outcome, me, level, training } = game
+  const sport = useSport()
+  const { rules, store, Board } = sport
+  const { go } = useNav()
   const [view, setView] = useState<number | null>(null)
   const [hint, setHint] = useState<{ ply: number; move: string; full: boolean } | null>(null)
   const [warn, setWarn] = useState<{ ply: number; loss: number } | null>(null)
@@ -89,8 +99,8 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
   /** Eval before our move, so a blunder can be spotted right after it. */
   const evalBefore = useRef<{ ply: number; win: number; best: string } | null>(null)
   const accepted = useRef(-1)
-  const chess = useMemo(() => replay(moves), [moves])
-  const sans = useMemo(() => toSan(moves), [moves])
+  const chess = useMemo(() => rules.replay(moves), [moves])
+  const sans = useMemo(() => chess.history(), [chess])
   const turn = chess.turn()
   const them = opposite(me)
   const myTurn = turn === me && !outcome
@@ -105,17 +115,16 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
     })
     return { ...g, outcome: o, clock: g.clock && stop(g.clock, Date.now()) }
   }
-  const flagFall = () => setGame(finish(game, timeoutOutcome(chess, me)))
+  const flagFall = () => setGame(finish(game, rules.timeoutOutcome(chess, me)))
   const apply = (uci: string) => {
     if (outcome) return
     if (clock && turn === me && remaining(clock, me, Date.now()) <= 0) return flagFall()
-    const next = replay([...moves, uci])
-    const last = next.history({ verbose: true }).at(-1)!
-    play(last.captured ? 'capture' : 'move')
+    const next = rules.replay([...moves, uci])
+    play(rules.lastMove(next)!.captured ? 'capture' : 'move')
     const g: Game = { ...game, moves: [...moves, uci], clock: clock && press(clock, Date.now()) }
     // A locked phone or a slow first download must not cost the machine the game.
     if (g.clock && turn === them) g.clock[them] = Math.max(g.clock[them], 1000)
-    const o = outcomeOf(next)
+    const o = rules.outcomeOf(next)
     setHint(null); setView(null)
     setGame(o ? finish(g, o) : g)
   }
@@ -134,7 +143,7 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
     const started = Date.now()
     const run = async () => {
       try {
-        const engine = getEngine()
+        const engine = sport.engine()
         const before = evalBefore.current
         if (training && before?.ply === moves.length - 1 && accepted.current !== moves.length && before.best !== moves.at(-1)) {
           const { lines } = await engine.search({ moves }, { depth: 10, signal: ctl.signal })
@@ -163,7 +172,7 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
   useEffect(() => {
     if (!training || outcome || turn !== me) return
     const ctl = new AbortController()
-    getEngine().search({ moves }, { depth: 12, signal: ctl.signal })
+    sport.engine().search({ moves }, { depth: 12, signal: ctl.signal })
       .then(({ best, lines }) => { evalBefore.current = { ply: moves.length, win: lines[0] ? winPercent(lines[0]) : 50, best } }).catch(() => {})
     return () => ctl.abort()
   }, [moves.length, outcome])
@@ -186,12 +195,12 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
     const known = evalBefore.current
     const at = moves.length
     try {
-      const best = known?.ply === at ? known.best : (await getEngine().search({ moves }, { depth: 12 })).best
+      const best = known?.ply === at ? known.best : (await sport.engine().search({ moves }, { depth: 12 })).best
       setHint({ ply: at, move: best, full: false })
     } catch { setError('Chưa lấy được gợi ý. Thử lại sau giây lát.') }
   }
 
-  const shown = useMemo(() => (live ? chess : replay(moves.slice(0, ply))), [chess, live, ply])
+  const shown = useMemo(() => (live ? chess : rules.replay(moves.slice(0, ply))), [chess, live, ply])
   const activeHint = hint && hint.ply === moves.length && live ? hint : null
   const shapes: DrawShape[] = activeHint?.full ? [{ orig: activeHint.move.slice(0, 2) as Key, dest: activeHint.move.slice(2, 4) as Key, brush: 'green' }] : []
   const time = (c: Color) => clock && { ms: clock[c], since: clock.since, on: clock.running === c }
@@ -199,7 +208,7 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
   return (
     <div className="play">
       <div className="play-board">
-        <PlayerBar name={`Máy ${level}`} note={!outcome && turn === them && !warn ? 'đang nghĩ…' : undefined} clock={time(them)} />
+        <PlayerBar face={<Buddy size={40} rank={rankOf(level)} rival mood={outcome ? 'happy' : turn === them && !warn ? 'think' : 'happy'} />} name={`Máy ${level}`} note={!outcome && turn === them && !warn ? 'đang nghĩ…' : undefined} clock={time(them)} />
         <Board chess={shown} orientation={me} movable={myTurn && live ? me : null} lastMove={moves[ply - 1]} onMove={apply} shapes={shapes}
           marks={activeHint ? { [activeHint.move.slice(0, 2)]: 'hint' } : warn && live ? { [moves.at(-1)!.slice(2, 4)]: 'bad' } : undefined} />
         <PlayerBar name="Bạn" clock={time(me)} />
@@ -207,12 +216,15 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
       <aside className="play-side">
         {outcome && (
           <div className="status solved" aria-live="polite">
-            <h2>{resultTitle(outcome.result, outcome.reason, me)}</h2>
-            <p>Kết thúc do {REASON[outcome.reason]}.</p>
+            <Buddy size={76} mood={outcome.result === winFor(me) ? 'joy' : outcome.result === '1/2-1/2' ? 'happy' : 'oops'} />
+            <div>
+            <h2>{titleOf(sport, outcome.result, outcome.reason, me)}</h2>
+            <p>Kết thúc do {reasonText(sport, outcome.reason)}.</p>
             <div className="row">
               <button className="btn primary" onClick={() => go(`/phan-tich/${game.id}`)}>Phân tích ván này</button>
               <button className="btn" onClick={() => setGame({ ...game, id: `${game.id}+`, me: them, moves: [], outcome: null, clock: game.base ? newClock(game, Date.now()) : null })}>Đấu lại, đổi màu</button>
               <button className="btn" onClick={() => setGame(null)}>Ván mới</button>
+            </div>
             </div>
           </div>
         )}

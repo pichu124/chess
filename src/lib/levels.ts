@@ -31,6 +31,9 @@ function limiterDepth(elo: number): number {
   return Math.ceil(Math.max(0, skill)) + 2
 }
 
+/** Xiangqi has no public scale to match, so these keep even gaps between levels. See scripts/xq/calibrate.mjs. */
+export const xqEngineSetup = (level: number): EngineSetup => engineSetup(level)
+
 interface Scored { cp: number | null; mate: number | null; pv: string[] }
 export const scoreOf = (l: Pick<Scored, 'cp' | 'mate'>) =>
   l.mate !== null ? Math.sign(l.mate || -1) * (10_000 - Math.min(Math.abs(l.mate), 100) * 10) : (l.cp ?? 0)

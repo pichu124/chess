@@ -8,6 +8,11 @@ const GLYPH: Record<string, string> = {
   backRankMate: 'M8 10h24M12 20h4M18 20h4M24 20h4M20 10v0', smotheredMate: 'M11 11h18v18H11zM20 20v11h7', exposedKing: 'M20 7v10M15 12h10M11 32c0-8 4-12 9-12s9 4 9 12',
   pawnEndgame: 'M16 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0M20 17l-6 14h12z', rookEndgame: 'M12 9v7h16V9M20 9v7M14 16v15h12V16', queenEndgame: 'M9 12l5 18h12l5-18-7 8-4-11-4 11z',
   bishopEndgame: 'M20 8c-6 6-7 13-3 18h6c4-5 3-12-3-18M13 31h14M20 14v6', knightEndgame: 'M12 9v14h16v8', promotion: 'M20 32V10M12 18l8-8 8 8M10 7h20',
+  winPiece: 'M20 7v11M14 24a6 6 0 1 0 12 0 6 6 0 1 0-12 0', discoveredCheck: 'M7 28h26M20 23L20 8M15 13l5-5 5 5',
+  doubleCannon: 'M20 8v3M16 17a4 4 0 1 0 8 0 4 4 0 1 0-8 0M16 28a4 4 0 1 0 8 0 4 4 0 1 0-8 0', horseCannon: 'M20 7v4M13 20h7v-5M20 20v3M16 28a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+  openGeneral: 'M13 8h14v6H13zM13 26h14v6H13zM20 17v6', twoRooks: 'M8 13h24M8 27h24M12 9v8M12 23v8',
+  pawnEnding: 'M16 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0M20 17l-6 14h12z', rookEnding: 'M12 9v7h16V9M20 9v7M14 16v15h12V16', horseEnding: 'M12 9v14h16v8',
+  cannonEnding: 'M10 20h12M22 14v12M27 20h5',
 }
 
 export function ThemeTile({ id }: { id: string }) {

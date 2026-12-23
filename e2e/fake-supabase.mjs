@@ -1,13 +1,14 @@
 // Stands in for Supabase in tests: the real migration on PGlite behind the same RPC URLs.
 // Live signals are not offered, so the app also proves it works on polling alone.
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { PGlite } from '@electric-sql/pglite'
 
 export async function startFake(port) {
   const db = new PGlite()
   await db.exec('create role anon; create role authenticated; grant usage on schema public to anon, authenticated;')
-  await db.exec(readFileSync(new URL('../supabase/migrations/20261223000000_rooms.sql', import.meta.url), 'utf8'))
+  const folder = new URL('../supabase/migrations/', import.meta.url)
+  for (const f of readdirSync(folder).sort()) await db.exec(readFileSync(new URL(f, folder), 'utf8'))
   await db.exec('set role anon')
   const state = { down: false }
   const server = createServer(async (req, res) => {
