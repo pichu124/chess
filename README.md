@@ -20,13 +20,13 @@ npm run dev
 
 Kiểm thử: `npm test` (logic và cơ sở dữ liệu phòng cờ), `npm run e2e` (chạy app trong Chromium, cần Playwright).
 
-## Bật phần chơi online
+## Máy chủ cho phần chơi online
 
-1. Tạo một dự án [Supabase](https://supabase.com) (gói miễn phí là đủ).
-2. Chạy tệp `supabase/migrations/20261223000000_rooms.sql` trong SQL Editor.
-3. Đặt hai biến khi build: `VITE_SUPABASE_URL` và `VITE_SUPABASE_KEY` (khóa publishable, không phải khóa secret). Khi chạy trên máy, ghi vào `.env.local`. Khi dùng GitHub Actions, thêm vào Settings, Secrets and variables, Actions, tab Variables.
+Bản đăng web dùng dự án Supabase ghi trong `.env.production`. Hai giá trị trong đó là khóa công khai, nằm sẵn trong trang web; đừng bao giờ ghi khóa secret vào đây.
 
-Thiếu hai biến này thì các phần khác vẫn chạy, chỉ trang "Bạn bè" báo chưa nối máy chủ. Supabase gói miễn phí tự tạm dừng khi lâu không dùng; vào trang quản trị để bật lại.
+Muốn dùng dự án khác: tạo dự án [Supabase](https://supabase.com), chạy `supabase/migrations/20261223000000_rooms.sql` trong SQL Editor, rồi thay hai giá trị. Muốn chơi online khi chạy `npm run dev`, chép hai dòng đó vào `.env.local`.
+
+Supabase gói miễn phí tự tạm dừng khi lâu không dùng. Khi đó trang "Bạn bè" báo mất kết nối, các phần khác vẫn chạy; vào trang quản trị Supabase để bật lại.
 
 ## Đưa lên web
 
