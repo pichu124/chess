@@ -1,9 +1,9 @@
 // Builds public/puzzles/*.json from the Lichess puzzle database (CC0, database.lichess.org).
-// Usage: node scripts/build-puzzles.mjs path/to/lichess_db_puzzle.csv.zst
+// Usage: zstd -dc lichess_db_puzzle.csv.zst | node scripts/build-puzzles.mjs -
+// (Node's own zstd reader stops at the multi-frame format Lichess uses.)
 // Existing files are overwritten; index.json lists the ones in use.
 import { createReadStream, mkdirSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { createZstdDecompress } from 'node:zlib'
 import { Chess } from 'chess.js'
 import { THEMES } from '../src/lib/text.ts'
 
@@ -55,12 +55,11 @@ function valid(p) {
 }
 
 const file = process.argv[2]
-if (!file) throw new Error('Give the path to lichess_db_puzzle.csv.zst')
+if (!file) throw new Error('Give the path to lichess_db_puzzle.csv, or - to read standard input')
 const bands = new Map()
 const daily = new Sample(DAILY * 2)
 let read = 0
-const source = createReadStream(file)
-const input = file.endsWith('.zst') ? source.pipe(createZstdDecompress()) : source
+const input = file === '-' ? process.stdin : createReadStream(file)
 for await (const line of createInterface({ input, crlfDelay: Infinity })) {
   if (!line || line.startsWith('PuzzleId')) continue
   read++

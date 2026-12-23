@@ -42,7 +42,7 @@ Mã nguồn: GPL-3.0-or-later (xem `LICENSE`), vì đi kèm Stockfish và chessg
 
 - [Stockfish](https://stockfishchess.org) qua [stockfish.js](https://github.com/nmrugg/stockfish.js) 19: GPL-3.0
 - [chessground](https://github.com/lichess-org/chessground): GPL-3.0-or-later. Bộ quân cờ cburnett của Colin M.L. Burnett: CC BY-SA 3.0
-- Thế cờ: [Lichess puzzle database](https://database.lichess.org/#puzzles), CC0. Tạo lại bằng `node scripts/build-puzzles.mjs lichess_db_puzzle.csv.zst`
+- Thế cờ: [Lichess puzzle database](https://database.lichess.org/#puzzles), CC0. Tạo lại bằng `zstd -dc lichess_db_puzzle.csv.zst | node scripts/build-puzzles.mjs -`
 - Tên khai cuộc: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0. Tạo lại bằng `npm run openings`
 
 Ứng dụng không liên quan tới chess.com.
