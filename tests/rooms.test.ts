@@ -1,0 +1,117 @@
+import { readFileSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
+import { beforeAll, describe, expect, it } from 'vitest'
+import type { RoomState } from '../src/lib/online'
+
+const A = '11111111-1111-4111-8111-111111111111'
+const B = '22222222-2222-4222-8222-222222222222'
+const C = '33333333-3333-4333-8333-333333333333'
+let db: PGlite
+const call = async (sql: string, args: unknown[]) => (await db.query<{ r: RoomState }>(`select ${sql} as r`, args)).rows[0]!.r
+const create = (color = 'w', base = 300, inc = 2, token = A) => call('create_room($1,$2,$3,$4,$5)', [token, 'An', base, inc, color])
+const join = (id: string, token = B, name = 'Bình') => call('join_room($1,$2,$3)', [id, token, name])
+const move = (id: string, t: string, ply: number, m: string, result: string | null = null, reason: string | null = null) =>
+  call('play_move($1,$2,$3,$4,$5,$6)', [id, t, ply, m, result, reason])
+const act = (id: string, t: string, a: string, bare = false) => call('room_action($1,$2,$3,$4)', [id, t, a, bare])
+const state = (id: string, t: string | null) => call('room_state($1,$2)', [id, t])
+const elapse = (id: string, ms: number) => db.query(`reset role`).then(() => db.query(
+  `update private.rooms set turn_at = turn_at - ($2::int * interval '1 millisecond') where id = $1`, [id, ms])).then(() => db.query('set role anon'))
+const started = async () => { const r = await create(); await join(r.id); await move(r.id, A, 0, 'e2e4'); await move(r.id, B, 1, 'e7e5'); return r.id }
+
+beforeAll(async () => {
+  db = new PGlite()
+  await db.exec('create role anon; create role authenticated; grant usage on schema public to anon, authenticated;')
+  await db.exec(readFileSync('supabase/migrations/20261223000000_rooms.sql', 'utf8'))
+  await db.exec('set role anon')
+}, 30_000)
+
+describe('rooms', () => {
+  it('seats two players and turns away a third', async () => {
+    const r = await create('b')
+    expect(r).toMatchObject({ status: 'waiting', seat: 'b', black: 'An', full: false })
+    expect(r.id).toMatch(/^[a-z2-9]{8}$/)
+    expect(await join(r.id)).toMatchObject({ status: 'playing', seat: 'w', white: 'Bình' })
+    await expect(join(r.id, C)).rejects.toThrow('ROOM_FULL')
+    expect((await state(r.id, C)).seat).toBeNull()
+  })
+  it('gives a returning player the same seat', async () => {
+    const r = await create(); await join(r.id)
+    expect((await join(r.id, A)).seat).toBe('w')
+    expect((await join(r.id, B)).seat).toBe('b')
+  })
+  it('accepts room codes in any case and reports unknown ones', async () => {
+    const r = await create()
+    expect((await state(r.id.toUpperCase(), A)).id).toBe(r.id)
+    await expect(state('nope', A)).rejects.toThrow('ROOM_NOT_FOUND')
+  })
+  it('ignores moves out of turn and repeated moves', async () => {
+    const r = await create(); await join(r.id)
+    expect((await move(r.id, B, 0, 'e7e5')).moves).toEqual([])
+    expect((await move(r.id, A, 0, 'e2e4')).moves).toEqual(['e2e4'])
+    expect((await move(r.id, A, 0, 'd2d4')).moves).toEqual(['e2e4'])
+    expect((await move(r.id, A, 1, 'd2d4')).moves).toEqual(['e2e4'])
+    await expect(move(r.id, C, 1, 'e7e5')).rejects.toThrow('NOT_A_PLAYER')
+    await expect(move(r.id, B, 1, 'drop table')).rejects.toThrow('BAD_INPUT')
+  })
+  it('starts the clock after both first moves, then charges time and adds the increment', async () => {
+    const id = await started()
+    expect(await state(id, A)).toMatchObject({ whiteMs: 300_000, blackMs: 300_000, running: true })
+    await elapse(id, 10_000)
+    const s = await move(id, A, 2, 'g1f3')
+    expect(s.whiteMs).toBeGreaterThan(291_000)
+    expect(s.whiteMs).toBeLessThanOrEqual(292_000)
+    expect(s.blackMs).toBe(300_000)
+  })
+  it('loses on time, but only when time is really gone', async () => {
+    const id = await started()
+    expect((await act(id, B, 'timeout')).status).toBe('playing')
+    await elapse(id, 300_500)
+    expect(await act(id, B, 'timeout')).toMatchObject({ status: 'over', result: '0-1', reason: 'timeout' })
+  })
+  it('refuses a move sent after time ran out', async () => {
+    const id = await started(); await elapse(id, 301_000)
+    expect(await move(id, A, 2, 'g1f3')).toMatchObject({ status: 'over', result: '0-1', moves: ['e2e4', 'e7e5'] })
+  })
+  it('draws by agreement; an offer lapses when the other side moves', async () => {
+    const id = await started()
+    expect((await act(id, A, 'draw')).drawOffer).toBe('w')
+    expect((await act(id, A, 'draw')).status).toBe('playing')
+    expect((await move(id, A, 2, 'g1f3')).drawOffer).toBe('w')
+    expect((await move(id, B, 3, 'b8c6')).drawOffer).toBeNull()
+    await act(id, B, 'draw')
+    expect((await act(id, A, 'decline')).drawOffer).toBeNull()
+    await act(id, B, 'draw')
+    expect(await act(id, A, 'draw')).toMatchObject({ status: 'over', result: '1/2-1/2', reason: 'agreement' })
+  })
+  it('resigns, or aborts before both have moved', async () => {
+    expect(await act(await started(), A, 'resign')).toMatchObject({ result: '0-1', reason: 'resign' })
+    const r = await create(); await join(r.id)
+    expect(await act(r.id, B, 'resign')).toMatchObject({ status: 'over', reason: 'aborted' })
+  })
+  it('records checkmate and rejects impossible claims', async () => {
+    const r = await create(); await join(r.id)
+    await move(r.id, A, 0, 'f2f3'); await move(r.id, B, 1, 'e7e5'); await move(r.id, A, 2, 'g2g4')
+    await expect(move(r.id, B, 3, 'd8h4', '1-0', 'checkmate')).rejects.toThrow('BAD_INPUT')
+    await expect(move(r.id, B, 3, 'd8h4', '0-1', 'resign')).rejects.toThrow('BAD_INPUT')
+    expect(await move(r.id, B, 3, 'd8h4', '0-1', 'checkmate')).toMatchObject({ status: 'over', result: '0-1' })
+    expect((await move(r.id, A, 4, 'e2e4')).moves).toHaveLength(4)
+  })
+  it('starts a rematch with colours swapped once both agree', async () => {
+    const id = await started(); await act(id, A, 'resign')
+    expect(await act(id, A, 'rematch')).toMatchObject({ rematchOffer: 'w', nextId: null })
+    const s = await act(id, B, 'rematch')
+    expect(s.nextId).toBeTruthy()
+    expect(await state(s.nextId!, A)).toMatchObject({ seat: 'b', status: 'playing', whiteMs: 300_000, moves: [] })
+    expect((await act(id, A, 'rematch')).nextId).toBe(s.nextId)
+  })
+  it('keeps tokens and the table private', async () => {
+    const id = await started()
+    expect(JSON.stringify(await state(id, A))).not.toContain(B)
+    await expect(db.query('select * from private.rooms')).rejects.toThrow(/permission denied/)
+    await expect(db.query(`select private.new_id()`)).rejects.toThrow(/permission denied/)
+  })
+  it('validates time controls', async () => {
+    await expect(create('w', 5, 0)).rejects.toThrow('BAD_INPUT')
+    await expect(create('w', 60, 999)).rejects.toThrow('BAD_INPUT')
+  })
+})
