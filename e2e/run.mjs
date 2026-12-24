@@ -661,7 +661,7 @@ const tests = {
     await step(page, 'e2'); await count(2)
     // A wall being placed never goes up by itself, and a tap on a lit cell only puts it away.
     await tapGap(page, 'b4h'); await tapGap(page, 'b4h'); await page.locator('.wl-wall.draft').waitFor()
-    assert.match(await page.locator('.wl-wall.draft').getAttribute('transform'), /rotate/)
+    await page.locator('.wl-wall.draft[transform*=rotate]').waitFor()
     await step(page, 'e3'); assert.equal(await page.locator('.wl-wall.draft').count(), 0); await count(2)
     // Pressing a lit cell and sliding off it plays nothing.
     const [px, py] = await spot(page, 'e3')
