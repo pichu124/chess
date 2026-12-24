@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Buddy } from '../components/Buddy'
+import { Choice, ConfirmButton } from '../components/bits'
+import { Face, FourMoves, FourTable, SEAT_NAMES, TableSize } from '../components/FourTable'
+import { onlineReady } from '../lib/online'
+import { type FourRoom, RoomError, createFour, fourAgain, fourState, joinFour, leaveFour, moveFour, rebase, startFour } from '../lib/online4'
+import { WALLS_PATH, replaceWith } from '../lib/route'
+import { play } from '../lib/sound'
+import { useNav, useSport } from '../lib/sport'
+import { store as settings } from '../lib/store'
+import { useSync } from '../lib/useSync'
+import { type FourOutcome, SEATS, type Seat, legalFour, replayFour } from '../lib/walls4'
+import { FOUR_LEVELS } from '../lib/walls4Bot'
+import { askFour } from '../lib/walls4Engine'
+import { TURN_TIMES, fourReason, fourTitle } from './Four'
+import { FriendsPage, Invite, NameField, message } from './Online'
+
+export function FourFriends() {
+  const { go } = useNav()
+  const [time, setTime] = useState(60)
+  const [level, setLevel] = useState(2)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const create = async () => {
+    setBusy(true); setError('')
+    try { go(`/phong/${(await createFour(settings.get().name.trim(), time, level)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
+  }
+  return (
+    <FriendsPage>
+      <h1>Chơi 4 người với bạn bè</h1>
+      <TableSize four page="ban-be" />
+      <p>Gửi một link cho cả nhóm, không cần tài khoản. Rủ được 2 hay 3 người cũng chơi được: máy ngồi vào ghế còn trống.</p>
+      <NameField />
+      <Choice label="Thời gian mỗi lượt" value={time} onChange={setTime} options={TURN_TIMES} />
+      <Choice label="Sức của máy ngồi ghế trống" value={level} onChange={setLevel} options={FOUR_LEVELS} />
+      {error && <p className="notice bad" role="alert">{error}</p>}
+      <button className="btn primary big" disabled={busy} onClick={() => void create()}>{busy ? 'Đang tạo phòng…' : 'Tạo phòng'}</button>
+    </FriendsPage>
+  )
+}
+
+export function FourRoomPage({ id }: { id: string }) {
+  const sport = useSport()
+  useEffect(() => { if (sport.id !== 'walls') replaceWith(`${WALLS_PATH}/phong/${id}`) }, [sport, id])
+  if (sport.id !== 'walls') return null
+  return onlineReady ? <RoomView key={id} id={id} /> : <FourFriends />
+}
+
+/** One room, our move on its way to it, and what the app plays for machines and for people out of time. */
+function useFour(id: string) {
+  const { room, latest, fatal, offline, accept, fail } = useSync(id, fourState)
+  const [pending, setPending] = useState<{ ply: number; move: string } | null>(null)
+  const s = room?.s
+  useEffect(() => {
+    if (s) setPending((p) => (p && (s.status === 'over' || s.seat === null || s.gone[s.seat]) ? null : p && rebase(p, s.moves, s.first, s.seat!)))
+  }, [room])
+  useEffect(() => {
+    if (!pending) return
+    let stopped = false
+    void (async () => {
+      while (!stopped && latest.current) {
+        const { moves, first } = latest.current
+        try { accept(await moveFour(id, moves.slice(0, pending.ply), first, pending.move)); return }
+        catch (e) {
+          fail(e)
+          if (e instanceof RoomError && !e.retry) return
+          await new Promise((r) => setTimeout(r, 1500))
+        }
+      }
+    })()
+    return () => { stopped = true }
+  }, [pending, id, accept, fail])
+
+  // Someone has to bring the moves of machines, and the step for a person whose time is up. The server
+  // takes the first and checks the time, so everybody may try; they take turns to spare it the trouble.
+  useEffect(() => {
+    if (!s || s.status !== 'playing' || s.seat === null || s.gone[s.seat] || pending) return
+    const moves = legalFour(s.moves, s.first)
+    if (moves.length < s.moves.length) return
+    const passed = s.elapsedMs + Date.now() - room.at, person = s.people[s.side]!
+    const queue = SEATS.filter((x) => s.people[x] && !s.gone[x]).indexOf(s.seat)
+    let alive = true
+    const due = person ? s.turnMs + (s.side === s.seat ? 50 : 900 + queue * 700) : 700 + queue * 3000
+    const t = setTimeout(async () => {
+      const move = person ? replayFour(moves, s.first).amble() : await askFour(moves, s.first, s.level)
+      if (alive) await moveFour(id, moves, s.first, move, person).then(accept, fail)
+    }, Math.max(passed > due ? 400 : 0, due - passed))
+    return () => { alive = false; clearTimeout(t) }
+  }, [room, pending])
+  const act = useCallback((send: (id: string) => Promise<FourRoom>) => send(id).then(accept, fail), [id, accept, fail])
+  return { room, fatal, offline, pending, setPending, accept, act }
+}
+
+function RoomView({ id }: { id: string }) {
+  const { go, href } = useNav()
+  const { room, fatal, offline, pending, setPending, accept, act } = useFour(id)
+  const [view, setView] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const s = room?.s, first = s?.first ?? 0
+  const key = s?.moves.join(' ') ?? ''
+  const received = useMemo(() => legalFour(key ? key.split(' ') : [], first), [key, first])
+  const moves = useMemo(() => (pending && pending.ply === received.length ? [...received, pending.move] : received), [received, pending])
+  const pos = useMemo(() => { try { return replayFour(moves, first) } catch { return replayFour(received, first) } }, [moves, first])
+  const over = s?.status === 'over', me = s?.seat ?? null, out = me !== null && !!s?.gone[me]
+  const myTurn = !!s && s.status === 'playing' && me !== null && !out && !pending && pos.turn() === me && received.length === s.moves.length
+  const stuck = myTurn && pos.moves()[0] === 'pass'
+  // Someone boxed in with nothing to play is passed over without having to do anything.
+  useEffect(() => {
+    if (!stuck) return
+    const t = setTimeout(() => setPending({ ply: moves.length, move: 'pass' }), 1500)
+    return () => clearTimeout(t)
+  }, [stuck, key])
+
+  const count = useRef<number | null>(null)
+  useEffect(() => {
+    if (!s) return
+    if (count.current !== null && moves.length > count.current && !over) play('move')
+    count.current = moves.length
+  }, [moves.length, !!s])
+  const watched = useRef(false)
+  useEffect(() => { if (s?.status === 'playing') watched.current = true; if (over && watched.current) play('end') }, [s?.status])
+  // Remember an unfinished game so the Friends page can lead back to it.
+  const mine = me !== null && !over && !out
+  useEffect(() => {
+    const here = `${WALLS_PATH}/phong/${id}`
+    if (mine && settings.get().room !== here) settings.update(() => ({ room: here }))
+    if (!mine && (s || fatal) && settings.get().room === here) settings.update(() => ({ room: '' }))
+  }, [mine, !!s, fatal])
+
+  if (fatal) return <div className="page narrow"><Buddy size={120} mood="oops" /><h1>Không vào được phòng</h1><p>{fatal}</p><a className="btn primary" href={href('/ban-be/4')}>Tạo phòng mới</a></div>
+  if (!s) return <div className="page narrow"><Buddy size={120} mood="think" /><h1>Đang mở phòng…</h1>{offline && <p className="notice bad">Không kết nối được máy chủ. Đang thử lại.</p>}</div>
+
+  const called = (x: Seat) => (s.people[x] ? s.names[x] || SEAT_NAMES[x] : `Máy ${SEAT_NAMES[x]}`)
+  /** Runs one request at a time and says what went wrong. */
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true); setError('')
+    try { await work() } catch (e) { setError(message(e)) }
+    setBusy(false)
+  }
+
+  if (s.status === 'waiting') {
+    const here = s.people.filter(Boolean).length, host = me === s.host
+    const enter = () => void attempt(async () => accept(await joinFour(id, settings.get().name.trim())))
+    return (
+      <div className="page narrow setup">
+        <h1>{me === null ? `${called(s.host)} mời bạn chơi 4 người` : host ? 'Gửi link này cho cả nhóm' : 'Bạn đã vào phòng'}</h1>
+        <ul className="chairs" aria-label="Bốn ghế">{SEATS.map((x) => (
+          <li key={x} className={s.people[x] ? 'filled' : ''} data-chair={x}><Face seat={x} /><strong>{s.people[x] ? s.names[x] || SEAT_NAMES[x] : 'Còn trống'}</strong><small>{x === me ? 'bạn' : x === s.host ? 'chủ phòng' : s.people[x] ? 'đã vào' : 'máy ngồi thay'}</small></li>
+        ))}</ul>
+        <p>{s.turnMs >= 60_000 ? `${s.turnMs / 60_000} phút` : `${s.turnMs / 1000} giây`} mỗi lượt. Hết giờ thì app đi hộ một bước, hai lượt liền thì rời ván.</p>
+        {me === null ? here < 4 ? <>
+          <NameField />
+          <button className="btn primary big" disabled={busy} onClick={enter}>{busy ? 'Đang vào…' : 'Vào phòng'}</button>
+        </> : <p className="notice">Phòng này đã đủ bốn người.</p> : <>
+          {here < 4 && <Invite quiet={host && here > 1} path={`${WALLS_PATH}/phong/${id}`} text="Vào chơi Vượt Tường 4 người với mình nhé" />}
+          {host ? <button className={here > 1 ? 'btn primary big' : 'btn'} disabled={busy} onClick={() => void attempt(async () => accept(await startFour(id)))}>{here === 4 ? 'Bắt đầu ván' : `Bắt đầu luôn với ${4 - here} máy`}</button>
+            : <p className="notice" role="status">Đang chờ {called(s.host)} bấm bắt đầu.</p>}
+          <p className="quiet">Mã phòng: <strong>{id}</strong>. Giữ trang này mở để chờ.</p>
+          <ConfirmButton confirm="Chắc chắn rời phòng?" onConfirm={() => void attempt(async () => { await leaveFour(id); settings.update(() => ({ room: '' })); go('/ban-be/4') })}>Rời phòng</ConfirmButton>
+        </>}
+        {error && <p className="notice bad" role="alert">{error}</p>}
+        {offline && <p className="notice bad">Mất kết nối. Đang thử lại.</p>}
+      </div>
+    )
+  }
+
+  const names = SEATS.map((x) => (x === me ? 'Bạn' : s.people[x] ? called(x) : 'Máy'))
+  const ply = view ?? moves.length, live = ply === moves.length
+  const broken = received.length < s.moves.length
+  const result = over && s.reason !== 'empty' && s.reason ? { winner: s.winner, reason: s.reason } as FourOutcome : null
+  const again = () => void attempt(async () => go(`/phong/${(await fourAgain(id)).id}`))
+  return (
+    <div className="play">
+      <FourTable pos={live ? pos : replayFour(moves.slice(0, ply), first)} over={over} bottom={me ?? 0} me={me} names={names} movable={myTurn && !stuck && live} lastMove={moves[ply - 1]}
+        clock={!over && live && s.people[s.side] ? { ms: s.turnMs - s.elapsedMs, since: room.at } : null} onMove={(m) => { setView(null); setPending({ ply: moves.length, move: m }) }} />
+      <aside className="play-side">
+        {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván cờ vẫn được giữ.</p>}
+        {broken && <p className="notice bad">Một máy gửi nước không hợp lệ. Cả nhóm tải lại trang để tiếp tục.</p>}
+        {over && (
+          <div className="status solved" aria-live="polite">
+            <Buddy size={76} mood={result?.winner === me && me !== null ? 'joy' : me !== null && result?.winner != null ? 'oops' : 'happy'} />
+            <div>
+              <h2>{result ? fourTitle(result, me, SEATS.map(called)) : 'Ván đã dừng'}</h2>
+              <p>{result ? fourReason(result) : 'Không còn người chơi nào trong ván.'}</p>
+              {me !== null && <>
+                {s.nextId && <p>Có người đã mở ván mới.</p>}
+                <div className="row"><button className="btn primary" disabled={busy} onClick={again}>{s.nextId ? 'Vào ván mới' : 'Chơi ván nữa'}</button></div>
+              </>}
+              {error && <p role="alert">{error}</p>}
+            </div>
+          </div>
+        )}
+        {!over && me === null && <p className="notice">Bạn đang xem. Ván này đã bắt đầu.</p>}
+        {!over && out && <p className="notice">Bạn đã rời ván. Những người khác vẫn đang chơi.</p>}
+        {myTurn && s.lapses[me!]! > 0 && <p className="notice" role="alert">Lượt trước bạn hết giờ nên app đã đi hộ. Hết giờ lần nữa là rời ván.</p>}
+        <FourMoves pos={pos} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
+        {!live && <button className="btn" onClick={() => setView(null)}>Về thế hiện tại</button>}
+        {!over && me !== null && !out && <div className="row"><ConfirmButton confirm="Chắc chắn rời ván?" onConfirm={() => void act(leaveFour)}>Rời ván</ConfirmButton></div>}
+      </aside>
+    </div>
+  )
+}

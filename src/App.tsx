@@ -3,10 +3,13 @@ import { Icon } from './components/Buddy'
 import { SportMenu } from './components/SportMenu'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { prepareIsolation } from './lib/fairy'
+import { isFourId } from './lib/online4'
 import { splitSport, useRoute } from './lib/route'
 import { type Sport, SPORTS, SportProvider } from './lib/sport'
 import { store } from './lib/store'
 import { AnalysisPage } from './pages/Analysis'
+import { FourBot } from './pages/Four'
+import { FourFriends, FourRoomPage } from './pages/FourRoom'
 import { Home } from './pages/Home'
 import { Learn } from './pages/Learn'
 import { Friends, Room } from './pages/Online'
@@ -64,11 +67,11 @@ export function App() {
     else if (b === 'on-tap') page = <PuzzleTrain mode="review" />
     else page = <PuzzleHub />
   } else if (a === 'tinh-gio') page = <Rush minutes={b === '5' ? 5 : 3} />
-  else if (a === 'dau-may') page = <PlayBot />
+  else if (a === 'dau-may') page = sport.id === 'walls' && b === '4' ? <FourBot /> : <PlayBot />
   else if (a === 'phan-tich') page = <AnalysisPage id={b} query={query} />
   else if (sport.lesson && a === 'hoc-choi') page = <Learn />
-  else if (a === 'ban-be') page = <Friends />
-  else if (a === 'phong' && b) page = <Room id={b.toLowerCase()} />
+  else if (a === 'ban-be') page = sport.id === 'walls' && b === '4' ? <FourFriends /> : <Friends />
+  else if (a === 'phong' && b) page = isFourId(b.toLowerCase()) ? <FourRoomPage id={b.toLowerCase()} /> : <Room id={b.toLowerCase()} />
   else if (a === 'ho-so') page = <Profile />
 
   return (

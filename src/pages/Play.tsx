@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { Buddy } from '../components/Buddy'
+import { TableSize } from '../components/FourTable'
 import { Choice, ConfirmButton, MoveList, NoEngine, PlayerBar } from '../components/bits'
 import { winPercent } from '../lib/analysis'
 import { type Clock, newClock, press, remaining, stop } from '../lib/clock'
@@ -65,6 +66,7 @@ function Setup({ onStart }: { onStart: (c: Config) => void }) {
   return (
     <div className="page narrow setup">
       <h1>Đấu với máy</h1>
+      <TableSize page="dau-may" />
       {levels ? <>
         <Buddy size={112} rank={level > 2 ? level - 2 : 0} rival />
         <Choice label="Sức của máy" value={level} onChange={setLevel} options={levels} />

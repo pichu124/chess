@@ -8,7 +8,7 @@
 - **Phân tích ván:** độ chính xác, chất lượng từng nước, nước tốt nhất, tên khai cuộc. Cờ vua dán được PGN từ nơi khác.
 - **Hồ sơ:** điểm, lịch sử ván, chuỗi ngày luyện. Mỗi môn tính riêng, lưu trên trình duyệt đang dùng.
 
-**Vượt Tường** là trò đua về bờ bên kia, vừa đi vừa đặt tường cản nhau. Trò này có bài học 4 bước, 5 mức máy từ Dễ đến Rất khó, và đủ các phần thế cờ, bài mỗi ngày, chơi với bạn bè, phân tích ván như hai môn kia.
+**Vượt Tường** là trò đua về bờ bên kia, vừa đi vừa đặt tường cản nhau. Trò này có bài học 4 bước, 5 mức máy từ Dễ đến Rất khó, và đủ các phần thế cờ, bài mỗi ngày, chơi với bạn bè, phân tích ván như hai môn kia. Có thêm bàn 4 người: đấu với ba máy, hoặc gửi một link cho cả nhóm (máy ngồi vào ghế trống).
 
 ## Chạy trên máy
 
@@ -54,6 +54,7 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - App thêm một luật: cùng một thế xuất hiện ba lần thì hòa, để ván không kéo dài mãi.
 - Máy chơi viết riêng trong `src/lib/wallsSearch.ts`, chạy ngay trên trình duyệt, không cần tải thêm. Năm mức được so bằng cách cho máy tự đấu: `node scripts/walls/calibrate.mjs`. Mức dưới thắng mức ngay trên khoảng 10 đến 20% số ván. Chưa đo với người chơi thật.
 - Thế cờ do app tự tạo, mỗi bài được chứng minh bằng cách thử hết các nước: ở mỗi lượt của người giải chỉ có đúng một nước giữ chắc phần thắng. Tạo lại bằng `node scripts/walls/generate.mjs bai.jsonl 600` (chạy thêm lần nữa thì có thêm bài), rồi `node scripts/walls/build.mjs bai.jsonl`. Điểm khó là ước lượng, dựa trên việc năm mức máy có tìm ra lời giải hay không; chưa đo với người chơi thật.
+- Bàn 4 người có luật, máy và phòng riêng: `src/lib/walls4.ts`, `walls4Bot.ts`, bảng `private.four_rooms`. Ba mức máy được so bằng `node scripts/walls/calibrate4.mjs`: một máy đấu ba máy kém một mức thắng khoảng 45% số ván, kém hai mức khoảng 75% (ngang sức là 25%). Chưa đo với người chơi thật. Bàn này chưa có thế cờ, phân tích và chưa lưu ván vào Hồ sơ.
 - Luật dựa trên trò Quoridor của Mirko Marchesi (Gigamic). Tên, hình vẽ và lời hướng dẫn trong app là của riêng app.
 
 ## Nguồn và giấy phép

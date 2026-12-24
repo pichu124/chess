@@ -1,8 +1,10 @@
 import { EmptyBoard } from '../components/bits'
 import { Buddy, Icon } from '../components/Buddy'
+import { Face } from '../components/FourTable'
 import { PuzzleStatus } from '../components/PuzzlePlayer'
 import { StreakFloor } from '../components/Tile'
 import { WallsBoard } from '../components/WallsBoard'
+import { SEATS } from '../lib/walls4'
 import { nearestLevel, rankOf } from '../lib/levels'
 import { useNav, useSave, useSport } from '../lib/sport'
 import { dayKey, mergeDays, store, streak, useSettings, useStoreOf, wallsStore, xqStore } from '../lib/store'
@@ -30,6 +32,11 @@ function Streak({ run, days }: { run: number; days: Record<string, number> }) {
       <StreakFloor days={days} dayKey={dayKey} />
     </section>
   )
+}
+
+function FourDoor() {
+  const { href } = useNav()
+  return <a className="door d" href={href('/dau-may/4')}><span><strong>Bàn 4 người</strong><small>Đấu với ba máy hoặc rủ cả nhóm</small></span><span className="crowd">{SEATS.map((s) => <Face key={s} seat={s} />)}</span></a>
 }
 
 /** A game with a lesson greets newcomers with it; after the first game or puzzle it opens like the others. */
@@ -64,6 +71,7 @@ function LessonHome() {
         <a className="door a" href={href('/the-co')}><span><strong>Giải thế cờ</strong><small>Mỗi bài chỉ có một nước thắng</small></span><Buddy size={104} rank={2} mood="think" /></a>
         <a className="door b" href={href('/dau-may')}><span><strong>Đấu với máy</strong><small>5 mức, từ Dễ đến Rất khó</small></span><Buddy size={104} rank={1} rival /></a>
         <a className="door c" href={href('/ban-be')}><span><strong>Mời bạn bè</strong><small>Gửi link là chơi được ngay</small></span><span className="pair"><Buddy size={84} mood="joy" /><Buddy size={84} rival /></span></a>
+        <FourDoor />
       </nav>
     </div>
   )
@@ -101,6 +109,7 @@ function PuzzleHome() {
         <a className="door a" href={href('/the-co')}><span><strong>Luyện thế cờ</strong><small>Điểm của bạn: {s.puzzleRating}</small></span><Buddy size={104} rank={2} mood="think" /></a>
         <a className="door b" href={href('/dau-may')}><span><strong>Đấu với máy</strong><small>{sport.levels ? '5 mức, từ Dễ đến Rất khó' : `Vừa sức bạn: mức ${level}`}</small></span><Buddy size={104} rank={sport.levels ? 1 : rankOf(level) || 1} rival /></a>
         <a className="door c" href={href('/ban-be')}><span><strong>Mời bạn bè</strong><small>Gửi link là chơi được ngay</small></span><span className="pair"><Buddy size={84} mood="joy" /><Buddy size={84} rival /></span></a>
+        {sport.id === 'walls' && <FourDoor />}
       </nav>
     </div>
   )

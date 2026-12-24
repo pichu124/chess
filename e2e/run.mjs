@@ -51,12 +51,16 @@ async function spot(page, name) {
   const size = 9 * 10 + 8 * 2.6 + 4.8, wall = name.length === 3
   let x = 2.4 + (name.charCodeAt(0) - 97) * 12.6 + (wall ? 11.3 : 5), y = size - (2.4 + (Number(name[1]) - 1) * 12.6 + (wall ? 11.3 : 5))
   if (black) { x = size - x; y = size - y }
+  // Four at the table: the board can also stand on column a or on column i.
+  if (await page.locator('.wl.orientation-left').count()) [x, y] = [y, size - x]
+  else if (await page.locator('.wl.orientation-right').count()) [x, y] = [size - y, x]
   return [box.x + (x / size) * box.width, box.y + (y / size) * box.height]
 }
 /** Aims at one half of a wall, as a finger would. */
 async function tapGap(page, wall) {
   const [x, y] = await spot(page, wall), off = (await page.locator('.wl').boundingBox()).width * .035
-  await page.mouse.click(wall[2] === 'h' ? x + off : x, wall[2] === 'h' ? y : y + off)
+  const flat = (wall[2] === 'h') === !await page.locator('.wl.orientation-left, .wl.orientation-right').count()
+  await page.mouse.click(flat ? x + off : x, flat ? y : y + off)
 }
 const step = async (page, cell) => page.mouse.click(...await spot(page, cell))
 async function build(page, wall) { await tapGap(page, wall); await page.getByRole('button', { name: 'Đặt tường', exact: true }).click() }
@@ -74,7 +78,89 @@ const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth 
 const shot = (page, name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
 const saw = (page, text) => page.getByText(text).first().waitFor()
 
+const live = (page) => page.locator('.wl.live').waitFor({ timeout: 25_000 })
+/** Where a pawn stands on screen, in cells from the left and from the bottom. */
+const stands = (page, pawn) => page.evaluate((pawn) => {
+  const b = document.querySelector('.wl').getBoundingClientRect(), p = document.querySelector(`[data-pawn="${pawn}"] .body`).getBoundingClientRect()
+  return [Math.floor(((p.x + p.width / 2 - b.x) / b.width) * 9), 8 - Math.floor(((p.y + p.height / 2 - b.y) / b.height) * 9)]
+}, pawn)
+
 const tests = {
+  async 'walls for four: three machines, walls from the side, take back, resume, win'() {
+    const page = await open({ viewport: { width: 390, height: 844 } })
+    await page.goto(`${base}#/vuot-tuong/dau-may`); await page.getByRole('link', { name: '4 người' }).click()
+    await page.getByRole('button', { name: 'Tím', exact: true }).click()
+    await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await live(page)
+    assert.deepEqual(await stands(page, 'r'), [4, 0])
+    assert.deepEqual([await stands(page, 'b'), await stands(page, 'p'), await stands(page, 'w')].filter(([x, y]) => y >= 2).length, 3)
+    await tapGap(page, 'd2v'); await page.getByRole('button', { name: 'Đặt tường', exact: true }).waitFor()
+    await page.locator('.wl-wall.draft').waitFor()
+    await page.getByRole('button', { name: 'Đặt tường', exact: true }).click()
+    await page.locator('[data-wall="d2v"]').waitFor()
+    await saw(page, '4 tường')
+    await live(page); await page.locator('[data-step]').first().click({ force: true })
+    await live(page)
+    const n = await page.locator('.four-moves li').count()
+    await page.reload(); await live(page)
+    assert.equal(await page.locator('.four-moves li').count(), n)
+    await page.getByRole('button', { name: 'Đi lại' }).click()
+    await page.waitForFunction((n) => document.querySelectorAll('.four-moves li').length < n, n)
+    assert.equal(await wide(page), false); await shot(page, 'four-bot')
+    // One step from home, with everybody else far away.
+    await page.evaluate(() => {
+      localStorage.setItem('o-co:walls:four', JSON.stringify({ level: 1, me: 1, turnMs: 30000, id: 'x', first: 1, moves: ['b5', 'e8', 'i6', 'e2', 'c5', 'e9', 'i7', 'e1', 'd5', 'e8', 'i6', 'e2', 'e5', 'e9', 'i7', 'e1', 'f5', 'e8', 'i6', 'e2', 'g5', 'e9', 'i7', 'e1', 'h5', 'e8', 'i6', 'e2'] }))
+    })
+    await page.reload(); await live(page); await step(page, 'i5')
+    await saw(page, 'Bạn thắng!'); await shot(page, 'four-won')
+    await page.getByRole('button', { name: 'Chơi ván nữa' }).click()
+    await page.locator('.four-moves, .quiet').first().waitFor()
+    return page
+  },
+  async 'walls for four: a room of three and a machine, leaving, running out of time, playing again'() {
+    const [an, ba, chi] = await Promise.all([open(), open({ viewport: { width: 390, height: 844 } }), open({ viewport: { width: 320, height: 640 } })])
+    await an.goto(`${base}#/vuot-tuong/ban-be`); await an.getByRole('link', { name: '4 người' }).click()
+    await an.getByLabel('Tên của bạn').fill('An'); await an.getByRole('button', { name: '30 giây' }).click()
+    await an.getByRole('button', { name: 'Tạo phòng' }).click()
+    const link = await an.getByLabel('Link mời').inputValue(), id = link.split('/').pop()
+    assert.match(id, /^4[a-z2-9]{8}$/)
+    await ba.goto(link); await saw(ba, 'An mời bạn chơi 4 người'); await ba.getByLabel('Tên của bạn').fill('Ba'); await ba.getByRole('button', { name: 'Vào phòng' }).click()
+    // The third types the code on the page of another game.
+    await chi.goto(`${base}#/ban-be`); await chi.getByLabel('Có mã phòng hoặc link').fill(id); await chi.getByRole('button', { name: 'Vào phòng' }).click()
+    await chi.getByLabel('Tên của bạn').fill('Chi'); await chi.getByRole('button', { name: 'Vào phòng', exact: true }).click()
+    await saw(chi, 'Đang chờ An bấm bắt đầu'); await an.locator('.chairs .filled').nth(2).waitFor(); await chi.evaluate(() => scrollTo(0, 0)); await shot(chi, 'four-lobby')
+    assert.equal(await wide(chi), false)
+    await an.getByRole('button', { name: 'Bắt đầu luôn với 1 máy' }).click()
+    for (const [page, pawn] of [[an, 'w'], [ba, 'b'], [chi, 'r']]) { await page.locator('.places').waitFor(); assert.ok((await stands(page, pawn))[1] <= 1, pawn) }
+    // The board is set so that Chi, on the left edge, is to move.
+    const put = async (moves, side, first = 0) => { await fake.admin(`update private.four_rooms set moves = $2, side = $3, first = $4, turn_at = now(), version = version + 5, lapses = '{0,0,0,0}' where id = $1`, [id, moves, side, first]) }
+    await put(['e2'], 1)
+    await live(chi); await build(chi, 'd3v')
+    await an.locator('[data-wall="d3v"]').waitFor(); await live(ba); await step(ba, 'e8')
+    // The machine in the last seat answers by itself, then it is An's turn.
+    await live(an); assert.equal(await an.locator('.four-moves li').count(), 4); await shot(an, 'four-room')
+    // An dozes off: the app steps for An, and the second time running An is out.
+    await fake.admin(`update private.four_rooms set turn_at = now() - interval '31 seconds' where id = $1`, [id])
+    await live(chi); await step(chi, await chi.locator('[data-step]').first().getAttribute('data-step'))
+    await live(ba); await step(ba, await ba.locator('[data-step]').first().getAttribute('data-step'))
+    await live(an); await saw(an, 'Hết giờ lần nữa là rời ván')
+    await fake.admin(`update private.four_rooms set turn_at = now() - interval '31 seconds' where id = $1`, [id])
+    await saw(an, 'Bạn đã rời ván'); await saw(chi, 'đã rời ván')
+    assert.equal(await chi.locator('[data-pawn="w"]').count(), 0)
+    await live(chi)
+    await chi.getByRole('button', { name: 'Rời ván', exact: true }).click(); await chi.getByRole('button', { name: 'Chắc chắn rời ván?' }).click()
+    await live(ba)
+    await put(['e2', 'b5', 'e8', 'h5', '-0', '-1', 'e7', 'g5', 'e6', 'f5', 'd6', 'f6', 'd5', 'f5', 'd4', 'f6', 'd3', 'f5', 'd2', 'f6'], 2)
+    await ba.locator('[data-step="d1"]').waitFor(); await step(ba, 'd1')
+    await saw(ba, 'Bạn thắng!'); await saw(an, 'Ba thắng'); await saw(chi, 'Ba thắng')
+    await ba.getByRole('button', { name: 'Chơi ván nữa' }).click(); await saw(ba, 'Gửi link này cho cả nhóm')
+    await an.getByRole('button', { name: 'Vào ván mới' }).click(); await saw(an, 'Đang chờ Ba bấm bắt đầu')
+    // Ba leaves the lobby and An becomes the host.
+    await ba.getByRole('button', { name: 'Rời phòng' }).click(); await ba.getByRole('button', { name: 'Chắc chắn rời phòng?' }).click()
+    await saw(ba, 'Chơi 4 người với bạn bè'); await an.getByRole('button', { name: 'Bắt đầu luôn với 3 máy' }).waitFor()
+    assert.deepEqual([...ba.problems, ...chi.problems], [])
+    return an
+  },
   async 'puzzle: wrong move, retry, solve, review queue'() {
     const page = await open()
     // Serve one known puzzle everywhere so the solution is certain.

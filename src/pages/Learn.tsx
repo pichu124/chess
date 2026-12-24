@@ -82,6 +82,7 @@ export function Learn() {
           <p>Vậy là bạn đã biết chơi rồi! Còn một luật nhỏ: cùng một thế lặp lại ba lần thì ván hòa.</p>
           <a className="btn primary big" href={href('/dau-may')}>Đấu ván đầu với máy</a>
           <a className="btn" href={href('/ban-be')}>Rủ bạn bè chơi</a>
+          <a className="btn" href={href('/dau-may/4')}>Thử bàn 4 người</a>
         </>}
       </aside>
     </div>

@@ -1,31 +1,44 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Buddy } from '../components/Buddy'
+import { TableSize } from '../components/FourTable'
 import { Choice, ConfirmButton, MoveList, PlayerBar } from '../components/bits'
 import { type Color, opposite, winFor } from '../lib/game'
-import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legalPrefix, newer, onlineReady, roomAction, roomLink, roomState, sendMove, watchRoom } from '../lib/online'
-import { go as goTo, replaceWith } from '../lib/route'
+import { type RoomAction, RoomError, createRoom, joinRoom, legalPrefix, onlineReady, roomAction, roomLink, roomState, sendMove } from '../lib/online'
+import { codeIn, isFourId } from '../lib/online4'
+import { WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
 import type { Rules } from '../lib/rules'
 import { play } from '../lib/sound'
 import { SPORTS, reasonText, titleOf, useNav, useSport } from '../lib/sport'
 import { store as settings, useSettings } from '../lib/store'
 import { TIME_CONTROLS } from '../lib/text'
+import { useSync } from '../lib/useSync'
 
-const message = (e: unknown) => (e instanceof RoomError ? (e.retry ? 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.' : e.message) : 'Có lỗi xảy ra. Thử lại.')
+export const message = (e: unknown) => (e instanceof RoomError ? (e.retry ? 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.' : e.message) : 'Có lỗi xảy ra. Thử lại.')
 
-function NameField() {
+export function NameField() {
   const name = useSettings((s) => s.name)
   return <label className="field">Tên của bạn<input maxLength={24} value={name} placeholder="Ví dụ: Bình" onChange={(e) => settings.update(() => ({ name: e.target.value }))} /></label>
 }
 
-export function Friends() {
+export function Invite({ path, text, quiet }: { path: string; text: string; quiet?: boolean }) {
+  const [copied, setCopied] = useState(false)
+  const link = roomLink(path)
+  const share = () => {
+    if (navigator.share) void navigator.share({ title: 'Ô Cờ', text, url: link }).catch(() => {})
+    else void navigator.clipboard?.writeText(link).then(() => setCopied(true))
+  }
+  return <>
+    <input className="link-box" readOnly value={link} aria-label="Link mời" onFocus={(e) => e.target.select()} />
+    <button className={quiet ? 'btn' : 'btn primary big'} onClick={share}>{copied ? 'Đã chép link' : 'Gửi link mời'}</button>
+  </>
+}
+
+/** What every page for playing with friends has: the way back to a running game, and a place for a code. */
+export function FriendsPage({ children }: { children: ReactNode }) {
   const sport = useSport()
-  const { sides } = sport
-  const { go, href } = useNav()
-  const [color, setColor] = useState<Color | 'random'>('random')
-  const [time, setTime] = useState(3)
+  const { href } = useNav()
   const [code, setCode] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [wrong, setWrong] = useState(false)
   const open = useSettings((s) => s.room)
   if (!onlineReady) {
     return (
@@ -36,6 +49,32 @@ export function Friends() {
       </div>
     )
   }
+  const enter = () => {
+    const id = codeIn(code)
+    if (!id) return setWrong(true)
+    goTo(`${isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? sport).path}/phong/${id}`)
+  }
+  return (
+    <div className="page narrow setup">
+      {open && <div className="notice"><p>Bạn có một ván chưa xong.</p><a className="btn primary" href={`#${open.startsWith('/') ? open : `/phong/${open}`}`}>Quay lại ván đang chơi</a></div>}
+      {children}
+      <form className="join" onSubmit={(e) => { e.preventDefault(); enter() }}>
+        <label className="field">Có mã phòng hoặc link<input value={code} onChange={(e) => { setCode(e.target.value); setWrong(false) }} autoCapitalize="none" autoCorrect="off" /></label>
+        <button className="btn" disabled={!code.trim()}>Vào phòng</button>
+      </form>
+      {wrong && <p className="notice bad" role="alert">Mã phòng gồm 8 hoặc 9 chữ và số.</p>}
+    </div>
+  )
+}
+
+export function Friends() {
+  const sport = useSport()
+  const { sides } = sport
+  const { go } = useNav()
+  const [color, setColor] = useState<Color | 'random'>('random')
+  const [time, setTime] = useState(3)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const create = async () => {
     setBusy(true); setError('')
     try {
@@ -43,59 +82,26 @@ export function Friends() {
       go(`/phong/${(await createRoom(settings.get().name.trim(), tc.base, tc.inc, color, sport.id)).id}`)
     } catch (e) { setError(message(e)); setBusy(false) }
   }
-  const enter = () => { const id = /([a-z0-9]{8})\/?$/i.exec(code.trim())?.[1]; if (id) goTo(`${(Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? sport).path}/phong/${id.toLowerCase()}`); else setError('Mã phòng gồm 8 chữ và số.') }
   return (
-    <div className="page narrow setup">
+    <FriendsPage>
       <div className="pair"><Buddy size={104} mood="happy" /><Buddy size={104} mood="joy" rival /></div>
       <h1>Chơi {sport.called} với bạn bè</h1>
-      {open && <div className="notice"><p>Bạn có một ván chưa xong.</p><a className="btn primary" href={`#${open.startsWith('/') ? open : `/phong/${open}`}`}>Quay lại ván đang chơi</a></div>}
+      <TableSize page="ban-be" />
       <p>Tạo phòng rồi gửi link. Bạn của bạn mở link là chơi được, không cần tài khoản.</p>
       <NameField />
       <Choice label="Bạn cầm quân" value={color} onChange={setColor} options={[{ value: 'w', label: sides.w }, { value: 'b', label: sides.b }, { value: 'random', label: 'Ngẫu nhiên' }]} />
       <Choice label="Thời gian mỗi bên" value={time} onChange={setTime} options={TIME_CONTROLS.map((t, i) => ({ value: i, label: t.label }))} />
       {error && <p className="notice bad" role="alert">{error}</p>}
       <button className="btn primary big" disabled={busy} onClick={() => void create()}>{busy ? 'Đang tạo phòng…' : 'Tạo phòng'}</button>
-      <form className="join" onSubmit={(e) => { e.preventDefault(); enter() }}>
-        <label className="field">Có mã phòng hoặc link<input value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="none" autoCorrect="off" /></label>
-        <button className="btn" disabled={!code.trim()}>Vào phòng</button>
-      </form>
-    </div>
+    </FriendsPage>
   )
 }
 
-/** Keeps one room in sync: live signals when possible, polling always, and moves resent until they land. */
+/** One room, and our move on its way to it: resent until it lands. */
 function useRoom(id: string, rules: Rules) {
-  const [room, setRoom] = useState<{ s: RoomState; at: number } | null>(null)
-  const [fatal, setFatal] = useState('')
-  const [offline, setOffline] = useState(false)
-  const [live, setLive] = useState(false)
+  const { room, latest, fatal, offline, accept, fail } = useSync(id, roomState)
   const [pending, setPending] = useState<{ ply: number; move: string } | null>(null)
-  const latest = useRef<RoomState | null>(null)
-
-  const accept = useCallback((s: RoomState) => {
-    setOffline(false)
-    const kept = newer(latest.current, s)
-    if (kept !== s) return
-    latest.current = s
-    setRoom({ s, at: Date.now() })
-    setPending((p) => (p && (s.moves.length > p.ply || s.status === 'over') ? null : p))
-  }, [])
-  const fail = useCallback((e: unknown) => { if (e instanceof RoomError && !e.retry) setFatal(e.message); else setOffline(true) }, [])
-  const refresh = useCallback(() => roomState(id).then(accept, fail), [id, accept, fail])
-
-  useEffect(() => {
-    void refresh()
-    const stop = watchRoom(id, () => void refresh(), setLive)
-    const wake = () => { if (document.visibilityState === 'visible') void refresh() }
-    document.addEventListener('visibilitychange', wake)
-    window.addEventListener('online', wake)
-    return () => { stop(); document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake) }
-  }, [id, refresh])
-  useEffect(() => {
-    if (fatal) return
-    const t = setInterval(() => void refresh(), live && !offline ? 8000 : 1500)
-    return () => clearInterval(t)
-  }, [live, offline, fatal, refresh])
+  useEffect(() => { if (room) setPending((p) => (p && (room.s.moves.length > p.ply || room.s.status === 'over') ? null : p)) }, [room])
 
   // Send the pending move and keep trying; the server ignores repeats.
   useEffect(() => {
@@ -135,7 +141,6 @@ function RoomView({ id }: { id: string }) {
   const [view, setView] = useState<number | null>(null)
   const [joining, setJoining] = useState(false)
   const [joinError, setJoinError] = useState('')
-  const [copied, setCopied] = useState(false)
   const s = room?.s
   const count = useRef<number | null>(null)
 
@@ -192,18 +197,12 @@ function RoomView({ id }: { id: string }) {
   const clockText = TIME_CONTROLS.find((t) => t.base * 1000 === s.baseMs && t.inc * 1000 === s.incMs)?.label ?? `${s.baseMs / 60_000} phút`
 
   if (s.status === 'waiting' && s.seat) {
-    const link = roomLink(`${sport.path}/phong/${id}`)
-    const share = () => {
-      if (navigator.share) void navigator.share({ title: 'Ô Cờ', text: `Vào đánh với mình một ván ${sport.called}`, url: link }).catch(() => {})
-      else void navigator.clipboard?.writeText(link).then(() => setCopied(true))
-    }
     return (
       <div className="page narrow">
         <Buddy size={112} mood="happy" />
         <h1>Gửi link này cho bạn của bạn</h1>
         <p>Ván sẽ bắt đầu ngay khi người kia vào. Bạn cầm quân {sides[s.seat]}, {clockText}.</p>
-        <input className="link-box" readOnly value={link} aria-label="Link mời" onFocus={(e) => e.target.select()} />
-        <button className="btn primary big" onClick={share}>{copied ? 'Đã chép link' : 'Gửi link mời'}</button>
+        <Invite path={`${sport.path}/phong/${id}`} text={`Vào đánh với mình một ván ${sport.called}`} />
         <p className="quiet">Mã phòng: <strong>{id}</strong>. Giữ trang này mở để chờ.</p>
         {offline && <p className="notice bad">Mất kết nối. Đang thử lại.</p>}
       </div>

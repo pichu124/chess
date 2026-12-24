@@ -22,6 +22,8 @@ const supabase = () => (client ??= createClient(url!, key!, { auth: { persistSes
 const MESSAGES: Record<string, string> = {
   ROOM_NOT_FOUND: 'Không tìm thấy phòng. Link có thể sai hoặc phòng đã quá 7 ngày.',
   ROOM_FULL: 'Phòng này đã đủ hai người.',
+  FOUR_FULL: 'Phòng này đã đủ bốn người.',
+  ROOM_STARTED: 'Ván này đã bắt đầu nên không vào thêm được.',
   NOT_A_PLAYER: 'Bạn không ngồi trong ván này.',
   TOO_MANY_ROOMS: 'Đang có quá nhiều phòng được tạo. Thử lại sau một phút.',
   BAD_INPUT: 'Máy chủ không nhận yêu cầu này. Tải lại trang rồi thử lại.',
@@ -32,10 +34,10 @@ export class RoomError extends Error {
   get retry() { return !(this.code in MESSAGES) }
 }
 
-async function rpc(name: string, args: Record<string, unknown>): Promise<RoomState> {
+export async function rpc<T = RoomState>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase().rpc(name, args)
   if (error) throw new RoomError(Object.keys(MESSAGES).find((c) => error.message.includes(c)) ?? 'NETWORK')
-  return data as RoomState
+  return data as T
 }
 
 const TOKEN_KEY = 'o-co:seat'
@@ -88,6 +90,6 @@ export function legalPrefix(moves: readonly string[], rules: Rules = chessRules)
 }
 
 /** An older answer can arrive after a newer one; keep the newest. */
-export const newer = (a: RoomState | null, b: RoomState) => (a && a.id === b.id && a.version > b.version ? a : b)
+export const newer = <T extends { id: string; version: number }>(a: T | null, b: T) => (a && a.id === b.id && a.version > b.version ? a : b)
 
 export const roomLink = (path: string) => `${window.location.href.split('#')[0]}#${path}`

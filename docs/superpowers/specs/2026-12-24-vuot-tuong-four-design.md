@@ -29,8 +29,8 @@
 - Playing again: whoever presses first opens a new room, the others are shown a button to join it.
 
 ## Plan
-- [ ] Rules (`walls4.ts`) with tests
-- [ ] Machine (`walls4Bot.ts`), three levels checked by self-play
-- [ ] Board shared by two and four, rabbit and pig, against three machines
-- [ ] Rooms: table, functions, tests; then the pages
+- [x] Rules (`walls4.ts`) with tests
+- [x] Machine (`walls4Bot.ts`), three levels checked by self-play
+- [x] Board shared by two and four, rabbit and pig, against three machines
+- [x] Rooms: table, functions, tests; then the pages
 - [ ] Browser scenarios, phone screenshots, README, review

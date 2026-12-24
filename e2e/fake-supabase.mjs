@@ -29,5 +29,7 @@ export async function startFake(port) {
     }
   })
   await new Promise((r) => server.listen(port, r))
-  return { state, close: () => server.close() }
+  /** Changes the database as its owner, to move time or set up a position. */
+  const admin = (sql, args) => db.transaction(async (tx) => { await tx.query('reset role'); await tx.query(sql, args); await tx.query('set role anon') })
+  return { state, admin, close: () => server.close() }
 }
