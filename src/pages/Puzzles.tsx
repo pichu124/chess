@@ -4,6 +4,7 @@ import { Buddy, Icon } from '../components/Buddy'
 import { PuzzleStatus, usePuzzle } from '../components/PuzzlePlayer'
 import { ThemeTile } from '../components/Tile'
 import { formatClock } from '../lib/clock'
+import { COURSES } from '../lib/courses'
 import type { Puzzle } from '../lib/puzzles'
 import { play } from '../lib/sound'
 import { useNav, useSave, useSport, useStudy } from '../lib/sport'
@@ -11,7 +12,8 @@ import { dayKey } from '../lib/store'
 
 export function PuzzleHub() {
   const s = useSave((x) => x)
-  const { lesson } = useSport()
+  const { lesson, id: sport } = useSport()
+  const courses = COURSES[sport]
   const { themes, groups } = useStudy()
   const { href } = useNav()
   return (
@@ -29,6 +31,8 @@ export function PuzzleHub() {
         <li><a href={href('/tinh-gio/3')}><Icon id="clock" /><span><strong>Tính giờ 3 phút</strong><small>{s.rush.three > 0 ? `Kỷ lục ${s.rush.three} bài` : 'Sai 3 lần là dừng'}</small></span></a></li>
         <li><a href={href('/tinh-gio/5')}><Icon id="clock" /><span><strong>Tính giờ 5 phút</strong><small>{s.rush.five > 0 ? `Kỷ lục ${s.rush.five} bài` : 'Sai 3 lần là dừng'}</small></span></a></li>
         <li><a href={href('/the-co/on-tap')}><Icon id="repeat" /><span><strong>Ôn bài đã sai</strong><small>{s.mistakes.length ? `Còn ${s.mistakes.length} bài` : 'Chưa có bài nào'}</small></span></a></li>
+        {courses && <li><a href={href('/bai-hoc')}><Icon id="hoc-choi" /><span><strong>Bài học</strong><small>{s.learned.length ? `Đã xong ${s.learned.length}/${courses.length} bài` : 'Khai cuộc và cờ tàn'}</small></span></a></li>}
+        <li><a href={href('/the-co/van-cua-ban')}><Icon id="phan-tich" /><span><strong>Ván của bạn</strong><small>{s.own.length ? `${s.own.length} nước cần xem lại` : 'Tìm lại những nước đã bỏ lỡ'}</small></span></a></li>
       </ul>
       {groups.map(([id, title]) => (
         <section key={id}>

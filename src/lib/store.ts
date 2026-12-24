@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Color, EndReason, Result } from './game'
 import type { Puzzle } from './puzzles'
+import type { OwnPuzzle } from './own'
 import type { FourOutcome, Seat } from './walls4'
 import { START_RATING, updateRating } from './rating'
 
@@ -10,6 +11,7 @@ export const WALLS_STORAGE_KEY = 'o-co:walls:v1'
 export const CARO_STORAGE_KEY = 'o-co:caro:v1'
 const MAX_GAMES = 300
 const MAX_FOURS = 60
+const MAX_OWN = 100
 const MAX_SEEN = 3000
 const MAX_POINTS = 400
 
@@ -47,6 +49,11 @@ export interface AppState {
   fours: FourRecord[]
   seen: string[]
   mistakes: Puzzle[]
+  /** Exercises from one's own games, next one first, and the games already searched for them. */
+  own: OwnPuzzle[]
+  /** Lessons finished. */
+  learned: string[]
+  scanned: string[]
   days: Record<string, number>
   daily: Record<string, 'solved' | 'failed'>
   rush: { three: number; five: number }
@@ -63,7 +70,7 @@ export interface AppState {
 
 const fresh = (): AppState => ({
   name: '', puzzleRating: START_RATING, puzzleCount: 0, puzzleSolved: 0, puzzleHistory: [],
-  gameRating: START_RATING, gameCount: 0, gameHistory: [], games: [], fours: [], seen: [], mistakes: [],
+  gameRating: START_RATING, gameCount: 0, gameHistory: [], games: [], fours: [], seen: [], mistakes: [], own: [], learned: [], scanned: [],
   days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true, muted: false, room: '', pieces: 'han', sport: 'chess',
 })
 
@@ -168,6 +175,10 @@ export function createStore(backend: Backend | null, storageKey: string = STORAG
       })
     },
     recordFour: (g: FourRecord, now = new Date()) => update((s) => (s.fours.some((x) => x.id === g.id) ? {} : { days: practised(s, now), fours: [g, ...s.fours].slice(0, MAX_FOURS) })),
+    addOwn: (game: string, list: OwnPuzzle[]) => update((s) => (s.scanned.includes(game) ? {} : { scanned: [game, ...s.scanned].slice(0, MAX_GAMES), own: [...s.own, ...list].slice(0, MAX_OWN) })),
+    learn: (id: string) => update((s) => (s.learned.includes(id) ? {} : { learned: [...s.learned, id] })),
+    /** Solved without help it is done; otherwise it comes back after the others. */
+    settleOwn: (id: string, solved: boolean) => update((s) => { const p = s.own.find((x) => x.id === id), rest = s.own.filter((x) => x.id !== id); return { own: solved || !p ? rest : [...rest, p] } }),
     addMistake: (p: Puzzle) => update((s) => ({ mistakes: [p, ...s.mistakes.filter((x) => x.id !== p.id)].slice(0, 200) })),
     clearMistake: (id: string) => update((s) => ({ mistakes: s.mistakes.filter((x) => x.id !== id) })),
   }

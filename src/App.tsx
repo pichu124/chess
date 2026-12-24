@@ -14,12 +14,15 @@ import { FourFriends, FourRoomPage } from './pages/FourRoom'
 import { Home } from './pages/Home'
 import { Learn } from './pages/Learn'
 import { Friends, Room } from './pages/Online'
+import { OwnTrain } from './pages/Own'
+import { LessonPage } from './pages/Lessons'
+import { COURSES } from './lib/courses'
 import { PlayBot } from './pages/Play'
 import { Profile } from './pages/Profile'
 import { PuzzleHub, PuzzleTrain, Rush } from './pages/Puzzles'
 
 const NAV: [string, string][] = [['the-co', 'Thế cờ'], ['dau-may', 'Đấu máy'], ['ban-be', 'Bạn bè'], ['phan-tich', 'Phân tích'], ['ho-so', 'Hồ sơ']]
-const SECTION: Record<string, string> = { 'tinh-gio': 'the-co', phong: 'ban-be' }
+const SECTION: Record<string, string> = { 'bai-hoc': 'the-co', 'tinh-gio': 'the-co', phong: 'ban-be' }
 
 /** Pages that run the xiangqi engine need preparing, with one quick reload the first time. */
 function usePrepared(needed: boolean) {
@@ -44,7 +47,7 @@ export function App() {
   const sport = SPORTS[id]
   const [a, b, c] = parts, watch = c === 'xem'
   const section = SECTION[a ?? ''] ?? a
-  const prepared = usePrepared(id === 'xiangqi' && (section === 'dau-may' || section === 'phan-tich'))
+  const prepared = usePrepared(id === 'xiangqi' && (section === 'dau-may' || section === 'phan-tich' || a === 'bai-hoc' || (section === 'the-co' && b === 'van-cua-ban')))
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title = `${section === 'hoc-choi' ? 'Học chơi' : NAV.find(([n]) => n === section)?.[1] ?? 'Chơi cờ mỗi ngày'} | ${sport.name} | Ô Cờ`
@@ -57,7 +60,7 @@ export function App() {
     store.update(() => ({ sport: s.id }))
     // Stay on the same kind of page, except where the address belongs to one game.
     const exists = NAV.some(([n]) => n === section)
-    const keep = !a || !exists ? '/' : a === 'phong' ? '/ban-be' : a === 'phan-tich' ? '/phan-tich' : `/${parts.join('/')}`
+    const keep = !a || !exists ? '/' : a === 'bai-hoc' ? '/the-co' : a === 'phong' ? '/ban-be' : a === 'phan-tich' ? '/phan-tich' : `/${parts.join('/')}`
     window.location.hash = s.path && keep === '/' ? s.path : s.path + keep
   }
 
@@ -66,10 +69,12 @@ export function App() {
     if (b === 'luyen') page = <PuzzleTrain mode="train" theme={query.get('chu-de') ?? undefined} />
     else if (b === 'moi-ngay') page = <PuzzleTrain mode="daily" />
     else if (b === 'on-tap') page = <PuzzleTrain mode="review" />
+    else if (b === 'van-cua-ban') page = <OwnTrain />
     else page = <PuzzleHub />
   } else if (a === 'tinh-gio') page = <Rush minutes={b === '5' ? 5 : 3} />
   else if (a === 'dau-may') page = sport.id === 'walls' && b === '4' ? <FourBot /> : <PlayBot />
   else if (a === 'phan-tich') page = <AnalysisPage id={b} query={query} />
+  else if (a === 'bai-hoc' && COURSES[sport.id]) page = <LessonPage id={b} />
   else if (sport.lesson && a === 'hoc-choi') page = <Learn />
   else if (a === 'ban-be') page = sport.id === 'walls' && b === '4' ? <FourFriends /> : <Friends />
   else if (a === 'phong' && b) page = isFourId(b.toLowerCase()) ? <FourRoomPage id={b.toLowerCase()} watch={watch} /> : <Room id={b.toLowerCase()} watch={watch} />

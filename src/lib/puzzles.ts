@@ -2,7 +2,9 @@ import { type Color, opposite } from './game'
 import { type Rules, chessRules } from './rules'
 
 /** `rest`: how the game ends from there with best play, for games where the last move found is not the last one played. */
-export interface Puzzle { id: string; fen: string; moves: string[]; rating: number; themes: string[]; rest?: string[] }
+export interface Puzzle { id: string; fen: string; moves: string[]; rating: number; themes: string[]; rest?: string[]
+  /** Other answers to the last question that are as good. */
+  also?: string[] }
 /** id, FEN, moves, rating, indexes into the theme list, and sometimes the rest of the game. */
 export type PuzzleRow = [string, string, string, number, number[], string?]
 export interface PuzzleIndex { themes: string[]; buckets: Record<string, number>; daily: number; total: number }
@@ -27,7 +29,8 @@ export class PuzzleSession {
   reply() { this.moves = this.puzzle.moves.slice(0, this.moves.length + 1) }
 
   tryMove(uci: string): 'wrong' | 'continue' | 'solved' {
-    if (uci !== this.expected) {
+    const asGood = this.moves.length === this.puzzle.moves.length - 1 && !!this.puzzle.also?.includes(uci)
+    if (uci !== this.expected && !asGood) {
       const chess = this.position()
       this.rules.push(chess, uci)
       // Several mates can exist; any of them solves the puzzle.

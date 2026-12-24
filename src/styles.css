@@ -361,6 +361,9 @@ body .board.empty.ca { background: #fffef8; }
 .modes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .8rem; }
 .modes a { display: flex; align-items: center; gap: .85rem; height: 100%; padding: .95rem 1.1rem; border-radius: 20px; background: var(--surface); color: var(--ink); text-decoration: none; }
 .modes a:hover { background: var(--soft); }
+.courses { grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); } .courses .icon { flex: none; }
+.play-side .line { color: var(--muted); overflow-wrap: anywhere; } .play-side .line:empty { display: none; }
+.tip-row { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: baseline; padding: .8rem 1rem; border-radius: 16px; background: var(--soft); }
 .modes .icon { width: 1.9rem; height: 1.9rem; color: var(--link); }
 .modes span, .themes span { display: grid; } .modes small, .themes small { color: var(--muted); font-size: .87rem; line-height: 1.35; }
 .themes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .35rem 1.25rem; }

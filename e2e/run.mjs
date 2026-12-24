@@ -93,7 +93,68 @@ const stands = (page, pawn) => page.evaluate((pawn) => {
   return [Math.floor(((p.x + p.width / 2 - b.x) / b.width) * 9), 8 - Math.floor(((p.y + p.height / 2 - b.y) / b.height) * 9)]
 }, pawn)
 
+/** Four at the table, the second to sit one step from home and everybody else far away. */
+const NEAR = ['b5', 'e8', 'i6', 'e2', 'c5', 'e9', 'i7', 'e1', 'd5', 'e8', 'i6', 'e2', 'e5', 'e9', 'i7', 'e1', 'f5', 'e8', 'i6', 'e2', 'g5', 'e9', 'i7', 'e1', 'h5', 'e8', 'i6', 'e2']
+/** The move an arrow on a chess board shows, seen from White. */
+const arrow = async (page) => {
+  const l = page.locator('cg-container svg.cg-shapes line, svg.cg-shapes line').first(); await l.waitFor({ state: 'attached' })
+  const at = await l.evaluate((e) => ['x1', 'y1', 'x2', 'y2'].map((k) => Number(e.getAttribute(k))))
+  const sq = (x, y) => String.fromCharCode(97 + Math.round(x + 3.5)) + (Math.round(3.5 - y) + 1)
+  return sq(at[0], at[1]) + sq(at[2], at[3])
+}
+
 const tests = {
+  async 'lessons: an opening shown then by heart, an endgame with a slip taken back'() {
+    const page = await open()
+    await page.goto(`${base}#/the-co`); await page.getByRole('link', { name: /Bài học/ }).click(); await page.getByRole('link', { name: /Chặn chiếu hết 4 nước/ }).click()
+    const mine = ['e7e5', 'b8c6', 'g7g6', 'g8f6', 'f8g7']
+    const count = (n) => page.waitForFunction((n) => (document.querySelector('.line')?.innerText.replace(/\d+\./g, '').trim().split(/\s+/).filter(Boolean).length ?? 0) >= n, n)
+    for (const [i, m] of mine.entries()) { await count(2 * i + 1); await saw(page, /^Đi /); await move(page, m); await count(2 * i + 2) }
+    await page.getByRole('button', { name: 'Tự đi lại' }).click(); await count(1); await saw(page, 'Đen đi gì tiếp?')
+    await move(page, 'a7a6'); await saw(page, 'Bài này đi nước khác'); await page.getByRole('button', { name: 'Gợi ý' }).click(); await saw(page, /^Đi /); await shot(page, 'lesson-opening')
+    for (const [i, m] of mine.entries()) { await count(2 * i + 1); await move(page, m); await count(2 * i + 2) }
+    await saw(page, 'Xong bài này'); await page.getByRole('link', { name: 'Tất cả bài học' }).click(); await saw(page, 'Đã học xong')
+    await page.getByRole('link', { name: /Vua và Hậu/ }).click()
+    await move(page, 'd1d4'); await saw(page, 'Nước này làm hỏng thế cờ')
+    await page.waitForTimeout(300)
+    for (let i = 0; i < 30 && !await page.getByText('Xong bài này').isVisible(); i++) {
+      await page.getByRole('button', { name: 'Chỉ một nước' }).click()
+      await move(page, await arrow(page))
+      await page.waitForFunction(() => document.body.innerText.includes('Xong bài này') || document.querySelector('.btn:not([disabled])')?.innerText === 'Chỉ một nước')
+      await page.waitForTimeout(250)
+    }
+    await saw(page, 'Xong bài này'); await shot(page, 'lesson-endgame')
+    return page
+  },
+  async 'own games: missed moves become exercises, solved ones are put away'() {
+    const page = await open({ viewport: { width: 390, height: 844 } })
+    const moves = ['h8', 'h9', 'a1', 'i9', 'a3', 'j9', 'o15', 'k9', 'o13', 'l9']
+    await page.goto(base); await page.evaluate((moves) => localStorage.setItem('o-co:caro:v1', JSON.stringify({ games: [{ id: 'g1', at: new Date().toISOString(), kind: 'friend', moves, white: 'Bạn', black: 'Bình', me: 'w', result: '0-1', reason: 'five', rated: false }] })), moves)
+    await page.goto(`${base}#/co-caro/the-co`); await page.reload(); await page.getByRole('link', { name: /Ván của bạn/ }).click()
+    await saw(page, 'Ở đây bạn đã bỏ lỡ một nước hay hơn'); await saw(page, 'Ván với Bình'); await page.waitForTimeout(700); await shot(page, 'own-phone')
+    const left = await page.evaluate(() => JSON.parse(localStorage.getItem('o-co:caro:v1')).own)
+    assert.ok(left.length >= 1)
+    const [first] = left
+    await pen(page, 'o1'); await pen(page, 'o1'); await saw(page, 'Chưa đúng')
+    await page.getByRole('button', { name: 'Xem lời giải' }).click(); await saw(page, `Trong ván bạn đã đi ${first.played}`)
+    await page.getByRole('button', { name: 'Bài tiếp theo' }).click(); await saw(page, 'Ở đây bạn đã bỏ lỡ'); await page.waitForTimeout(800)
+    const now = await page.evaluate(() => JSON.parse(localStorage.getItem('o-co:caro:v1')).own)
+    assert.equal(now.at(-1).id, first.id)
+    await pen(page, now[0].moves[1]); await pen(page, now[0].moves[1]); await saw(page, 'Đúng rồi')
+    assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('o-co:caro:v1')).own)).length, left.length - 1)
+    return page
+  },
+  async 'walls for four: two against two with machines, saved, and looked at again'() {
+    const page = await open()
+    await page.goto(`${base}#/vuot-tuong/dau-may/4`); await page.getByRole('button', { name: /2 đấu 2/ }).click(); await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await saw(page, 'đồng đội'); await live(page)
+    await page.evaluate((moves) => localStorage.setItem('o-co:walls:four', JSON.stringify({ level: 1, me: 1, teams: true, turnMs: 30000, id: 'x', first: 1, moves })), NEAR)
+    await page.reload(); await live(page); await saw(page, 'đồng đội'); await shot(page, 'teams-bot')
+    await step(page, 'i5'); await saw(page, /đội/i); await page.getByRole('link', { name: 'Xem lại ván' }).click()
+    await page.waitForURL(/ho-so\/4\/x/); await page.getByRole('button', { name: 'Tiến một nước' }).click(); await page.locator('.four-moves [aria-current]').waitFor(); await shot(page, 'teams-replay')
+    await page.goto(`${base}#/vuot-tuong/ho-so`); await page.getByRole('heading', { name: 'Bàn 4 người' }).waitFor(); await page.getByRole('link', { name: /Đội bạn thắng/ }).waitFor()
+    return page
+  },
   async 'walls for four: three machines, walls from the side, take back, resume, win'() {
     const page = await open({ viewport: { width: 390, height: 844 } })
     await page.goto(`${base}#/vuot-tuong/dau-may`); await page.getByRole('link', { name: '4 người' }).click()
@@ -116,9 +177,9 @@ const tests = {
     await page.waitForFunction((n) => document.querySelectorAll('.four-moves li').length < n, n)
     assert.equal(await wide(page), false); await shot(page, 'four-bot')
     // One step from home, with everybody else far away.
-    await page.evaluate(() => {
-      localStorage.setItem('o-co:walls:four', JSON.stringify({ level: 1, me: 1, turnMs: 30000, id: 'x', first: 1, moves: ['b5', 'e8', 'i6', 'e2', 'c5', 'e9', 'i7', 'e1', 'd5', 'e8', 'i6', 'e2', 'e5', 'e9', 'i7', 'e1', 'f5', 'e8', 'i6', 'e2', 'g5', 'e9', 'i7', 'e1', 'h5', 'e8', 'i6', 'e2'] }))
-    })
+    await page.evaluate((NEAR) => {
+      localStorage.setItem('o-co:walls:four', JSON.stringify({ level: 1, me: 1, turnMs: 30000, id: 'x', first: 1, moves: NEAR }))
+    }, NEAR)
     // Time runs out while a finger is still down: the step the app takes counts, the late finger does nothing.
     await page.reload(); await live(page)
     const press = await spot(page, 'h4'); await page.clock.install(); await page.reload(); await live(page)

@@ -116,19 +116,20 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
   return { board, view }
 }
 
-export function PuzzleStatus({ view, puzzle, delta }: { view: PuzzleView; puzzle: Puzzle; delta?: number | null }) {
+export function PuzzleStatus({ view, puzzle, delta, task, after }: { view: PuzzleView; puzzle: Puzzle; delta?: number | null; task?: string; after?: string }) {
   const { sides } = useSport()
   const { themes, ask } = useStudy()
   const names = puzzle.themes.flatMap((id) => themes.find((t) => t.id === id)?.name ?? [])
   const side = sides[view.side]
+  const said = after ?? `Bài ${puzzle.rating} điểm${names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.`
   return (
     <div className={`status ${view.status}`} aria-live="polite">
       <Buddy size={76} mood={({ playing: 'think', wrong: 'oops', solved: 'joy', shown: 'happy' } as const)[view.status]} />
       <div>
-      {view.status === 'playing' && <><h2>{side} đi</h2><p>{view.nudge || (ask ?? `Tìm nước tốt nhất cho ${side}.`)}</p></>}
+      {view.status === 'playing' && <><h2>{side} đi</h2><p>{view.nudge || (task ?? ask ?? `Tìm nước tốt nhất cho ${side}.`)}</p></>}
       {view.status === 'wrong' && <><h2>Chưa đúng</h2><p>{view.nudge || 'Thử nước khác, hoặc xem lời giải.'}</p></>}
-      {view.status === 'solved' && <><h2>Đúng rồi</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
-      {view.status === 'shown' && <><h2>Lời giải</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
+      {view.status === 'solved' && <><h2>Đúng rồi</h2><p>{said}</p></>}
+      {view.status === 'shown' && <><h2>Lời giải</h2><p>{said}</p></>}
       {view.playOn && <button className="link" onClick={view.playOn}>Xem đoạn về đích</button>}
       {delta != null && delta !== 0 && <p className="delta">Điểm thế cờ {delta > 0 ? `+${delta}` : delta}</p>}
       </div>

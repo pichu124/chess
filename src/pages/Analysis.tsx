@@ -6,6 +6,7 @@ import { type GameReport, type Quality, analyseGame, winPercent } from '../lib/a
 import { type Line, isAbort } from '../lib/engine'
 import { type Color, opposite } from '../lib/game'
 import { reasonText, titleOf, useNav, useSport } from '../lib/sport'
+import { harvest, worthScanning } from '../lib/own'
 import { QUALITY } from '../lib/text'
 
 interface Subject { id?: string; moves: string[]; fen?: string; white: string; black: string; me: Color | null; result?: string; date?: string; title: string }
@@ -85,6 +86,9 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
       setReport(r)
       const { w, b } = r.accuracy
       if (subject.id && w !== null && b !== null) store.update((s) => ({ games: s.games.map((g) => (g.id === subject.id ? { ...g, accuracy: { w, b } } : g)) }))
+      // What went wrong becomes an exercise. If this is cut short, the training page does it later.
+      const game = store.get().games.find((g) => g.id === subject.id)
+      if (game && worthScanning(game) && !store.get().scanned.includes(game.id)) void harvest(game, r, sport.engine(), rules, ctl.signal).then((list) => store.addOwn(game.id, list)).catch(() => {})
     }).catch((e) => { if (!isAbort(e)) setError('Phân tích bị gián đoạn. Tải lại trang để chạy lại.') })
     return () => ctl.abort()
   }, [key])
