@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Engine, parseInfo, type EnginePort } from '../src/lib/engine'
-import { LEVELS, chooseHumanMove, engineSetup, nearestLevel } from '../src/lib/levels'
+import { LEVELS, chooseHumanMove, engineSetup, nearestLevel, xqEngineSetup } from '../src/lib/levels'
 
 describe('parseInfo', () => {
   it('reads score, line and rank', () => {
@@ -27,6 +27,13 @@ describe('levels', () => {
   it('gives every level a setup that never weakens as the level rises', () => {
     const strength = LEVELS.map((l) => { const s = engineSetup(l); return s.kind === 'engine' ? s.elo : -s.temperature })
     for (let i = 1; i < strength.length; i++) expect(strength[i]!).toBeGreaterThan(strength[i - 1]!)
+  })
+  it('has a xiangqi setup for every level: deeper, or steadier at the same depth', () => {
+    const all = LEVELS.map((l) => xqEngineSetup(l)).map((x) => (x.kind === 'human' ? x : null)!)
+    for (let i = 1; i < all.length; i++) {
+      const [a, b] = [all[i - 1]!, all[i]!]
+      expect(b.depth > a.depth || (b.depth === a.depth && b.temperature < a.temperature), String(LEVELS[i])).toBe(true)
+    }
   })
   it('snaps a rating to a level', () => {
     expect(nearestLevel(900)).toBe(1200)

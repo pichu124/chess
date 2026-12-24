@@ -31,8 +31,20 @@ function limiterDepth(elo: number): number {
   return Math.ceil(Math.max(0, skill)) + 2
 }
 
-/** Xiangqi has no public scale to match, so these keep even gaps between levels. See scripts/xq/calibrate.mjs. */
-export const xqEngineSetup = (level: number): EngineSetup => engineSetup(level)
+/**
+ * Xiangqi: softmax temperature and search depth per level. There is no public scale to match, so
+ * 1200 and 2500 were placed where they score like chess 1200 and 2500 against the same plain engine
+ * (scripts/xq/anchor.mjs), with even steps between them in self-play (scripts/xq/calibrate.mjs).
+ */
+const XQ_SETUP: Record<number, [temperature: number, depth: number]> = {
+  1200: [120, 4], 1300: [98, 4], 1400: [74, 4], 1500: [62, 4], 1600: [50, 4], 1700: [54, 5], 1800: [44, 5],
+  1900: [30, 5], 2000: [37, 6], 2100: [25, 6], 2200: [28, 7], 2300: [19, 7], 2400: [32, 8], 2500: [24, 8],
+}
+
+export function xqEngineSetup(level: number): EngineSetup {
+  const [temperature, depth] = XQ_SETUP[nearestLevel(level)]!
+  return { kind: 'human', temperature, depth, multipv: 12 }
+}
 
 interface Scored { cp: number | null; mate: number | null; pv: string[] }
 export const scoreOf = (l: Pick<Scored, 'cp' | 'mate'>) =>
