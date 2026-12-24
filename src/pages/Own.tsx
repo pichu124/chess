@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { EmptyBoard } from '../components/bits'
 import { Buddy } from '../components/Buddy'
 import { PuzzleStatus, usePuzzle } from '../components/PuzzlePlayer'
@@ -16,6 +16,8 @@ function useScan() {
   const { store, rules, study } = sport
   const [progress, setProgress] = useState(0)
   const [failed, setFailed] = useState(false)
+  /** The game that failed last. */
+  const stuck = useRef('')
   const next = useSave((s) => (s.own.length < PLENTY ? s.games.find((g) => worthScanning(g) && !s.scanned.includes(g.id)) : undefined))
   const id = sport.engineReady && !failed ? next?.id : undefined
   useEffect(() => {
@@ -28,14 +30,19 @@ function useScan() {
       const list = await harvest(g, report, sport.engine(), rules, ctl.signal), { w, b } = report.accuracy
       if (w !== null && b !== null) store.update((s) => ({ games: s.games.map((x) => (x.id === g.id ? { ...x, accuracy: { w, b } } : x)) }))
       store.addOwn(g.id, list)
-    })().catch((e) => { if (!isAbort(e)) setFailed(true) })
+    })().catch((e) => {
+      if (isAbort(e)) return
+      // One damaged game must not keep the others waiting: after a second try it is left out.
+      if (stuck.current === g.id && navigator.onLine) store.addOwn(g.id, [])
+      stuck.current = g.id; setFailed(true)
+    })
     return () => ctl.abort()
   }, [id])
   return { game: id ? next! : null, progress, failed: failed || (!sport.engineReady && !!next), retry: () => setFailed(false) }
 }
 
 export function OwnTrain() {
-  const { store, sides } = useSport()
+  const { store, sides, engineReady: ready } = useSport()
   const { href } = useNav()
   const waiting = useSave((s) => s.own)
   const games = useSave((s) => s.games)
@@ -54,6 +61,16 @@ export function OwnTrain() {
     ? <div className="scan" role="status"><p className="quiet">Đang soát ván với {rivalOf(scan.game) || 'bạn bè'}, {new Date(scan.game.at).toLocaleDateString('vi-VN')}</p><div className="progress"><div style={{ width: `${scan.progress * 100}%` }} /><span>{Math.round(scan.progress * 100)}%</span></div></div>
     : scan.failed ? <div className="notice bad"><p>Chưa soát được ván mới vì máy phân tích không chạy.</p><button className="btn" onClick={scan.retry}>Thử lại</button></div> : null
 
+  if (!puzzle && !scan.game && scan.failed) {
+    return (
+      <div className="page narrow">
+        <Buddy size={120} mood="oops" />
+        <h1>Chưa soát được ván của bạn</h1>
+        <p>{ready ? 'Máy phân tích không chạy được lúc này. Kiểm tra mạng rồi thử lại.' : 'Trình duyệt này không chạy được máy phân tích. Thử mở app bằng trình duyệt khác.'}</p>
+        <div className="row">{ready && <button className="btn primary" onClick={scan.retry}>Thử lại</button>}<a className="btn" href={href('/the-co')}>Về Thế cờ</a></div>
+      </div>
+    )
+  }
   if (!puzzle && !scan.game) {
     const any = games.some(worthScanning)
     return (

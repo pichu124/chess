@@ -1,7 +1,7 @@
-import type { Engine } from './engine'
-import type { Color } from './game'
-import { type Opening, type OpeningBook, bookKey, findOpening } from './openings'
-import { type Rules, chessRules } from './rules'
+import type { Engine } from './engine.ts'
+import type { Color } from './game.ts'
+import { type Opening, type OpeningBook, bookKey, findOpening } from './openings.ts'
+import { type Rules, chessRules } from './rules.ts'
 
 export type Quality = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'book' | 'forced' | 'inaccuracy' | 'mistake' | 'blunder'
 export interface Eval { cp: number | null; mate: number | null }

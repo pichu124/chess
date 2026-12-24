@@ -65,7 +65,7 @@ const CHESS: Course[] = [
       ['b1d2', 'Mã ra d2 để không cản Tốt c3.'], ['e7e6'],
       ['g1f3', 'Ngắm ô e5.'], ['f8d6'],
       ['f4g3', 'Để Đen đổi nếu muốn: khi đó cột h mở cho Xe của Trắng.'], ['e8g8'],
-      ['f1d3', 'Tượng nhìn thẳng vào h7, nơi Vua Đen đang ở.'],
+      ['f1d3', 'Tượng nhìn thẳng vào h7, ngay cạnh Vua Đen.'],
     ],
     end: 'Kế hoạch quen thuộc: đưa Mã lên e5 rồi tấn công bên cánh Vua.',
   },
@@ -169,7 +169,7 @@ const XIANGQI: Course[] = [
       ['c3c4', 'Mở đường cho Mã vừa ra.'], ['b9c7'],
       ['g3g4', 'Cả hai Mã giờ đều có đường tiến lên.'],
     ],
-    end: 'Thế này gọi là Trực xa đối Hoành xa. Hãy đưa Xe trái ra và giữ cột 4 trước Xe Đen.',
+    end: 'Thế này gọi là Trực xa đối Hoành xa. Hãy đưa Xe trái ra và giữ cột 6 trước Xe Đen.',
   },
   {
     kind: 'opening', id: 'binh-phong-ma', name: 'Bình Phong Mã', side: 'b', intro: 'Cách đỡ Pháo đầu chắc chắn nhất: hai Mã đứng hai bên như tấm bình phong che Tướng.',
@@ -187,8 +187,8 @@ const XIANGQI: Course[] = [
   {
     kind: 'opening', id: 'phi-tuong', name: 'Phi Tượng', side: 'w', intro: 'Lên Tượng trước cho vững, chờ xem Đen làm gì rồi mới bày trận.',
     line: [
-      ['g0e2', 'Tượng vào giữa, che đường Pháo và giữ Tốt đầu.'], ['h7e7'],
-      ['h0g2', 'Ra Mã giữ thêm Tốt đầu, mở đường cho Xe.'], ['h9g7'],
+      ['g0e2', 'Tượng vào giữa cho vững, hai Tượng giữ nhau.'], ['h7e7'],
+      ['h0g2', 'Ra Mã giữ Tốt đầu đang bị Pháo Đen nhắm, mở đường cho Xe.'], ['h9g7'],
       ['i0h0', 'Pháo Đen đã rời cột này nên Xe ra được ngay.'], ['b9c7'],
       ['c3c4', 'Tiến Tốt 7, để dành đường cho Mã bên trái.'], ['i9i8'],
       ['b0c2', 'Mã còn lại ra nốt, thế trận vững hai bên.'],
@@ -229,7 +229,7 @@ const XIANGQI: Course[] = [
   {
     kind: 'endgame', id: 'giu-xe', name: 'Đủ Sĩ Tượng giữ hòa một Xe', side: 'b', fen: '2bakab2/9/9/9/9/9/9/9/9/R4K3 b - - 0 1', goal: 16,
     intro: 'Bạn là Đen, còn đủ hai Sĩ hai Tượng. Đứng đúng thì một Xe không làm gì được.',
-    tips: ['Cho hai Tượng giữ nhau, một con ở giữa cung.', 'Cho hai Sĩ giữ nhau trong cung.', 'Chỉ đi qua đi lại Tướng hoặc quân đang rảnh, đừng để quân nào đứng lẻ.'], end: 'Nhớ thế này: khi kém quân, giữ đủ Sĩ Tượng là còn cửa hòa.',
+    tips: ['Cho hai Tượng giữ nhau, một con đứng giữa, ngay trước cung.', 'Cho hai Sĩ giữ nhau trong cung.', 'Chỉ đi qua đi lại Tướng hoặc quân đang rảnh, đừng để quân nào đứng lẻ.'], end: 'Nhớ thế này: khi kém quân, giữ đủ Sĩ Tượng là còn cửa hòa.',
   },
 ]
 export const COURSES: Partial<Record<Rules['id'], Course[]>> = { chess: CHESS, xiangqi: XIANGQI }

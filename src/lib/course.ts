@@ -1,22 +1,33 @@
-import { type Eval, winPercent } from './analysis'
-import type { EndgameCourse } from './courses'
-import { type Color, type Outcome, opposite } from './game'
+import { type Eval, winPercent } from './analysis.ts'
+import type { EndgameCourse } from './courses.ts'
+import type { SearchResult } from './engine.ts'
+import { type Outcome, opposite } from './game.ts'
 
-/** Below this share the win is gone; a lesson to hold is lost below the other. */
-const STILL_WON = 58, STILL_HELD = 33
-export type Stand = 'on' | 'slip' | 'done' | 'failed'
-/**
- * Where an endgame lesson stands after the learner's move number `mine`.
- * `reply` is the engine's view for the other side, absent when the game is over.
- */
-export function stand(c: EndgameCourse, side: Color, over: Outcome | null, reply: Eval | null, mine: number, queened: boolean): Stand {
-  const hold = typeof c.goal === 'number'
-  if (over) {
-    const won = over.result === (side === 'w' ? '1-0' : '0-1'), lost = over.result === (opposite(side) === 'w' ? '1-0' : '0-1')
-    return won || (hold && !lost) ? 'done' : 'failed'
-  }
-  const share = reply ? 100 - winPercent(reply) : 50
-  if (share < (hold ? STILL_HELD : STILL_WON)) return 'slip'
-  if (c.goal === 'queen' ? queened : hold && mine >= (c.goal as number)) return 'done'
-  return 'on'
+type Look = (moves: string[], depth: number) => Promise<SearchResult>
+const QUICK = 14, DEEP = 20
+/** Shares of winning chances: under DOUBT a move gets a deeper look, under GONE the goal looks lost. */
+const DOUBT = { win: 64, hold: 45 }, GONE = { win: 58, hold: 33 }
+/** A move is only refused when it throws away this much. The engine's score also sinks by itself, for instance as the
+ *  fifty moves run out, and refusing for that would leave no move at all. */
+const THROWN = 12
+
+const holds = (c: EndgameCourse) => typeof c.goal === 'number'
+/** The learner's share after a game that has ended. */
+export function reached(c: EndgameCourse, over: Outcome): boolean {
+  return over.result === (c.side === 'w' ? '1-0' : '0-1') || (holds(c) && over.result !== (opposite(c.side) === 'w' ? '1-0' : '0-1'))
 }
+export function verdict(c: EndgameCourse, before: number, after: number): 'fine' | 'slip' | 'gone' {
+  const gone = GONE[holds(c) ? 'hold' : 'win']
+  return after >= gone ? 'fine' : before - after > THROWN ? 'slip' : 'gone'
+}
+/** Judges the learner's last move in `moves` and finds the answer to it. */
+export async function weigh(c: EndgameCourse, moves: string[], look: Look): Promise<{ verdict: 'fine' | 'slip' | 'gone'; reply: string }> {
+  const share = (l?: Eval) => (l ? winPercent(l) : 50)
+  const quick = await look(moves, QUICK), reply = quick.best
+  if (100 - share(quick.lines[0]) >= DOUBT[holds(c) ? 'hold' : 'win']) return { verdict: 'fine', reply }
+  const after = 100 - share((await look(moves, DEEP)).lines[0])
+  if (verdict(c, 100, after) === 'fine') return { verdict: 'fine', reply }
+  return { verdict: verdict(c, share((await look(moves.slice(0, -1), DEEP)).lines[0]), after), reply }
+}
+/** Whether the goal is met on the board, short of the end of the game. */
+export const met = (c: EndgameCourse, mine: number, queened: boolean) => (c.goal === 'queen' ? queened : holds(c) && mine >= (c.goal as number))

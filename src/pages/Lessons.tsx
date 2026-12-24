@@ -3,7 +3,7 @@ import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { NoEngine } from '../components/bits'
 import { Buddy, Burst, Icon } from '../components/Buddy'
-import { stand } from '../lib/course'
+import { met, reached, weigh } from '../lib/course'
 import { COURSES, type Course, type EndgameCourse, type OpeningCourse } from '../lib/courses'
 import { isAbort } from '../lib/engine'
 import { play } from '../lib/sound'
@@ -63,6 +63,7 @@ function Opening({ course, next }: { course: OpeningCourse; next?: Course }) {
   const [byHeart, setByHeart] = useState(false)
   const [n, setN] = useState(0)
   const [wrong, setWrong] = useState(0)
+  const [missed, setMissed] = useState(false)
   const [hint, setHint] = useState(false)
   const mine = (i: number) => (i % 2 === 0) === (side === 'w')
   const chess = useMemo(() => rules.replay(line.slice(0, n).map(([m]) => m)), [n, line, rules])
@@ -75,10 +76,10 @@ function Opening({ course, next }: { course: OpeningCourse; next?: Course }) {
     const t = setTimeout(() => { setN(n + 1); play('move') }, REPLY)
     return () => clearTimeout(t)
   }, [n, over, byHeart])
-  const start = (heart: boolean) => { setByHeart(heart); setN(0); setWrong(0); setHint(false) }
+  const start = (heart: boolean) => { setByHeart(heart); setN(0); setMissed(false); setHint(false) }
   const tried = (m: string) => {
-    if (m !== move) { setWrong(wrong + 1); play('bad'); return }
-    setHint(false); setN(n + 1); play(n + 1 === line.length ? 'good' : 'move')
+    if (m !== move) { setWrong(wrong + 1); setMissed(true); play('bad'); return }
+    setMissed(false); setHint(false); setN(n + 1); play(n + 1 === line.length ? 'good' : 'move')
     if (n + 1 === line.length && byHeart) store.learn(course.id)
   }
   const shown = !byHeart || hint
@@ -94,11 +95,11 @@ function Opening({ course, next }: { course: OpeningCourse; next?: Course }) {
       <aside className="play-side">
         <div className="side-head"><h1>{course.name}</h1><p>{course.intro}</p></div>
         {!over && (
-          <div className={`status ${wrong && byHeart && myTurn && !hint ? 'wrong' : ''}`} aria-live="polite">
-            <Buddy size={76} mood={wrong && byHeart && myTurn && !hint ? 'oops' : 'think'} />
+          <div className={`status ${missed && byHeart && !hint ? 'wrong' : ''}`} aria-live="polite">
+            <Buddy size={76} mood={missed && byHeart && !hint ? 'oops' : 'think'} />
             <div>
               {myTurn && shown ? <><h2>Đi {names[n]}</h2><p>{line[n]![1]}</p></>
-                : myTurn ? <><h2>{wrong ? 'Bài này đi nước khác' : `${sides[side]} đi gì tiếp?`}</h2><p>{wrong ? 'Thử lại, hoặc xem gợi ý.' : last >= 0 ? `Vừa rồi: ${names[last]}. ${line[last]![1]}` : 'Tự đi lại từ đầu, không có mũi tên chỉ.'}</p></>
+                : myTurn ? <><h2>{missed ? 'Bài này đi nước khác' : `${sides[side]} đi gì tiếp?`}</h2><p>{missed ? 'Thử lại, hoặc xem gợi ý.' : last >= 0 ? `Vừa rồi: ${names[last]}. ${line[last]![1]}` : 'Tự đi lại từ đầu, không có mũi tên chỉ.'}</p></>
                   : <><h2>{sides[side === 'w' ? 'b' : 'w']} đi</h2><p>{last >= 0 ? line[last]![1] : 'Chờ đối thủ đi trước.'}</p></>}
             </div>
           </div>
@@ -117,7 +118,7 @@ function Opening({ course, next }: { course: OpeningCourse; next?: Course }) {
   )
 }
 
-const DEPTH = 14
+const LONGEST = 1500
 type Talk = { mood: 'think' | 'oops'; title: string; text: string }
 function Endgame({ course, next }: { course: EndgameCourse; next?: Course }) {
   const sport = useSport()
@@ -135,38 +136,45 @@ function Endgame({ course, next }: { course: EndgameCourse; next?: Course }) {
   useEffect(() => () => ctl.current?.abort(), [])
   if (!sport.engineReady) return <NoEngine />
 
-  const ask = (list: string[]) => { ctl.current?.abort(); ctl.current = new AbortController(); return sport.engine().search({ fen, moves: list }, { depth: DEPTH, multipv: 1, signal: ctl.current.signal }) }
-  const broken = (e: unknown) => { if (!isAbort(e)) { setState('mine'); setSaid({ mood: 'oops', title: 'Máy chưa trả lời', text: 'Kiểm tra mạng rồi đi lại nước này.' }) } }
-  const restart = () => { ctl.current?.abort(); setMoves([]); setState('mine'); setSaid(null); setHint(''); setTries(tries + 1) }
-  const settle = (s: 'done' | 'failed', reason?: string) => {
-    setState(s); play(s === 'done' ? 'good' : 'bad')
-    if (s === 'done') store.learn(course.id)
+  /** One question at a time: a new one, or starting over, ends the one before. */
+  const begin = () => { ctl.current?.abort(); return (ctl.current = new AbortController()).signal }
+  const look = (signal: AbortSignal) => (list: string[], depth: number) => sport.engine().search({ fen, moves: list }, { depth, multipv: 1, ms: LONGEST, signal })
+  const broken = (e: unknown, signal: AbortSignal, before: string[]) => {
+    if (signal.aborted || isAbort(e)) return
+    setMoves(before); setTries((t) => t + 1); setState('mine')
+    setSaid({ mood: 'oops', title: 'Máy chưa trả lời', text: 'Kiểm tra mạng rồi đi lại nước này.' })
+  }
+  const restart = () => { ctl.current?.abort(); setMoves([]); setState('mine'); setSaid(null); setHint(''); setTries((t) => t + 1) }
+  const settle = (good: boolean, reason?: string) => {
+    setState(good ? 'done' : 'failed'); play(good ? 'good' : 'bad')
+    if (good) store.learn(course.id)
     else setSaid({ mood: 'oops', title: typeof goal === 'number' ? 'Thua mất rồi' : 'Hòa mất rồi', text: `Ván kết thúc vì ${reason}. Làm lại từ đầu nhé.` })
   }
   const tried = async (m: string) => {
-    const before = moves, list = [...moves, m], pos = rules.replay(list, fen), over = rules.outcomeOf(pos), queened = m.length === 5
+    const before = moves, list = [...moves, m], over = rules.outcomeOf(rules.replay(list, fen)), signal = begin()
     setMoves(list); setHint(''); setSaid(null); setState('wait'); play('move')
-    if (over) {
-      const s = stand(course, side, over, null, mine + 1, queened)
-      return settle(s === 'done' ? 'done' : 'failed', REASON[over.reason]?.toLowerCase())
-    }
+    if (over) return settle(reached(course, over), REASON[over.reason]?.toLowerCase())
     try {
-      const [found] = await Promise.all([ask(list), new Promise((r) => setTimeout(r, REPLY))])
-      if (ctl.current?.signal.aborted) return
-      const s = stand(course, side, null, found.lines[0] ?? null, mine + 1, queened)
-      if (s === 'slip') {
-        // Taken back, so the lesson never goes on from a spoilt position.
+      const [{ verdict, reply }] = await Promise.all([weigh(course, list, look(signal)), new Promise((r) => setTimeout(r, REPLY))])
+      if (signal.aborted) return
+      if (verdict === 'slip') {
+        // Taken back, so the lesson does not go on from a position just spoilt.
         play('bad'); setMoves(before); setTries((t) => t + 1); setState('mine')
-        return setSaid({ mood: 'oops', title: 'Nước này làm hỏng thế cờ', text: typeof goal === 'number' ? 'Đi vậy thì không giữ hòa được nữa. Thử nước khác.' : 'Đi vậy thì không thắng được nữa. Thử nước khác.' })
+        return setSaid({ mood: 'oops', title: 'Nước này làm hỏng thế cờ', text: typeof goal === 'number' ? 'Đi vậy thì khó giữ hòa. Thử nước khác.' : 'Đi vậy thì mất thế thắng. Thử nước khác.' })
       }
-      if (s === 'done') return settle('done')
-      const after = [...list, found.best], end = rules.outcomeOf(rules.replay(after, fen))
+      if (verdict === 'fine' && met(course, mine + 1, m.length === 5)) return settle(true)
+      const after = [...list, reply], end = rules.outcomeOf(rules.replay(after, fen))
       setMoves(after); play('move')
-      if (end) settle(stand(course, side, end, null, mine + 1, false) === 'done' ? 'done' : 'failed', REASON[end.reason]?.toLowerCase())
-      else setState('mine')
-    } catch (e) { setMoves(before); setTries((t) => t + 1); broken(e) }
+      if (end) return settle(reached(course, end), REASON[end.reason]?.toLowerCase())
+      setState('mine')
+      if (verdict === 'gone') setSaid({ mood: 'oops', title: 'Thế này khó cứu rồi', text: 'Bạn cứ đi tiếp nếu muốn, nhưng làm lại từ đầu sẽ dễ hơn.' })
+    } catch (e) { broken(e, signal, before) }
   }
-  const help = async () => { setState('wait'); try { setHint((await ask(moves)).best); setState('mine') } catch (e) { broken(e) } }
+  const help = async () => {
+    const signal = begin()
+    setState('wait')
+    try { const { best } = await look(signal)(moves, 16); if (!signal.aborted) { setHint(best); setState('mine') } } catch (e) { broken(e, signal, moves) }
+  }
   const [from, to] = spots(hint)
   const aim = goal === 'mate' ? (sport.id === 'chess' ? 'Chiếu hết Vua Đen để thắng.' : 'Chiếu hết Tướng Đen, hoặc làm Đen hết nước đi.') : goal === 'queen' ? 'Đưa Tốt lên phong cấp mà không bị ăn.' : `Đứng vững thêm ${Math.max(0, goal - mine)} nước.`
   return (

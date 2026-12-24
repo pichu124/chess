@@ -4,7 +4,7 @@ import { type EngineSetup, chooseHumanMove, engineSetup } from './levels'
 export interface Line { depth: number; multipv: number; cp: number | null; mate: number | null; pv: string[] }
 export interface SearchResult { best: string; lines: Line[] }
 export interface Position { fen?: string; moves: readonly string[] }
-export interface SearchOptions { depth: number; multipv?: number; elo?: number; signal?: AbortSignal; onLine?: (l: Line) => void }
+export interface SearchOptions { depth: number; multipv?: number; elo?: number; /** Stop after this many milliseconds with what was found; only the UCI engines heed it. */ ms?: number; signal?: AbortSignal; onLine?: (l: Line) => void }
 
 /** Scores are from the side to move. Bound-only scores are skipped. */
 export function parseInfo(text: string): Line | null {
@@ -89,7 +89,7 @@ export class Engine {
       const stop = () => this.port?.post('stop')
       if (opts.signal?.aborted) throw aborted()
       opts.signal?.addEventListener('abort', stop, { once: true })
-      await this.wait(`go depth ${opts.depth}`, (l) => {
+      await this.wait(`go depth ${opts.depth}${opts.ms ? ` movetime ${opts.ms}` : ''}`, (l) => {
         if (l.startsWith('bestmove')) { best = l.split(' ')[1] ?? ''; return true }
         const info = parseInfo(l)
         if (info) { lines[info.multipv - 1] = info; opts.onLine?.(info) }

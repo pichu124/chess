@@ -136,11 +136,14 @@ const tests = {
     for (const [i, m] of mine.entries()) { await count(2 * i + 1); await saw(page, /^Đi /); await move(page, m); await count(2 * i + 2) }
     await page.getByRole('button', { name: 'Tự đi lại' }).click(); await count(1); await saw(page, 'Đen đi gì tiếp?')
     await move(page, 'a7a6'); await saw(page, 'Bài này đi nước khác'); await page.getByRole('button', { name: 'Gợi ý' }).click(); await saw(page, /^Đi /); await shot(page, 'lesson-opening')
-    for (const [i, m] of mine.entries()) { await count(2 * i + 1); await move(page, m); await count(2 * i + 2) }
+    // One slip is told once, not for the rest of the lesson.
+    for (const [i, m] of mine.entries()) { await count(2 * i + 1); if (i) await saw(page, 'Đen đi gì tiếp?'); await move(page, m); await count(2 * i + 2) }
     await saw(page, 'Xong bài này'); await page.getByRole('link', { name: 'Tất cả bài học' }).click(); await saw(page, 'Đã học xong')
     await page.getByRole('link', { name: /Vua và Hậu/ }).click()
     await move(page, 'd1d4'); await saw(page, 'Nước này làm hỏng thế cờ')
-    await page.waitForTimeout(300)
+    // Starting over while the machine thinks really starts over.
+    await page.waitForTimeout(300); await move(page, 'd1d7'); await page.getByRole('button', { name: 'Làm lại từ đầu' }).click(); await page.waitForTimeout(1500)
+    assert.equal(await page.getByRole('button', { name: 'Làm lại từ đầu' }).count(), 0); await saw(page, 'Bạn cầm Trắng')
     for (let i = 0; i < 30 && !await page.getByText('Xong bài này').isVisible(); i++) {
       await page.getByRole('button', { name: 'Chỉ một nước' }).click()
       await move(page, await arrow(page))
@@ -154,7 +157,10 @@ const tests = {
     const page = await open({ viewport: { width: 390, height: 844 } })
     const moves = ['h8', 'h9', 'a1', 'i9', 'a3', 'j9', 'o15', 'k9', 'o13', 'l9']
     await page.goto(base); await page.evaluate((moves) => localStorage.setItem('o-co:caro:v1', JSON.stringify({ games: [{ id: 'g1', at: new Date().toISOString(), kind: 'friend', moves, white: 'Bạn', black: 'Bình', me: 'w', result: '0-1', reason: 'five', rated: false }] })), moves)
+    // No machine, no claim that the games were fine.
+    await page.route('**/caroWorker*', (r) => r.abort())
     await page.goto(`${base}#/co-caro/the-co`); await page.reload(); await page.getByRole('link', { name: /Ván của bạn/ }).click()
+    await saw(page, 'Chưa soát được ván của bạn'); await page.unroute('**/caroWorker*'); await page.getByRole('button', { name: 'Thử lại' }).click()
     await saw(page, 'Ở đây bạn đã bỏ lỡ một nước hay hơn'); await saw(page, 'Ván với Bình'); await page.waitForTimeout(700); await shot(page, 'own-phone')
     const left = await page.evaluate(() => JSON.parse(localStorage.getItem('o-co:caro:v1')).own)
     assert.ok(left.length >= 1)

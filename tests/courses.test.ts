@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stand } from '../src/lib/course'
+import { met, reached, weigh } from '../src/lib/course'
 import { COURSES, type EndgameCourse } from '../src/lib/courses'
 import { chessRules, xiangqiRules } from '../src/lib/rules'
 import { createStore } from '../src/lib/store'
@@ -24,28 +24,35 @@ describe('lessons', () => {
   })
 })
 
-describe('where an endgame lesson stands', () => {
-  const of = (goal: EndgameCourse['goal']) => ({ goal }) as EndgameCourse
-  const cp = (n: number) => ({ cp: n, mate: null })
-  it('goes on while the win is there, and takes back a move that lets it go', () => {
-    expect(stand(of('mate'), 'w', null, cp(-500), 3, false)).toBe('on')
-    expect(stand(of('mate'), 'w', null, { cp: null, mate: -4 }, 3, false)).toBe('on')
-    expect(stand(of('mate'), 'w', null, cp(0), 3, false)).toBe('slip')
+describe('judging a move in an endgame lesson', () => {
+  const of = (goal: EndgameCourse['goal'], side: 'w' | 'b' = 'w') => ({ goal, side }) as EndgameCourse
+  /** An engine that gives the score for the side to move: after the learner's move, looked at quickly and deeply, and before it. */
+  const engine = (quick: number, deep: number, before: number) => {
+    const asked: string[] = []
+    return { asked, look: async (moves: string[], depth: number) => { asked.push(`${moves.length}@${depth}`); const cp = moves.length === 1 ? before : depth < 20 ? -quick : -deep; return { best: 'x', lines: [{ depth, multipv: 1, cp, mate: null, pv: ['x'] }] } } }
+  }
+  const judge = async (goal: EndgameCourse['goal'], ...scores: [number, number, number]) => (await weigh(of(goal), ['a', 'b'], engine(...scores).look)).verdict
+  it('asks once when all is well, and looks deeper before refusing', async () => {
+    const e = engine(500, 500, 500)
+    expect(await weigh(of('mate'), ['a', 'b'], e.look)).toEqual({ verdict: 'fine', reply: 'x' })
+    expect(e.asked).toEqual(['2@14'])
+    // The quick look thinks little of it, the deep one sees the win.
+    expect(await judge('mate', 60, 900, 900)).toBe('fine')
+    expect(await judge('mate', 0, 0, 500)).toBe('slip')
   })
-  it('needs the new queen to be of use', () => {
-    expect(stand(of('queen'), 'w', null, cp(-900), 3, true)).toBe('done')
-    expect(stand(of('queen'), 'w', null, cp(0), 3, true)).toBe('slip')
+  it('never refuses every move: with nothing left to lose the lesson goes on', async () => {
+    expect(await judge('mate', 60, 60, 70)).toBe('gone')
+    expect(await judge(9, -400, -400, -380)).toBe('gone')
   })
-  it('is done once held long enough, or by a draw', () => {
-    expect(stand(of(5), 'b', null, cp(20), 4, false)).toBe('on')
-    expect(stand(of(5), 'b', null, cp(20), 5, false)).toBe('done')
-    expect(stand(of(5), 'b', null, cp(600), 5, false)).toBe('slip')
-    expect(stand(of(5), 'b', { result: '1/2-1/2', reason: 'stalemate' }, null, 2, false)).toBe('done')
-    expect(stand(of(5), 'b', { result: '1-0', reason: 'checkmate' }, null, 2, false)).toBe('failed')
+  it('sees a hold spoilt that the quick look only doubts', async () => {
+    expect(await judge(9, -88, -280, -20)).toBe('slip')
+    expect(await judge(9, -88, -100, -20)).toBe('fine')
   })
-  it('fails a win that ends in a draw, and takes a stalemate that wins', () => {
-    expect(stand(of('mate'), 'w', { result: '1/2-1/2', reason: 'stalemate' }, null, 9, false)).toBe('failed')
-    expect(stand(of('mate'), 'w', { result: '1-0', reason: 'stalemate' }, null, 9, false)).toBe('done')
+  it('knows when the goal is met', () => {
+    expect([met(of('queen'), 3, true), met(of('queen'), 3, false), met(of('mate'), 99, true), met(of(5), 4, false), met(of(5), 5, false)]).toEqual([true, false, false, false, true])
+    const draw = { result: '1/2-1/2', reason: 'stalemate' } as const
+    expect([reached(of('mate'), draw), reached(of(5, 'b'), draw)]).toEqual([false, true])
+    expect([reached(of('mate'), { result: '1-0', reason: 'stalemate' }), reached(of(5, 'b'), { result: '1-0', reason: 'checkmate' })]).toEqual([true, false])
   })
   it('remembers finished lessons once', () => {
     const s = createStore(null)

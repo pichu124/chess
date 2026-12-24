@@ -1,4 +1,4 @@
-import { type Pos, type Rules, chessRules } from './rules'
+import { type Pos, type Rules, chessRules } from './rules.ts'
 
 export type OpeningBook = Record<string, [eco: string, name: string]>
 export interface Opening { eco: string; name: string; ply: number }
