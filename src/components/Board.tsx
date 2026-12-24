@@ -35,7 +35,7 @@ export function Board({ chess: position, orientation, movable, lastMove, onMove,
   // A layout effect, so the board exists before the one below gives it its first position.
   useLayoutEffect(() => {
     api.current = Chessground(host.current!, {
-      animation: { duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180 },
+      animation: { duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240 },
       premovable: { enabled: false }, draggable: { showGhost: true },
       movable: { free: false, events: { after: (from, to) => {
         if (isPromotion(latest.current.chess, from, to)) setPromo({ from, to })
@@ -66,7 +66,8 @@ export function Board({ chess: position, orientation, movable, lastMove, onMove,
 
   const file = promo ? promo.to.charCodeAt(0) - 97 : 0
   return (
-    <div className="board" role="group" aria-label={label ?? 'Bàn cờ'}>
+    <div className="board" role="group" aria-label={label ?? 'Bàn cờ'}
+      data-check={chess.inCheck() && !chess.isCheckmate() ? chess.turn() : undefined} data-mate={chess.isCheckmate() ? chess.turn() : undefined}>
       <div ref={host} className="board-ground" />
       {promo && (
         <div className="promo" onClick={() => setPromo(null)}>

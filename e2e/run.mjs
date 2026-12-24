@@ -226,6 +226,41 @@ const tests = {
     await pickSport(page, 'Cờ tướng'); await saw(page, 'Còn 1 bài')
     return page
   },
+  async 'motion: moves, captures and mate are shown, captured pieces listed, nothing moves when motion is off'() {
+    const game = (moves) => ({ id: 'm', level: 1200, me: 'w', moves, clock: null, outcome: null, base: 0, inc: 0, training: false })
+    const chess = game('e2e4 e7e5 g1f3 b8c6 f1c4 c6d4 f3e5 d8g5 e5f7 g5g2 h1f1 g2e4 c4e2 d4f3'.split(' '))
+    const xq = game('h2e2 h9g7 h0g2 i9h9 i0h0 b9c7 e2e6 g7e6'.split(' '))
+    const css = (page, sel, prop, pseudo) => page.locator(sel).first().evaluate((el, [p, ps]) => getComputedStyle(el, ps)[p], [prop, pseudo])
+    const at = (page, n) => page.locator('.moves .mv').nth(n - 1).click()
+    const play = async (options) => {
+      const page = await open(options)
+      await page.goto(base); await page.evaluate(([c, x]) => { localStorage.setItem('o-co:bot', JSON.stringify(c)); localStorage.setItem('o-co:xq:bot', JSON.stringify(x)) }, [chess, xq])
+      await page.goto(`${base}#/dau-may`)
+      await page.locator('.board[data-mate=w]').waitFor()
+      assert.match(await css(page, 'piece.king.white', 'backgroundImage', '::before'), /svg/)
+      assert.equal(await page.getByLabel('Đã ăn 2 quân').count(), 2)
+      return page
+    }
+    const page = await play()
+    await page.waitForTimeout(900); assert.notEqual(await css(page, 'piece.king.white', 'transform', '::before'), 'none', 'the mated king lies down')
+    await at(page, 12); await page.waitForTimeout(900); assert.equal(await page.locator('.board').getAttribute('data-check'), 'w')
+    assert.equal(await css(page, 'piece.king.white', 'transform', '::before'), 'none', 'and stands up again')
+    await at(page, 8); await page.waitForTimeout(500); assert.equal(await page.locator('piece.fading, piece.anim').count(), 0)
+    await at(page, 9); await page.locator('piece.knight.anim').waitFor(); await page.locator('piece.fading').waitFor({ state: 'attached' })
+    await page.waitForTimeout(500); assert.equal(await page.locator('cg-board piece').count(), 30)
+
+    await page.goto(`${base}#/co-tuong/dau-may`); await page.locator('.xq').waitFor(); assert.equal(await page.getByLabel('Đã ăn 1 quân').count(), 2)
+    await at(page, 6); await at(page, 7); await page.locator('.xq-piece.fly').waitFor(); assert.equal(await page.locator('.xq-piece.duck').count(), 1)
+    await page.waitForTimeout(600); assert.equal(await css(page, '.xq-gone', 'opacity'), '0'); assert.equal(await page.locator('.xq-piece').count(), 31)
+    await at(page, 6); assert.equal(await page.locator('.xq-gone').count(), 0); assert.equal(await page.locator('.xq-piece').count(), 32)
+
+    const still = await play({ reducedMotion: 'reduce' })
+    assert.notEqual(await css(still, 'piece.king.white', 'transform', '::before'), 'none')
+    await still.goto(`${base}#/co-tuong/dau-may`); await still.locator('.xq').waitFor(); await at(still, 6); await at(still, 7)
+    assert.equal(await css(still, '.xq-gone', 'opacity'), '0'); assert.equal(await css(still, '.xq-piece.fly svg', 'animationName'), 'none')
+    assert.deepEqual(still.problems, [])
+    return page
+  },
   async 'xiangqi bot: loads after isolating, plays, hints, warns, undoes, resumes, analyses'() {
     const page = await open()
     await page.goto(base); await pickSport(page, 'Cờ tướng')

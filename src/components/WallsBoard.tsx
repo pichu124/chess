@@ -23,18 +23,29 @@ function WallShape({ wall, flip, kind }: { wall: string; flip: boolean; kind: st
   const long = 2 * CELL + GAP, thick = GAP + .9
   return (
     <g className={`wl-wall ${kind}`} data-wall={kind === 'up' || kind === 'up last' ? wall : undefined} transform={`translate(${cx} ${cy})${wall[2] === 'v' ? ' rotate(90)' : ''}`}>
-      <rect x={-long / 2} y={-thick / 2} width={long} height={thick} rx=".8" />
-      <path d={`M${-long / 4} ${-thick / 2}v${thick}M0 ${-thick / 2}v${thick}M${long / 4} ${-thick / 2}v${thick}`} />
+      <g className={wall[2] === 'v' ? 'bricks v' : 'bricks'}>{[0, 1, 2, 3].map((i) => <rect key={i} x={-long / 2 + (i * long) / 4 + .15} y={-thick / 2} width={long / 4 - .3} height={thick} rx=".8" />)}</g>
     </g>
   )
 }
 
-/** The pawn, also shown beside its player's name. */
+/** The pawn, also shown beside its player's name: a cap for Xanh, cat ears for Cam. Stands on the middle of its cell. */
 export function Runner({ color }: { color: Color }) {
   return (
-    <g className={`wl-pawn ${color}`}>
-      <path d="M-2.9 3.8q0-3.4 1.5-4.4h2.8q1.5 1 1.5 4.4z" /><circle cy="-1.3" r="2.9" />
-      <circle className="eye" cx="-1" cy="-1.5" r=".5" /><circle className="eye" cx="1" cy="-1.5" r=".5" />
+    <g className={`wl-pawn ${color}`} transform="translate(-6.2 -6.7) scale(.124)">
+      <ellipse className="ground" cx="50" cy="91" rx="27" ry="6" />
+      <ellipse className="dark" cx="38" cy="87" rx="10" ry="6" /><ellipse className="dark" cx="62" cy="87" rx="10" ry="6" />
+      {color === 'w' ? <>
+        <path d="M50 14C70 14 78 32 78 54C78 74 68 85 50 85S22 74 22 54C22 32 30 14 50 14Z" />
+        <path className="side" d="M61 18C71 23 76 38 76 54C76 72 67 83 51 83.3C66 74 72 42 61 18Z" />
+        <path className="wear" d="M24 36C24 18 36 8 50 8S76 18 76 36Q50 28 24 36Z" /><path className="wear" d="M18 38Q50 25 82 38Q84 44 78 43Q50 33 22 43Q16 44 18 38Z" />
+      </> : <>
+        <path d="M27 12Q24 11 24 15L23 40C22 45 22 50 22 54C22 74 32 85 50 85S78 74 78 54C78 50 78 45 77 40L76 15Q76 11 73 12L60 23Q50 20 40 23Z" />
+        <path className="side" d="M74 14.5L75.5 40C78 60 73 83 51 83.3C68 74 72 45 64 23Z" />
+        <path className="wear" d="M23 34Q50 42 77 34L77.5 42Q50 50 22.5 42Z" />
+      </>}
+      <ellipse className="belly" cx="50" cy="71" rx="14" ry="11" />
+      <circle className="eye" cx="40" cy="51" r="4.6" /><circle className="eye" cx="60" cy="51" r="4.6" />
+      <circle className="cheek" cx="32" cy="58" r="4" /><circle className="cheek" cx="68" cy="58" r="4" />
     </g>
   )
 }
@@ -65,6 +76,21 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
   const wall = mine && draft?.fen === fen ? draft.wall : null
   const why = wall && pos.wallProblem(wall)
   const start = pos.history().length < 2
+  // How the pawns got here from the position shown before: a step, or a jump the rival ducks under.
+  const cellsNow = { w: pos.cell('w'), b: pos.cell('b') }
+  const seen = useRef<{ fen: string; cells: Record<Color, string>; how: Partial<Record<Color, string>> }>({ fen, cells: cellsNow, how: {} })
+  if (seen.current.fen !== fen) {
+    const was = seen.current.cells, how: Partial<Record<Color, string>> = {}
+    const moved = (['w', 'b'] as const).filter((c) => was[c] !== cellsNow[c])
+    if (moved.length === 1) {
+      const c = moved[0]!, a = was[c], b = cellsNow[c]
+      const far = Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) + Math.abs(a.charCodeAt(1) - b.charCodeAt(1)) > 1
+      how[c] = far ? 'jump' : 'hop'
+      if (far) how[c === 'w' ? 'b' : 'w'] = 'duck'
+    }
+    seen.current = { fen, cells: cellsNow, how }
+  }
+  const winner = pos.isGameOver() ? (['w', 'b'] as const).find((c) => cellsNow[c][1] === (c === 'w' ? '9' : '1')) : null
 
   const point = (e: React.PointerEvent) => {
     const box = host.current!.getBoundingClientRect()
@@ -137,7 +163,8 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
         {wallMarks.map(([w, kind]) => <WallShape key={w} wall={w} flip={flip} kind={`mark ${kind}`} />)}
         {(['w', 'b'] as const).map((c) => {
           const [x, y] = corner(pos.cell(c), flip)
-          return <g key={c} className="wl-seat" data-pawn={c} style={{ transform: `translate(${x + CELL / 2}px, ${y + CELL / 2}px)` }}><Runner color={c} /></g>
+          const how = seen.current.how[c]
+          return <g key={c} className={`wl-seat${how ? ` ${how}` : ''}${winner === c ? ' cheer' : ''}`} data-pawn={c} style={{ transform: `translate(${x + CELL / 2}px, ${y + CELL / 2}px)` }}><g className="body"><Runner color={c} /></g></g>
         })}
         {wall && <WallShape wall={wall} flip={flip} kind={why ? 'draft no' : 'draft'} />}
       </svg>
@@ -157,7 +184,7 @@ export function WallsLeft({ chess, color }: { chess: Pos; color: Color }) {
   const left = (chess as unknown as Walls).left(color)
   return (
     <span className={`walls-left ink-${color}`} role="img" aria-label={`${color === 'w' ? 'Xanh' : 'Cam'} còn ${left} tường`} title={`Còn ${left} tường`}>
-      <svg viewBox="-5 -5 10 10" aria-hidden="true"><Runner color={color} /></svg>
+      <svg viewBox="-6 -6.4 12 12" aria-hidden="true"><Runner color={color} /></svg>
       <b>{left}</b><i aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <u key={i} className={i < left ? 'on' : ''} />)}</i>
     </span>
   )

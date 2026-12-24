@@ -235,7 +235,7 @@ function RoomView({ id }: { id: string }) {
   const ply = view ?? moves.length
   const live = ply === moves.length
   const shown = live ? chess : rules.replay(moves.slice(0, ply))
-  const bar = (c: Color) => <PlayerBar extra={Extra && <Extra chess={shown} color={c} />} face={<Buddy size={40} rival={c !== bottom} />} name={nameOf(c)} note={c === me ? 'bạn' : undefined} clock={time(c)} />
+  const bar = (c: Color) => <PlayerBar active={!over && turn === c} extra={<Extra chess={shown} color={c} />} face={<Buddy size={40} rival={c !== bottom} />} name={nameOf(c)} note={c === me ? 'bạn' : undefined} clock={time(c)} />
 
   return (
     <div className="play">

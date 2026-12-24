@@ -37,6 +37,8 @@ export interface Rules {
   isPlayableFen(fen: string): boolean
   legalCount(pos: Pos): number
   lastMove(pos: Pos): LastMove | null
+  /** Types of the pieces a side has captured, strongest first; absent where nothing is captured. */
+  taken?(pos: Pos, by: Color): string[]
 }
 
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
@@ -59,6 +61,7 @@ export const chessRules: Rules = {
   outcomeOf: (p) => outcomeOf(p as Chess),
   timeoutOutcome: (p, loser) => timeoutOutcome(p as Chess, loser),
   legalCount: (p) => (p as Chess).moves().length,
+  taken: (p, by) => (p as Chess).history({ verbose: true }).flatMap((m) => (m.color === by && m.captured ? [m.captured] : [])).sort((a, b) => VALUE[b] - VALUE[a]),
   lastMove(p) {
     const chess = p as Chess
     const m = chess.history({ verbose: true }).at(-1)
@@ -81,6 +84,7 @@ export const xiangqiRules: Rules = {
   },
   isPlayableFen(fen) { try { return new Xiangqi(fen).isPlayable() } catch { return false } },
   legalCount: (p) => (p as Xiangqi).moves().length,
+  taken: (p, by) => (p as Xiangqi).taken(by).sort((a, b) => XQ_VALUE[b] - XQ_VALUE[a]),
   lastMove(p) {
     const pos = p as Xiangqi
     const m = pos.last()

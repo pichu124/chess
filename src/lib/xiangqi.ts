@@ -157,6 +157,8 @@ export class Xiangqi {
   /** The side to move has lost: it has no legal move, in check or not. */
   isCheckmate(): boolean { return this.moves().length === 0 }
   isGameOver(): boolean { return this.outcome() !== null }
+  /** Types of the pieces `by` has captured, in order. */
+  taken(by: Color): XqType[] { return this.played.flatMap((m) => (m.color === by && m.captured ? [m.captured] : [])) }
   history(): string[] { return this.played.map((m) => m.name) }
   last(): XqMove | null { return this.played.at(-1) ?? null }
 

@@ -61,7 +61,8 @@ Mã nguồn: GPL-3.0-or-later (xem `LICENSE`), vì đi kèm Stockfish, Fairy-Sto
 
 - [Stockfish](https://stockfishchess.org) qua [stockfish.js](https://github.com/nmrugg/stockfish.js) 19: GPL-3.0
 - [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) qua [fairy-stockfish.wasm](https://github.com/fairy-stockfish/fairy-stockfish.wasm) 1.1.12, cho cờ tướng: GPL-3.0
-- [chessground](https://github.com/lichess-org/chessground): GPL-3.0-or-later. Bộ quân cờ cburnett của Colin M.L. Burnett: CC BY-SA 3.0
+- [chessground](https://github.com/lichess-org/chessground): GPL-3.0-or-later
+- Bộ quân cờ vua, quân cờ tướng và nhân vật Vượt Tường được vẽ riêng cho app này (`src/assets/pieces`)
 - Thế cờ: [Lichess puzzle database](https://database.lichess.org/#puzzles), CC0. Tạo lại bằng `zstd -dc lichess_db_puzzle.csv.zst | node scripts/build-puzzles.mjs -`
 - Thế cờ tướng: dựng từ các ván trong bộ dữ liệu [xiaozu-xiangqi](https://huggingface.co/datasets/jamesliuai/xiaozu-xiangqi), MIT
 - Chữ trên quân cờ tướng: [LXGW WenKai TC](https://github.com/lxgw/LxgwWenkaiTC), SIL OFL 1.1

@@ -28,12 +28,12 @@ export function EmptyBoard({ children }: { children?: ReactNode }) {
   return <div className={`board empty${xq ? ' xq' : ''}`}>{xq && <XqLines />}{children && <span>{children}</span>}</div>
 }
 
-export function PlayerBar({ name, note, clock, face, extra }: { name: string; note?: string; clock?: Ticking | null; face?: ReactNode; extra?: ReactNode }) {
+/** `active` marks the side to move. */
+export function PlayerBar({ name, note, clock, face, extra, active }: { name: string; note?: string; clock?: Ticking | null; face: ReactNode; extra: ReactNode; active: boolean }) {
   return (
-    <div className="player">
+    <div className={`player${active ? ' active' : ''}`}>
       {face}
-      <div className="player-name"><strong>{name}</strong>{note && <span>{note}</span>}</div>
-      {extra}
+      <div className="player-mid"><div className="player-name"><strong>{name}</strong>{note && <span>{note}</span>}</div>{extra}</div>
       {clock && <ClockFace {...clock} />}
     </div>
   )

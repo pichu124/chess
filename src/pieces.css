@@ -1,0 +1,20 @@
+/* The chess set. The drawing sits on ::before, so it can hop or fall while chessground moves the piece itself. */
+.cg-wrap piece::before { content: ''; position: absolute; inset: 0; background: center / 100% no-repeat; transform-origin: 50% 88%; }
+.cg-wrap piece.king.white::before { background-image: url(./assets/pieces/wk.svg); }
+.cg-wrap piece.queen.white::before { background-image: url(./assets/pieces/wq.svg); }
+.cg-wrap piece.rook.white::before { background-image: url(./assets/pieces/wr.svg); }
+.cg-wrap piece.bishop.white::before { background-image: url(./assets/pieces/wb.svg); }
+.cg-wrap piece.knight.white::before { background-image: url(./assets/pieces/wn.svg); }
+.cg-wrap piece.pawn.white::before { background-image: url(./assets/pieces/wp.svg); }
+.cg-wrap piece.king.black::before { background-image: url(./assets/pieces/bk.svg); }
+.cg-wrap piece.queen.black::before { background-image: url(./assets/pieces/bq.svg); }
+.cg-wrap piece.rook.black::before { background-image: url(./assets/pieces/br.svg); }
+.cg-wrap piece.bishop.black::before { background-image: url(./assets/pieces/bb.svg); }
+.cg-wrap piece.knight.black::before { background-image: url(./assets/pieces/bn.svg); }
+.cg-wrap piece.pawn.black::before { background-image: url(./assets/pieces/bp.svg); }
+.cg-wrap piece.fading { opacity: 1; }
+.cg-wrap piece.fading::before { animation: tip .24s ease-in both; }
+.cg-wrap piece.knight.anim::before { animation: hop .24s ease-in-out; }
+.cg-wrap piece.dragging::before { transform: translateY(-8%) scale(1.14); }
+.board[data-check='w'] cg-board piece.king.white::before, .board[data-check='b'] cg-board piece.king.black::before { animation: shake .34s .2s linear; }
+.board[data-mate='w'] cg-board piece.king.white::before, .board[data-mate='b'] cg-board piece.king.black::before { transform: translate(-34%, -14%) rotate(76deg); animation: topple .5s .28s ease-in backwards; }

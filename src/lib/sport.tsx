@@ -3,6 +3,7 @@ import { Chess } from 'chess.js'
 import { type BoardProps, Board } from '../components/Board'
 import { XiangqiBoard } from '../components/XiangqiBoard'
 import { WallsBoard, WallsLeft } from '../components/WallsBoard'
+import { ChessTaken, XqTaken } from '../components/Taken'
 import { Engine } from './engine'
 import { fairyPort } from './fairy'
 import { rankOf, xqEngineSetup } from './levels'
@@ -42,8 +43,8 @@ export interface Sport {
   store: Store
   sides: Record<Color, string>
   Board: ComponentType<BoardProps>
-  /** Shown beside each player's name, such as the walls they have left. */
-  Extra?: ComponentType<{ chess: Pos; color: Color }>
+  /** Shown beside each player's name, such as the pieces they took or the walls they have left. */
+  Extra: ComponentType<{ chess: Pos; color: Color }>
   engine(): Pick<Engine, 'search' | 'play'>
   /** False when this browser cannot run the engine at all. */
   engineReady: boolean
@@ -88,7 +89,7 @@ const numbered = (names: string[]) => names.map((n, i) => (i % 2 ? n : `${i / 2 
 
 export const CHESS: Sport = {
   id: 'chess', name: 'Cờ vua', called: 'cờ vua', path: '', rules: chessRules, store,
-  sides: { w: 'Trắng', b: 'Đen' }, Board, spots: fromTo,
+  sides: { w: 'Trắng', b: 'Đen' }, Board, Extra: ChessTaken, spots: fromTo,
   engine: () => (chessEngine ??= new Engine()), engineReady: true, levels: null,
   scale: 'Ước lượng theo thang chess.com, có thể lệch so với điểm thật.',
   study: {
@@ -104,7 +105,7 @@ export const CHESS: Sport = {
 
 export const XIANGQI: Sport = {
   id: 'xiangqi', name: 'Cờ tướng', called: 'cờ tướng', path: XQ_PATH, rules: xiangqiRules, store: xqStore,
-  sides: { w: 'Đỏ', b: 'Đen' }, Board: XiangqiBoard, spots: fromTo,
+  sides: { w: 'Đỏ', b: 'Đen' }, Board: XiangqiBoard, Extra: XqTaken, spots: fromTo,
   engine: () => (xqEngine ??= new Engine(fairyPort, 45_000, xqEngineSetup, ['setoption name UCI_Variant value xiangqi'])),
   engineReady: true, levels: null,
   scale: 'Ước lượng, vì cờ tướng chưa có thang điểm chung để so.',

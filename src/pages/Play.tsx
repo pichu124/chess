@@ -214,10 +214,10 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
   return (
     <div className="play">
       <div className="play-board">
-        <PlayerBar face={<Buddy size={40} rank={rankIn(sport, level)} rival mood={outcome ? 'happy' : turn === them && !warn ? 'think' : 'happy'} />} name={bot} note={!outcome && turn === them && !warn ? 'đang nghĩ…' : undefined} clock={time(them)} extra={Extra && <Extra chess={shown} color={them} />} />
+        <PlayerBar face={<Buddy size={40} rank={rankIn(sport, level)} rival mood={outcome ? 'happy' : turn === them && !warn ? 'think' : 'happy'} />} name={bot} note={!outcome && turn === them && !warn ? 'đang nghĩ…' : undefined} clock={time(them)} active={!outcome && turn === them} extra={<Extra chess={shown} color={them} />} />
         <Board chess={shown} orientation={me} movable={myTurn && live ? me : null} lastMove={moves[ply - 1]} onMove={apply} shapes={shapes}
           marks={activeHint ? { [hintFrom]: 'hint' } : warn && live ? { [sport.spots(moves.at(-1)!)[1]]: 'bad' } : undefined} />
-        <PlayerBar name="Bạn" clock={time(me)} extra={Extra && <Extra chess={shown} color={me} />} />
+        <PlayerBar face={<Buddy size={40} mood={outcome && outcome.result === winFor(me) ? 'joy' : 'happy'} />} name="Bạn" clock={time(me)} active={!outcome && turn === me} extra={<Extra chess={shown} color={me} />} />
       </div>
       <aside className="play-side">
         {outcome && (

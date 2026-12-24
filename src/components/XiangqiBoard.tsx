@@ -3,27 +3,10 @@ import type { Color } from '../lib/game'
 import { useSettings } from '../lib/store'
 import { Xiangqi, type XqType } from '../lib/xiangqi'
 import { XQ_GLYPHS } from '../lib/xqGlyphs'
+import { type Motion, STILL, follow } from '../lib/xqMotion'
 import type { BoardProps } from './Board'
 
 const NAMES: Record<XqType, string> = { k: 'Tướng', a: 'Sĩ', b: 'Tượng', r: 'Xe', n: 'Mã', c: 'Pháo', p: 'Tốt' }
-interface Piece { id: number; square: string; type: XqType; color: Color }
-
-/** Carries each piece's identity from one position to the next, so moves slide instead of jumping. */
-function follow(before: Piece[], pos: Xiangqi, nextId: () => number): Piece[] {
-  const now = pos.all()
-  const free = new Set(before)
-  const placed = now.map((p) => {
-    const same = before.find((b) => b.square === p.square && b.type === p.type && b.color === p.color)
-    if (same) free.delete(same)
-    return same ?? null
-  })
-  return now.map((p, i) => {
-    if (placed[i]) return placed[i]!
-    const from = [...free].find((b) => b.type === p.type && b.color === p.color)
-    if (from) free.delete(from)
-    return { ...p, id: from?.id ?? nextId() }
-  }).sort((a, b) => a.id - b.id)
-}
 
 const cross = (x: number, y: number) => {
   const out: string[] = []
@@ -44,10 +27,11 @@ const SPOTS = [[1, 2], [7, 2], [1, 7], [7, 7], ...[0, 2, 4, 6, 8].flatMap((x) =>
 export function PieceFace({ type, color, viet }: { type: XqType; color: Color; viet: boolean }) {
   return (
     <svg viewBox="0 0 100 100" aria-hidden="true">
-      <circle className="xq-edge" cx="50" cy="53" r="46" /><circle className="xq-disc" cx="50" cy="49" r="46" /><circle className="xq-ring" cx="50" cy="49" r="38.5" />
+      <circle className="xq-edge" cx="50" cy="54" r="45.5" /><circle className="xq-disc" cx="50" cy="48" r="45.5" /><circle className="xq-top" cx="48.5" cy="46.5" r="42" />
+      <circle className="xq-ring" cx="50" cy="48" r="37.5" /><path className="xq-shine" d="M13.5 38A38 38 0 0 1 40 11" />
       {viet
-        ? <text className="xq-word" x="50" y={NAMES[type].length > 4 ? 58 : 60} fontSize={NAMES[type].length > 4 ? 25 : NAMES[type].length > 3 ? 28 : 33} textAnchor="middle">{NAMES[type]}</text>
-        : <path className="xq-char" d={XQ_GLYPHS[color][type]} transform="translate(0 -1)" />}
+        ? <text className="xq-word" x="50" y={NAMES[type].length > 4 ? 57 : 59} fontSize={NAMES[type].length > 4 ? 25 : NAMES[type].length > 3 ? 28 : 33} textAnchor="middle">{NAMES[type]}</text>
+        : <><path className="xq-cut" d={XQ_GLYPHS[color][type]} transform="translate(0 -.2)" /><path className="xq-char" d={XQ_GLYPHS[color][type]} transform="translate(0 -2)" /></>}
     </svg>
   )
 }
@@ -70,13 +54,18 @@ export function XiangqiBoard({ chess, orientation, movable, lastMove, onMove, sh
   const viet = useSettings((s) => s.pieces) === 'viet'
   const [picked, setPicked] = useState<string | null>(null)
   const [drag, setDrag] = useState<{ from: string; x: number; y: number; moved: boolean; again: boolean } | null>(null)
-  const memory = useRef<{ fen: string; pieces: Piece[]; ids: number }>({ fen: '', pieces: [], ids: 0 })
+  const memory = useRef<{ fen: string; motion: Motion; ids: number; lost: boolean }>({ fen: '', motion: STILL, ids: 0, lost: false })
+  /** The last move was dropped by hand, so the piece is already there. */
+  const dropped = useRef(false)
   const fen = pos.fen()
   if (memory.current.fen !== fen) {
-    memory.current.pieces = follow(memory.current.pieces, pos, () => memory.current.ids++)
+    memory.current.motion = follow(memory.current.motion.pieces, pos, () => memory.current.ids++, dropped.current)
+    memory.current.lost = pos.isCheckmate()
     memory.current.fen = fen
+    dropped.current = false
   }
 
+  const { pieces, gone, how } = memory.current.motion
   const turn = pos.turn()
   const mine = movable && (movable === 'both' || movable === turn) ? turn : null
   const at = picked && mine && pos.get(picked)?.color === mine ? picked : null
@@ -123,20 +112,26 @@ export function XiangqiBoard({ chess, orientation, movable, lastMove, onMove, sh
     if (!drag) return
     setDrag(null)
     if (!drag.moved && drag.again) return setPicked(null)
-    if (drag.moved && squareAt(e) !== drag.from) { if (!tryMove(squareAt(e))) setPicked(null) }
+    if (drag.moved && squareAt(e) !== drag.from) {
+      dropped.current = true
+      if (!tryMove(squareAt(e))) { dropped.current = false; setPicked(null) }
+    }
   }
 
-  const king = pos.inCheck() ? memory.current.pieces.find((p) => p.type === 'k' && p.color === turn)?.square : null
+  const general = pieces.find((p) => p.type === 'k' && p.color === turn)?.square
+  const king = pos.inCheck() ? general : null
   return (
     <div className="board xq" role="group" aria-label={label ?? 'Bàn cờ tướng'}>
       <div ref={host} className={`board-ground orientation-${flip ? 'black' : 'white'}${mine ? ' live' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
         <XqLines />
         {lastMove && [lastMove.slice(0, 2), lastMove.slice(2, 4)].map((s, i) => <i key={i} className={`xq-last${i ? ' to' : ''}`} style={centre(s)} />)}
         {king && <i className="xq-check" style={centre(king)} />}
-        {memory.current.pieces.map((p) => {
+        {gone && <div key={`gone${gone.id}`} className={`xq-gone ${gone.color === 'w' ? 'red' : 'black'}`} style={centre(gone.square)}><PieceFace type={gone.type} color={gone.color} viet={viet} /></div>}
+        {pieces.map((p) => {
           const held = drag?.moved && drag.from === p.square
+          const state = how[p.id] ?? (p.square !== general ? '' : memory.current.lost ? 'fallen' : king ? 'checked' : '')
           return (
-            <div key={p.id} className={`xq-piece ${p.color === 'w' ? 'red' : 'black'}${p.square === at ? ' picked' : ''}${held ? ' held' : ''}`} style={held ? { left: `${drag.x}%`, top: `${drag.y}%` } : centre(p.square)}>
+            <div key={p.id} className={`xq-piece ${p.color === 'w' ? 'red' : 'black'}${p.square === at ? ' picked' : ''}${held ? ' held' : ''}${state && ` ${state}`}`} style={held ? { left: `${drag.x}%`, top: `${drag.y}%` } : centre(p.square)}>
               <PieceFace type={p.type} color={p.color} viet={viet} />
             </div>
           )
