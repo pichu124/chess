@@ -169,3 +169,31 @@ describe('xiangqi rooms', () => {
     expect(await state(next, A)).toMatchObject({ sport: 'xiangqi', seat: 'b', status: 'playing' })
   })
 })
+
+describe('wall game rooms', () => {
+  // Another host: the first one has used up their rooms for this minute.
+  const D = '55555555-5555-4555-8555-555555555555'
+  const room = async (sport = 'walls') => { const r = await call('create_room($1,$2,$3,$4,$5,$6)', [D, 'An', 300, 0, 'w', sport]); await join(r.id); return r.id }
+  it('accepts steps and walls, and only in its own rooms', async () => {
+    const id = await room()
+    expect((await state(id, D)).sport).toBe('walls')
+    await move(id, D, 0, 'e2'); await move(id, B, 1, 'd3h')
+    expect((await move(id, D, 2, 'h8v')).moves).toEqual(['e2', 'd3h', 'h8v'])
+    for (const bad of ['e2e4', 'i3h', 'a9v', 'e0', 'j1', 'e2x', ' e2']) await expect(move(id, B, 3, bad), bad).rejects.toThrow('BAD_INPUT')
+    for (const other of ['chess', 'xiangqi']) for (const m of ['e2', 'd3h']) await expect(move(await room(other), D, 0, m)).rejects.toThrow('BAD_INPUT')
+  })
+  it('is won only by the player who steps over the line', async () => {
+    expect(await move(await room(), D, 0, 'e9', '1-0', 'goal')).toMatchObject({ status: 'over', result: '1-0', reason: 'goal' })
+    for (const [result, reason] of [['0-1', 'goal'], ['1/2-1/2', 'goal'], ['1-0', 'checkmate'], ['1/2-1/2', 'stalemate'], ['1-0', 'threefold']]) {
+      await expect(move(await room(), D, 0, 'e9', result, reason), reason).rejects.toThrow('BAD_INPUT')
+    }
+    await expect(move(await room('chess'), D, 0, 'e2e4', '1-0', 'goal')).rejects.toThrow('BAD_INPUT')
+    await expect(move(await room('xiangqi'), D, 0, 'h2e2', '1-0', 'goal')).rejects.toThrow('BAD_INPUT')
+  })
+  it('draws by repetition and rematches as the same game', async () => {
+    const id = await room()
+    expect(await move(id, D, 0, 'e2', '1/2-1/2', 'threefold')).toMatchObject({ result: '1/2-1/2' })
+    await act(id, D, 'rematch')
+    expect(await state((await act(id, B, 'rematch')).nextId!, D)).toMatchObject({ sport: 'walls', seat: 'b' })
+  })
+})

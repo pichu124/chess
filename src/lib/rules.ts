@@ -1,6 +1,7 @@
 import type { Chess, Move } from 'chess.js'
 import { timeoutOutcome } from './clock.ts'
 import { type Color, type Outcome, START_FEN, isPlayableFen, opposite, outcomeOf, playUci, replay, winFor } from './game.ts'
+import { WALLS_START, Walls, replayWalls } from './walls.ts'
 import { XQ_START, Xiangqi, type XqType, replayXq } from './xiangqi.ts'
 
 /** What every screen needs from a position, whichever game it belongs to. */
@@ -26,7 +27,7 @@ export interface LastMove {
 }
 
 export interface Rules {
-  id: 'chess' | 'xiangqi'
+  id: 'chess' | 'xiangqi' | 'walls'
   startFen: string
   replay(moves: readonly string[], fen?: string): Pos
   /** Plays one move; throws when it is illegal. */
@@ -90,5 +91,18 @@ export const xiangqiRules: Rules = {
     const cheapest = Math.min(...takers)
     const lost = !takers.length ? 0 : guarded ? moved - (cheapest >= 100 ? moved : cheapest) : moved
     return { name: m.name, to: m.to, captured: !!m.captured, sacrifice: moved >= 4 && lost - gained >= 3, unguarded: !pos.attackers(m.to, opposite(m.color)).length }
+  },
+}
+
+export const wallsRules: Rules = {
+  id: 'walls', startFen: WALLS_START, replay: replayWalls,
+  push: (p, m) => (p as Walls).move(m),
+  outcomeOf: (p) => (p as Walls).outcome(),
+  timeoutOutcome: (_, loser) => ({ result: winFor(opposite(loser)), reason: 'timeout' }),
+  isPlayableFen(fen) { try { return !new Walls(fen).isGameOver() } catch { return false } },
+  legalCount: (p) => (p as Walls).moves().length,
+  lastMove(p) {
+    const m = (p as Walls).last()
+    return m ? { name: m, to: m, captured: false, sacrifice: false, unguarded: false } : null
   },
 }
