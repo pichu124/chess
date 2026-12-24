@@ -3,15 +3,14 @@ import { Buddy, Icon } from '../components/Buddy'
 import { Face } from '../components/FourTable'
 import { PuzzleStatus } from '../components/PuzzlePlayer'
 import { StreakFloor } from '../components/Tile'
-import { WallsBoard } from '../components/WallsBoard'
 import { SEATS } from '../lib/walls4'
+import { LESSONS } from '../lib/lessons'
 import { nearestLevel, rankOf } from '../lib/levels'
 import { useNav, useSave, useSport } from '../lib/sport'
-import { dayKey, mergeDays, store, streak, useSettings, useStoreOf, wallsStore, xqStore } from '../lib/store'
-import { replayWalls } from '../lib/walls'
+import { caroStore, dayKey, mergeDays, store, streak, useSettings, useStoreOf, wallsStore, xqStore } from '../lib/store'
 import { usePuzzleFlow } from './Puzzles'
 
-export const useDays = () => mergeDays(useStoreOf(store, (s) => s.days), useStoreOf(xqStore, (s) => s.days), useStoreOf(wallsStore, (s) => s.days))
+export const useDays = () => mergeDays(useStoreOf(store, (s) => s.days), useStoreOf(xqStore, (s) => s.days), useStoreOf(wallsStore, (s) => s.days), useStoreOf(caroStore, (s) => s.days))
 
 function Hello({ run, invite }: { run: number; invite: string }) {
   const name = useSettings((x) => x.name).trim()
@@ -46,32 +45,31 @@ export function Home() {
   return lesson && !started ? <LessonHome /> : <PuzzleHome />
 }
 
-/** A position from the middle of a game, to show what the game looks like. */
-const SCENE = replayWalls([], 'd5 f6 6 6 w c5h,e5h,d6v,f4v,b3h,g6h,e7v,h3v')
-
 function LessonHome() {
   const { href } = useNav()
+  const { id, Board, rules } = useSport()
+  const { door } = LESSONS[id]!
   const days = useDays()
   const run = streak(days, new Date())
   return (
     <div className="home">
       <div className="play">
-        <div className="play-board"><WallsBoard chess={SCENE} orientation="w" movable={null} label="Một thế đang chơi" /></div>
+        <div className="play-board"><Board chess={rules.replay([], door.scene)} orientation="w" movable={null} label="Một thế đang chơi" /></div>
         <aside className="play-side">
           <Hello run={run} invite="Học luật trong một phút rồi chơi luôn nhé." />
           <div className="panel">
-            <h2>Về đích trước là thắng</h2>
-            <p>Mỗi lượt bạn chọn một việc: đi một ô, hoặc đặt một bức tường bắt đối thủ đi vòng. Mỗi bên có 10 bức.</p>
+            <h2>{door.title}</h2>
+            <p>{door.text}</p>
             <a className="btn primary big" href={href('/hoc-choi')}>Học chơi</a>
           </div>
           <Streak run={run} days={days} />
         </aside>
       </div>
       <nav className="doors" aria-label="Bắt đầu">
-        <a className="door a" href={href('/the-co')}><span><strong>Giải thế cờ</strong><small>Mỗi bài chỉ có một nước thắng</small></span><Buddy size={104} rank={2} mood="think" /></a>
+        <a className="door a" href={href('/the-co')}><span><strong>Giải thế cờ</strong><small>{door.puzzles}</small></span><Buddy size={104} rank={2} mood="think" /></a>
         <a className="door b" href={href('/dau-may')}><span><strong>Đấu với máy</strong><small>5 mức, từ Dễ đến Rất khó</small></span><Buddy size={104} rank={1} rival /></a>
         <a className="door c" href={href('/ban-be')}><span><strong>Mời bạn bè</strong><small>Gửi link là chơi được ngay</small></span><span className="pair"><Buddy size={84} mood="joy" /><Buddy size={84} rival /></span></a>
-        <FourDoor />
+        {id === 'walls' && <FourDoor />}
       </nav>
     </div>
   )

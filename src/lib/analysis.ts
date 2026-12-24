@@ -93,7 +93,7 @@ export async function analyseGame(moves: readonly string[], engine: Searcher, op
       evalMover = l ? { cp: l.cp === null ? null : -l.cp, mate: l.mate === null ? null : -l.mate } : { cp: 0, mate: null }
       after = winPercent(evalMover)
     }
-    const obvious = move.captured && (target === move.to || move.unguarded)
+    const obvious = !!move.plain || (move.captured && (target === move.to || move.unguarded))
     const isBest = moves[i] === best || chess.isCheckmate()
     const quality = classify({
       before, after: isBest ? Math.max(after, before) : after, second: second ? winPercent(second) : null, isBest,

@@ -5,7 +5,7 @@ export type { Color }
 export type Result = '1-0' | '0-1' | '1/2-1/2'
 export type EndReason =
   | 'checkmate' | 'stalemate' | 'threefold' | 'insufficient' | 'fifty'
-  | 'perpetual' | 'goal' | 'timeout' | 'timeout-insufficient' | 'resign' | 'agreement' | 'aborted'
+  | 'perpetual' | 'goal' | 'five' | 'full' | 'timeout' | 'timeout-insufficient' | 'resign' | 'agreement' | 'aborted'
 export interface Outcome { result: Result; reason: EndReason }
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'

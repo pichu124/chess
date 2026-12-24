@@ -1,14 +1,10 @@
 import type { Color } from '../lib/game'
 import type { Pos } from '../lib/rules'
-import type { WallProblem, Walls } from '../lib/walls'
+import type { Walls } from '../lib/walls'
 import type { BoardProps } from './Board'
 import { Garden, Runner } from './Garden'
 
-export interface WallsBoardProps extends BoardProps {
-  onRefuse?: (wall: string, why: WallProblem) => void
-}
-
-export function WallsBoard({ chess, orientation, movable, lastMove, onMove, marks: given, shapes, label, onRefuse }: WallsBoardProps) {
+export function WallsBoard({ chess, orientation, movable, lastMove, onMove, marks: given, shapes, label, onRefuse }: BoardProps) {
   const pos = chess as unknown as Walls
   // A move is a single place here, so what the other boards draw as an arrow is a mark.
   const marks = { ...Object.fromEntries((shapes ?? []).map((s) => [s.orig, s.brush === 'green' ? 'hint' : 'idea'])), ...given }

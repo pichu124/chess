@@ -20,6 +20,8 @@ export interface BoardProps {
   shapes?: DrawShape[]
   marks?: Record<string, string>
   label?: string
+  /** Told when the person tries something the rules refuse. */
+  onRefuse?: (move: string, why: string) => void
 }
 
 export function Board({ chess: position, orientation, movable, lastMove, onMove, shapes, marks, label }: BoardProps) {

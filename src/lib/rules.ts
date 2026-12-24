@@ -1,4 +1,5 @@
 import type { Chess, Move } from 'chess.js'
+import { CARO_START, Caro, replayCaro } from './caro.ts'
 import { timeoutOutcome } from './clock.ts'
 import { type Color, type Outcome, START_FEN, isPlayableFen, opposite, outcomeOf, playUci, replay, winFor } from './game.ts'
 import { WALLS_START, Walls, isWall, replayWalls } from './walls.ts'
@@ -24,10 +25,12 @@ export interface LastMove {
   sacrifice: boolean
   /** Nothing guards the square the piece landed on. */
   unguarded: boolean
+  /** The move had to be there, so finding it deserves no special praise. */
+  plain?: boolean
 }
 
 export interface Rules {
-  id: 'chess' | 'xiangqi' | 'walls'
+  id: 'chess' | 'xiangqi' | 'walls' | 'caro'
   startFen: string
   replay(moves: readonly string[], fen?: string): Pos
   /** Plays one move; throws when it is illegal. */
@@ -117,5 +120,18 @@ export const wallsRules: Rules = {
     const m = (p as Walls).last()
     // A wall going up sounds heavier than a step.
     return m ? { name: p.history().at(-1)!, to: m, captured: isWall(m), sacrifice: false, unguarded: false } : null
+  },
+}
+
+export const caroRules: Rules = {
+  id: 'caro', startFen: CARO_START, replay: replayCaro,
+  push: (p, m) => (p as Caro).move(m),
+  outcomeOf: (p) => (p as Caro).outcome(),
+  timeoutOutcome: (_, loser) => ({ result: winFor(opposite(loser)), reason: 'timeout' }),
+  isPlayableFen(fen) { try { return !new Caro(fen).isGameOver() } catch { return false } },
+  legalCount: (p) => (p as Caro).moves().length,
+  lastMove(p) {
+    const m = (p as Caro).last()
+    return m && { name: m.name, to: m.name, captured: false, sacrifice: false, unguarded: false, plain: m.plain }
   },
 }

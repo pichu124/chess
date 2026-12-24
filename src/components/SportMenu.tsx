@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { type Sport, SPORTS, useSport } from '../lib/sport'
+import { Pen } from './CaroBoard'
 import { Runner } from './Garden'
 import { PieceFace } from './XiangqiBoard'
 
 function SportIcon({ id }: { id: Sport['id'] }) {
   if (id === 'chess') return <span className="sport-icon cg-wrap"><piece className="knight white" /></span>
   if (id === 'xiangqi') return <span className="sport-icon red"><PieceFace type="k" color="w" viet={false} /></span>
+  if (id === 'caro') return <span className="sport-icon ca-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><g transform="translate(5 5)"><Pen side="w" /></g><g transform="translate(15 15)"><Pen side="b" /></g></svg></span>
   return <span className="sport-icon"><svg viewBox="-6 -6.4 12 12" aria-hidden="true"><Runner color="w" /></svg></span>
 }
-const ABOUT: Record<Sport['id'], string> = { chess: 'Thế cờ, đấu máy, phân tích', xiangqi: 'Thế cờ, đấu máy, phân tích', walls: 'Đi quân, đặt tường, học trong 1 phút' }
+const ABOUT: Record<Sport['id'], string> = { chess: 'Thế cờ, đấu máy, phân tích', xiangqi: 'Thế cờ, đấu máy, phân tích', walls: 'Đi quân, đặt tường, học trong 1 phút', caro: 'Năm quân liền nhau là thắng' }
 
 /** The list of games in the header. */
 export function SportMenu({ onChoose }: { onChoose: (s: Sport) => void }) {

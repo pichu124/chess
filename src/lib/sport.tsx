@@ -2,6 +2,7 @@ import { type ComponentType, createContext, useContext } from 'react'
 import { Chess } from 'chess.js'
 import { type BoardProps, Board } from '../components/Board'
 import { XiangqiBoard } from '../components/XiangqiBoard'
+import { CaroBoard, CaroMark } from '../components/CaroBoard'
 import { WallsBoard, WallsFacts, WallsLeft } from '../components/WallsBoard'
 import { ChessTaken, XqTaken } from '../components/Taken'
 import { Engine } from './engine'
@@ -10,10 +11,12 @@ import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { WALLS_PATH, XQ_PATH, go, replaceWith } from './route'
-import { type Pos, type Rules, chessRules, wallsRules, xiangqiRules } from './rules'
-import { type AppState, type Store, store, useStoreOf, wallsStore, xqStore } from './store'
-import { REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
+import { CARO_PATH, WALLS_PATH, XQ_PATH, go, replaceWith } from './route'
+import { type Pos, type Rules, caroRules, chessRules, wallsRules, xiangqiRules } from './rules'
+import { type AppState, type Store, caroStore, store, useStoreOf, wallsStore, xqStore } from './store'
+import { CARO_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
+import { CaroEngine } from './caroEngine'
+import { CARO_LEVELS } from './caroLevels'
 import { isWall } from './walls'
 import { WallsEngine } from './wallsEngine'
 import { WALLS_LEVELS } from './wallsLevels'
@@ -75,6 +78,7 @@ const fromTo = (move: string): [string, string] => [move.slice(0, 2), move.slice
 let chessEngine: Engine | null = null
 let xqEngine: Engine | null = null
 let wallsEngine: WallsEngine | null = null
+let caroEngine: CaroEngine | null = null
 
 function readChess(raw: string): Imported {
   const chess = new Chess()
@@ -99,24 +103,32 @@ function readXiangqi(raw: string): Imported {
   return { moves: [], fen: pos.fen(), white: 'Đỏ', black: 'Đen', me: pos.turn(), title: 'Phân tích thế cờ' }
 }
 
-/** A move list as the app writes it, or a bare position. */
+/** A move list as the app writes it. */
+function readList(pasted: string, rules: Rules, white: string, black: string, movesOf: (text: string) => string[]): Imported {
+  // Chat apps may join the lines or indent them.
+  const lines = pasted.replace(new RegExp(`\\s+(?=(${black}|Kết quả)\\s*:)`, 'g'), '\n').replace(/\s+(?=1\.\s*([a-o][1-9]|ngang|dọc))/i, '\n').split('\n').map((l) => l.trim())
+  const field = (name: string) => lines.find((l) => l.startsWith(`${name}:`))?.slice(name.length + 1).trim()
+  const body = lines.filter((l) => !new RegExp(`^(${white}|${black}|Kết quả)\\s*:`).test(l)).join(' ')
+  const last = /\s(1-0|0-1|1\/2-1\/2|\*)\s*$/.exec(body), text = last ? body.slice(0, last.index) : body
+  const moves = movesOf(text.replace(/\d+\./g, ' ').toLowerCase())
+  if (!moves.length) throw new Error('empty')
+  rules.replay(moves)
+  const result = field('Kết quả') || last?.[1]
+  return { white: field(white) || white, black: field(black) || black, moves, me: null, result: result && result !== '*' ? result : undefined, title: 'Ván đã nhập' }
+}
+function readPosition(raw: string, rules: Rules, white: string, black: string): Imported {
+  if (!rules.isPlayableFen(raw)) throw new Error('unplayable')
+  const pos = rules.replay([], raw)
+  return { white, black, moves: [], fen: pos.fen(), me: pos.turn(), title: 'Phân tích thế cờ' }
+}
 export function readWalls(pasted: string): Imported {
   const raw = pasted.normalize('NFC').trim()
-  const names = { white: 'Xanh', black: 'Cam' }
-  if (/^[a-i][1-9] [a-i][1-9] \d+ \d+ [wb] /.test(raw)) {
-    if (!wallsRules.isPlayableFen(raw)) throw new Error('unplayable')
-    return { ...names, moves: [], fen: wallsRules.replay([], raw).fen(), me: wallsRules.replay([], raw).turn(), title: 'Phân tích thế cờ' }
-  }
-  // Chat apps may join the lines or indent them.
-  const lines = raw.replace(/\s+(?=(Cam|Kết quả)\s*:)/g, '\n').replace(/\s+(?=1\.\s*([a-i][1-9]|ngang|dọc))/i, '\n').split('\n').map((l) => l.trim())
-  const field = (name: string) => lines.find((l) => l.startsWith(`${name}:`))?.slice(name.length + 1).trim()
-  const body = lines.filter((l) => !/^(Xanh|Cam|Kết quả)\s*:/.test(l)).join(' ')
-  const last = /\s(1-0|0-1|1\/2-1\/2|\*)\s*$/.exec(body), text = last ? body.slice(0, last.index) : body
-  const moves = [...text.replace(/\d+\./g, ' ').toLowerCase().matchAll(/(ngang|dọc)\s*([a-h][1-8])|(\S+)/g)].map((m) => (m[2] ? m[2] + (m[1] === 'ngang' ? 'h' : 'v') : m[3]!))
-  if (!moves.length) throw new Error('empty')
-  wallsRules.replay(moves)
-  const result = field('Kết quả') || last?.[1]
-  return { white: field('Xanh') || names.white, black: field('Cam') || names.black, moves, me: null, result: result && result !== '*' ? result : undefined, title: 'Ván đã nhập' }
+  return /^[a-i][1-9] [a-i][1-9] \d+ \d+ [wb] /.test(raw) ? readPosition(raw, wallsRules, 'Xanh', 'Cam')
+    : readList(raw, wallsRules, 'Xanh', 'Cam', (t) => [...t.matchAll(/(ngang|dọc)\s*([a-h][1-8])|(\S+)/g)].map((m) => (m[2] ? m[2] + (m[1] === 'ngang' ? 'h' : 'v') : m[3]!)))
+}
+export function readCaro(pasted: string): Imported {
+  const raw = pasted.normalize('NFC').trim()
+  return /^(-|[a-o]\d+\S*) (-|[a-o]\d+\S*) [wb]$/.test(raw) ? readPosition(raw, caroRules, 'X', 'O') : readList(raw, caroRules, 'X', 'O', (t) => t.split(/[\s,;]+/).filter(Boolean))
 }
 
 const numbered = (names: string[]) => names.map((n, i) => (i % 2 ? n : `${i / 2 + 1}. ${n}`)).join(' ')
@@ -175,7 +187,26 @@ export const WALLS: Sport = {
   },
 }
 
-export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS }
+export const CARO: Sport = {
+  id: 'caro', name: 'Cờ caro', called: 'cờ caro', path: CARO_PATH, rules: caroRules, store: caroStore,
+  sides: { w: 'X', b: 'O' }, Board: CaroBoard, Extra: CaroMark, spots: (m) => [m, m],
+  engine: () => (caroEngine ??= new CaroEngine()), engineReady: true, levels: CARO_LEVELS,
+  scale: 'Mới chơi thì chọn Dễ. Thắng vài ván rồi hãy lên mức.', saveKey: 'o-co:caro:bot', lesson: '/hoc-choi',
+  study: {
+    library: createLibrary('puzzles-caro'), themes: CARO_THEMES, groups: [['tactic', 'Đòn thắng'], ['mate', 'Độ dài'], ['ending', 'Phòng thủ']], book: () => Promise.resolve({}),
+    ask: 'Chỉ một ô đúng. Tìm ô đó.',
+    score: ({ cp, mate }) => (mate !== null ? `${mate > 0 ? 'X' : 'O'} thắng` : `${cp! > 0 ? '+' : ''}${(cp! / 100).toFixed(1)}`),
+    scoreNote: 'Điểm tính theo các hàng đang có thể thành năm. Dấu + là X đang hơn.',
+    importHelp: {
+      label: 'Dán biên bản một ván caro, đúng như app đã chép ra. Ván bạn đã chơi trên app nằm trong Hồ sơ.', placeholder: '1. h8 i9 2. h9 h7 …',
+      error: 'Không đọc được. Dán nguyên biên bản, ví dụ: 1. h8 i9 2. h9 h7.',
+    },
+    read: readCaro, copyLabel: 'biên bản',
+    write: ({ moves, white, black, result }) => `X: ${white}\nO: ${black}\nKết quả: ${result}\n\n${numbered(moves)}\n`,
+  },
+}
+
+export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS, caro: CARO }
 const Context = createContext<Sport>(CHESS)
 export const SportProvider = Context.Provider
 export const useSport = () => useContext(Context)

@@ -11,8 +11,10 @@ export function parseRoute(raw: string) {
 /** Chess has the bare paths; the other games have the same ones under a prefix. */
 export const XQ_PATH = '/co-tuong'
 export const WALLS_PATH = '/vuot-tuong'
-export function splitSport(parts: string[]): { sport: 'chess' | 'xiangqi' | 'walls'; parts: string[] } {
-  const sport = `/${parts[0]}` === XQ_PATH ? 'xiangqi' : `/${parts[0]}` === WALLS_PATH ? 'walls' : 'chess'
+export const CARO_PATH = '/co-caro'
+const PREFIX = { [XQ_PATH]: 'xiangqi', [WALLS_PATH]: 'walls', [CARO_PATH]: 'caro' } as const
+export function splitSport(parts: string[]): { sport: 'chess' | 'xiangqi' | 'walls' | 'caro'; parts: string[] } {
+  const sport = (PREFIX as Record<string, 'xiangqi' | 'walls' | 'caro' | undefined>)[`/${parts[0]}`] ?? 'chess'
   return { sport, parts: sport === 'chess' ? parts : parts.slice(1) }
 }
 export const useRoute = () => parseRoute(useSyncExternalStore(subscribe, snapshot))
