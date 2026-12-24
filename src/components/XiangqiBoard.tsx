@@ -69,7 +69,7 @@ export function XiangqiBoard({ chess, orientation, movable, lastMove, onMove, sh
   const host = useRef<HTMLDivElement>(null)
   const viet = useSettings((s) => s.pieces) === 'viet'
   const [picked, setPicked] = useState<string | null>(null)
-  const [drag, setDrag] = useState<{ from: string; x: number; y: number; moved: boolean } | null>(null)
+  const [drag, setDrag] = useState<{ from: string; x: number; y: number; moved: boolean; again: boolean } | null>(null)
   const memory = useRef<{ fen: string; pieces: Piece[]; ids: number }>({ fen: '', pieces: [], ids: 0 })
   const fen = pos.fen()
   if (memory.current.fen !== fen) {
@@ -110,7 +110,7 @@ export function XiangqiBoard({ chess, orientation, movable, lastMove, onMove, sh
     if (tryMove(sq)) return
     if (!sq || pos.get(sq)?.color !== mine) return setPicked(null)
     host.current!.setPointerCapture(e.pointerId)
-    setDrag({ from: sq, ...offset(e), moved: false })
+    setDrag({ from: sq, ...offset(e), moved: false, again: sq === at })
     // A second tap on the same piece lets go of it, on release.
     if (sq !== at) setPicked(sq)
   }
@@ -122,6 +122,7 @@ export function XiangqiBoard({ chess, orientation, movable, lastMove, onMove, sh
   const up = (e: React.PointerEvent) => {
     if (!drag) return
     setDrag(null)
+    if (!drag.moved && drag.again) return setPicked(null)
     if (drag.moved && squareAt(e) !== drag.from) { if (!tryMove(squareAt(e))) setPicked(null) }
   }
 

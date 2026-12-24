@@ -79,10 +79,10 @@ export function NoEngine() {
   return (
     <div className="page narrow">
       <Buddy size={120} mood="oops" />
-      <h1>Trình duyệt này chưa chạy được máy cờ tướng</h1>
-      <p>Mở trang bằng Chrome, Edge, Firefox hoặc Safari bản mới, ngoài chế độ ẩn danh. Nếu đang xem trong Zalo hay Facebook, chọn "Mở bằng trình duyệt".</p>
+      <h1>Chưa bật được máy cờ tướng</h1>
+      <p>Có thể do mạng chậm: bấm Thử lại. Nếu vẫn không được, mở trang bằng Chrome, Edge, Firefox hoặc Safari bản mới, ngoài chế độ ẩn danh. Nếu đang xem trong Zalo hay Facebook, chọn "Mở bằng trình duyệt".</p>
       <button className="btn primary" onClick={() => { try { sessionStorage.removeItem('o-co:isolate') } catch { /* storage may be blocked */ } window.location.reload() }}>Thử lại</button>
-      <p className="quiet">Thế cờ và chơi với bạn bè vẫn dùng bình thường.</p>
+      <p className="quiet">Luyện thế cờ và chơi với bạn bè vẫn dùng bình thường.</p>
     </div>
   )
 }

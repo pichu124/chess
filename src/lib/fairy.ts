@@ -1,7 +1,12 @@
 import type { EnginePort } from './engine'
 
 /** The app writes ranks 0–9; Fairy-Stockfish writes 1–10. */
-export const toEngine = (text: string) => text.replace(/\b([a-i])(\d)([a-i])(\d)\b/g, (_, a, b, c, d) => `${a}${+b + 1}${c}${+d + 1}`)
+export function toEngine(command: string): string {
+  // Only the move list: a row of a position such as `b3b4` (two elephants) reads just like a move.
+  const at = command.indexOf(' moves ')
+  if (at < 0) return command
+  return command.slice(0, at) + command.slice(at).replace(/\b([a-i])(\d)([a-i])(\d)\b/g, (_, a, b, c, d) => `${a}${+b + 1}${c}${+d + 1}`)
+}
 export const fromEngine = (text: string) => text.replace(/\b([a-i])(10|[1-9])([a-i])(10|[1-9])\b/g, (_, a, b, c, d) => `${a}${b - 1}${c}${d - 1}`)
 
 interface FairyModule { postMessage(cmd: string): void; addMessageListener(fn: (line: string) => void): void; terminate?: () => void }
@@ -57,8 +62,8 @@ export async function prepareIsolation(): Promise<boolean> {
   // A reload that did not help must not turn into a loop.
   if (Date.now() - last < 60_000) return false
   try {
-    await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}isolate.js`)
-    await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))])
+    const worker = navigator.serviceWorker.register(`${import.meta.env.BASE_URL}isolate.js`).then(() => navigator.serviceWorker.ready)
+    await Promise.race([worker, new Promise((_, no) => setTimeout(() => no(new Error('slow')), 8000))])
     sessionStorage.setItem(TRIED, String(Date.now()))
     if (sessionStorage.getItem(TRIED) === null) return false
   } catch { return false }

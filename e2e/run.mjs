@@ -239,7 +239,30 @@ const tests = {
   async 'xiangqi without service workers: engine says why, puzzles still work'() {
     const page = await open({ serviceWorkers: 'block' })
     await page.goto(`${base}#/co-tuong/the-co/luyen`); await saw(page, 'Tìm nước tốt nhất')
-    await page.goto(`${base}#/co-tuong/dau-may`); await saw(page, /trình duyệt/i); await shot(page, 'xq-unsupported')
+    await page.goto(`${base}#/co-tuong/dau-may`); await saw(page, 'Chưa bật được máy cờ tướng'); await shot(page, 'xq-unsupported')
+    return page
+  },
+  async 'two games side by side: Back, other tabs, last game, second tap, narrow phone'() {
+    const page = await open({ viewport: { width: 320, height: 640 } })
+    await page.goto(`${base}#/`); await saw(page, 'Bài hôm nay')
+    const game = (p, id) => p.waitForFunction((id) => document.documentElement.dataset.sport === id, id)
+    await page.getByRole('button', { name: 'Cờ tướng' }).click(); await game(page, 'xiangqi')
+    await page.goBack(); await game(page, 'chess')
+    const other = await page.context().newPage(); await other.goto(`${base}#/co-tuong/the-co`); await game(other, 'xiangqi')
+    await page.waitForTimeout(500); assert.equal(await page.evaluate(() => document.documentElement.dataset.sport), 'chess', 'another tab must not switch this one')
+    await other.close()
+    const fresh = await page.context().newPage(); await fresh.goto(base); await game(fresh, 'xiangqi')
+    await fresh.goto(`${base}#/co-tuong/the-co/luyen`); await saw(fresh, 'Tìm nước tốt nhất'); await fresh.waitForTimeout(900)
+    const mine = await fresh.getByText(/^Tìm nước tốt nhất cho Đỏ/).count() ? 'red' : 'black'
+    const spot = await fresh.locator(`.xq-piece.${mine}`).first().boundingBox()
+    const tap = () => fresh.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2)
+    await tap(); await fresh.locator('.xq-piece.picked').waitFor(); await tap(); await fresh.waitForTimeout(200)
+    assert.equal(await fresh.locator('.xq-piece.picked, .xq-dest').count(), 0, 'a second tap lets go')
+    await fresh.close()
+    for (const path of ['', 'the-co', 'dau-may', 'ban-be', 'phan-tich', 'ho-so', 'co-tuong', 'co-tuong/dau-may', 'co-tuong/ho-so']) {
+      await page.goto(`${base}#/${path}`); await page.waitForTimeout(350)
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path} is wider than a 320px phone`)
+    }
     return page
   },
   async 'xiangqi online: chess-looking link, play on a phone, mate, rematch'() {

@@ -3,9 +3,9 @@ import { Icon } from './components/Buddy'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { PieceFace } from './components/XiangqiBoard'
 import { prepareIsolation } from './lib/fairy'
-import { splitSport, useRoute } from './lib/route'
+import { XQ_PATH, splitSport, useRoute } from './lib/route'
 import { type Sport, SPORTS, SportProvider } from './lib/sport'
-import { store, useSettings } from './lib/store'
+import { store } from './lib/store'
 import { AnalysisPage } from './pages/Analysis'
 import { Home } from './pages/Home'
 import { Friends, Room } from './pages/Online'
@@ -16,27 +16,29 @@ import { PuzzleHub, PuzzleTrain, Rush } from './pages/Puzzles'
 const NAV = [['the-co', 'Thế cờ'], ['dau-may', 'Đấu máy'], ['ban-be', 'Bạn bè'], ['phan-tich', 'Phân tích'], ['ho-so', 'Hồ sơ']] as const
 const SECTION: Record<string, string> = { 'tinh-gio': 'the-co', phong: 'ban-be' }
 
-/** The xiangqi engine needs the page prepared, with one quick reload the first time. */
-function usePrepared(sport: Sport) {
+/** Pages that run the xiangqi engine need preparing, with one quick reload the first time. */
+function usePrepared(needed: boolean) {
   const [ready, setReady] = useState<boolean | null>(null)
   useEffect(() => {
-    if (sport.id !== 'xiangqi') return
+    if (!needed) return setReady(null)
     let alive = true
     void prepareIsolation().then((ok) => { SPORTS.xiangqi.engineReady = ok; if (alive) setReady(ok) })
     return () => { alive = false }
-  }, [sport.id])
-  return sport.id === 'chess' || ready !== null
+  }, [needed])
+  return !needed || ready !== null
 }
+
+// The bare address opens the game played last. Only on arrival: after that the address decides,
+// so Back works and another tab cannot switch this one.
+if (typeof window !== 'undefined' && !window.location.hash && store.get().sport === 'xiangqi') window.history.replaceState(null, '', `#${XQ_PATH}`)
 
 export function App() {
   const { raw, parts: all, query } = useRoute()
   const { sport: id, parts } = splitSport(all)
-  const last = useSettings((s) => s.sport)
-  // The bare address opens the game played last; every other address says which game it is.
-  const sport = SPORTS[!all.length && last === 'xiangqi' ? 'xiangqi' : id]
+  const sport = SPORTS[id]
   const [a, b] = parts
   const section = SECTION[a ?? ''] ?? a
-  const prepared = usePrepared(sport)
+  const prepared = usePrepared(id === 'xiangqi' && (section === 'dau-may' || section === 'phan-tich'))
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title = `${NAV.find(([n]) => n === section)?.[1] ?? 'Giải cờ mỗi ngày'} | ${sport.name} | Ô Cờ`
