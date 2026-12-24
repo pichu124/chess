@@ -2,7 +2,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Quality } from '../lib/analysis'
 import { formatClock } from '../lib/clock'
 import { Buddy } from './Buddy'
+import { useSport } from '../lib/sport'
 import { QUALITY } from '../lib/text'
+import { XqLines } from './XiangqiBoard'
 
 /** `ms` left as of `since`; it only falls while `on`. */
 export interface Ticking { ms: number; since: number; on: boolean }
@@ -17,6 +19,12 @@ function ClockFace({ ms, since, on }: Ticking) {
   }, [on])
   const left = on ? Math.max(0, ms - Math.max(0, Date.now() - since)) : ms
   return <div className={`clock${on ? ' on' : ''}${left < 20_000 ? ' low' : ''}`} role="timer">{formatClock(left)}</div>
+}
+
+/** Holds the board's place while there is no position to show. */
+export function EmptyBoard({ children }: { children?: ReactNode }) {
+  const xq = useSport().id === 'xiangqi'
+  return <div className={`board empty${xq ? ' xq' : ''}`}>{xq && <XqLines />}{children && <span>{children}</span>}</div>
 }
 
 export function PlayerBar({ name, note, clock, face }: { name: string; note?: string; clock?: Ticking | null; face?: ReactNode }) {

@@ -1,12 +1,12 @@
 # Ô Cờ
 
-Ứng dụng web luyện cờ vua bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web luyện cờ vua và cờ tướng bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
-- **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo 24 chủ đề, bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai.
+- **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai.
 - **Đấu với máy:** 14 mức từ 1200 đến 2500. Chế độ luyện tập có gợi ý, đi lại và cảnh báo nước hỏng.
 - **Chơi với bạn bè:** tạo phòng, gửi link, không cần tài khoản.
-- **Phân tích ván:** độ chính xác, chất lượng từng nước, nước tốt nhất, tên khai cuộc. Dán được PGN từ nơi khác.
-- **Hồ sơ:** điểm, lịch sử ván, chuỗi ngày luyện. Lưu trên trình duyệt đang dùng.
+- **Phân tích ván:** độ chính xác, chất lượng từng nước, nước tốt nhất, tên khai cuộc. Cờ vua dán được PGN từ nơi khác.
+- **Hồ sơ:** điểm, lịch sử ván, chuỗi ngày luyện. Mỗi môn tính riêng, lưu trên trình duyệt đang dùng.
 
 ## Chạy trên máy
 
@@ -24,7 +24,7 @@ Kiểm thử: `npm test` (logic và cơ sở dữ liệu phòng cờ), `npm run 
 
 Bản đăng web dùng dự án Supabase ghi trong `.env.production`. Hai giá trị trong đó là khóa công khai, nằm sẵn trong trang web; đừng bao giờ ghi khóa secret vào đây.
 
-Muốn dùng dự án khác: tạo dự án [Supabase](https://supabase.com), chạy `supabase/migrations/20261223000000_rooms.sql` trong SQL Editor, rồi thay hai giá trị. Muốn chơi online khi chạy `npm run dev`, chép hai dòng đó vào `.env.local`.
+Muốn dùng dự án khác: tạo dự án [Supabase](https://supabase.com), chạy lần lượt các tệp trong `supabase/migrations` bằng SQL Editor, rồi thay hai giá trị. Muốn chơi online khi chạy `npm run dev`, chép hai dòng đó vào `.env.local`.
 
 Supabase gói miễn phí tự tạm dừng khi lâu không dùng. Khi đó trang "Bạn bè" báo mất kết nối, các phần khác vẫn chạy; vào trang quản trị Supabase để bật lại.
 
@@ -36,13 +36,27 @@ Trong Settings, Pages của repo, chọn nguồn là **GitHub Actions**. Mỗi l
 
 Các mức là **ước lượng** theo thang chess.com; chess.com không công bố cách họ chỉnh máy. Từ 1600 trở lên dùng bộ giới hạn sức cờ của Stockfish. Từ 1200 đến 1500 dùng tìm kiếm nông rồi cố ý chọn nước chưa tốt nhất. Khoảng cách giữa các mức được đo bằng cách cho máy tự đấu: `npm run calibrate`.
 
+Cờ tướng không có thang điểm chung để so, nên con số chỉ cho biết mức nào mạnh hơn mức nào. Các mức được chỉnh để cách đều nhau khi máy tự đấu (`scripts/xq/calibrate.mjs`).
+
+## Cờ tướng
+
+- Luật: hết nước đi là thua, hai Tướng không được nhìn thẳng mặt nhau, chiếu liên tục ba lần lặp lại thế cờ thì bên chiếu thua, các kiểu lặp khác tính hòa. App không xử luật đuổi quân chi tiết của các giải đấu.
+- Máy cờ tướng cần bộ nhớ dùng chung, thứ trình duyệt chỉ cho phép khi trang gửi kèm hai header COOP và COEP. GitHub Pages không đặt được header, nên `public/isolate.js` thêm vào từ trình duyệt và trang tự tải lại một lần. Trình duyệt chặn service worker thì vẫn giải thế cờ và chơi với bạn bè được.
+- Thế cờ được lấy từ các ván thật, rồi máy kiểm tra từng bài: chỉ một nước thắng, ăn quân hoặc chiếu hết. Điểm khó là **ước lượng bằng máy**, theo công thức chỉnh trên thế cờ vua đã có điểm từ người giải thật.
+
+Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `scripts/xq/engine.mjs`): `candidates.py`, `solve.mjs`, rồi `build.mjs` trong `scripts/xq`.
+
 ## Nguồn và giấy phép
 
-Mã nguồn: GPL-3.0-or-later (xem `LICENSE`), vì đi kèm Stockfish và chessground.
+Mã nguồn: GPL-3.0-or-later (xem `LICENSE`), vì đi kèm Stockfish, Fairy-Stockfish và chessground.
 
 - [Stockfish](https://stockfishchess.org) qua [stockfish.js](https://github.com/nmrugg/stockfish.js) 19: GPL-3.0
+- [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) qua [fairy-stockfish.wasm](https://github.com/fairy-stockfish/fairy-stockfish.wasm) 1.1.12, cho cờ tướng: GPL-3.0
 - [chessground](https://github.com/lichess-org/chessground): GPL-3.0-or-later. Bộ quân cờ cburnett của Colin M.L. Burnett: CC BY-SA 3.0
 - Thế cờ: [Lichess puzzle database](https://database.lichess.org/#puzzles), CC0. Tạo lại bằng `zstd -dc lichess_db_puzzle.csv.zst | node scripts/build-puzzles.mjs -`
-- Tên khai cuộc: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0. Tạo lại bằng `npm run openings`
+- Thế cờ tướng: dựng từ các ván trong bộ dữ liệu [xiaozu-xiangqi](https://huggingface.co/datasets/jamesliuai/xiaozu-xiangqi), MIT
+- Chữ trên quân cờ tướng: [LXGW WenKai TC](https://github.com/lxgw/LxgwWenkaiTC), SIL OFL 1.1
+- Phông chữ: Baloo 2 và Be Vietnam Pro, SIL OFL 1.1
+- Tên khai cuộc cờ vua: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), CC0. Tạo lại bằng `npm run openings`
 
 Ứng dụng không liên quan tới chess.com.

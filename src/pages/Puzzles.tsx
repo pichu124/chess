@@ -1,3 +1,4 @@
+import { EmptyBoard } from '../components/bits'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Buddy, Icon } from '../components/Buddy'
 import { PuzzleStatus, usePuzzle } from '../components/PuzzlePlayer'
@@ -107,7 +108,7 @@ export function PuzzleTrain({ mode, theme }: { mode: Mode; theme?: string }) {
   }
   return (
     <div className="play">
-      <div className="play-board">{board ?? <div className="board empty">{!error && <span>Đang tải thế cờ…</span>}</div>}</div>
+      <div className="play-board">{board ?? <EmptyBoard>{!error && 'Đang tải thế cờ…'}</EmptyBoard>}</div>
       <aside className="play-side">
         <div className="side-head">
           <h1>{title}</h1>
@@ -204,7 +205,7 @@ export function Rush({ minutes }: { minutes: 3 | 5 }) {
 
   return (
     <div className="play">
-      <div className="play-board">{board ?? <div className="board empty"><span>{run || alive.current ? 'Đang tải thế cờ…' : 'Bàn cờ sẽ hiện khi bạn bắt đầu.'}</span></div>}</div>
+      <div className="play-board">{board ?? <EmptyBoard>{run || alive.current ? 'Đang tải thế cờ…' : 'Bàn cờ sẽ hiện khi bạn bắt đầu.'}</EmptyBoard>}</div>
       <aside className="play-side">
         <div className="side-head"><h1>{minutes} phút</h1><p>{best ? `Kỷ lục: ${best} bài` : 'Chưa có kỷ lục'}</p></div>
         {run && !over && (

@@ -32,10 +32,12 @@ async function move(page, uci) {
   const board = page.locator('.board-ground')
   const box = await board.boundingBox()
   const black = await board.evaluate((el) => el.classList.contains('orientation-black') || !!el.querySelector('.orientation-black'))
+  const [w, h] = await page.locator('.board.xq').count() ? [9, 10] : [8, 8]
   const at = (sq) => {
     let x = sq.charCodeAt(0) - 97, y = 8 - Number(sq[1])
-    if (black) { x = 7 - x; y = 7 - y }
-    return [box.x + (x + 0.5) * (box.width / 8), box.y + (y + 0.5) * (box.height / 8)]
+    if (h === 10) y++
+    if (black) { x = w - 1 - x; y = h - 1 - y }
+    return [box.x + (x + 0.5) * (box.width / w), box.y + (y + 0.5) * (box.height / h)]
   }
   await page.mouse.click(...at(uci.slice(0, 2)))
   await page.mouse.click(...at(uci.slice(2, 4)))
@@ -57,7 +59,7 @@ const tests = {
     await move(page, 'e1f1'); await saw(page, 'Đúng rồi')
     await saw(page, /Điểm thế cờ -\d+/)
     await shot(page, 'puzzle')
-    await page.goto(`${base}#/the-co`); await page.getByText('Ôn 1 bài đã sai').click()
+    await page.goto(`${base}#/the-co`); await saw(page, 'Còn 1 bài'); await page.getByText('Ôn bài đã sai').click()
     await page.waitForTimeout(1000)
     await move(page, 'e8e1'); await page.waitForTimeout(900); await move(page, 'e1f1')
     await saw(page, 'Đúng rồi')
@@ -192,6 +194,73 @@ const tests = {
     assert.deepEqual(b.problems, [])
     return a
   },
+  async 'xiangqi puzzle: wrong move, retry, solve, own review queue'() {
+    const page = await open({ serviceWorkers: 'block' }) // the worker's own requests would skip the canned puzzle
+    // One rook holds the row below the general, the other mates on the back row.
+    const row = ['xt', '3k5/R8/9/1R7/9/9/9/9/8p/4K4 b - - 0 1', 'i1h1 b6b9', 800, [0]]
+    await page.route('**/puzzles-xq/*.json', (r) => r.fulfill({ json: r.request().url().endsWith('index.json') ? { themes: ['mateIn1'], buckets: { 800: 1, 1200: 1 }, daily: 1, total: 1 } : [row] }))
+    await page.goto(`${base}#/co-tuong/the-co/luyen`)
+    await saw(page, 'Tìm nước tốt nhất'); await page.waitForTimeout(900)
+    await move(page, 'a8a9'); await saw(page, 'Chưa đúng'); await page.waitForTimeout(300)
+    await move(page, 'b6b9'); await saw(page, 'Đúng rồi'); await shot(page, 'xq-puzzle')
+    await page.goto(`${base}#/the-co`); await saw(page, 'Chưa có bài nào')
+    await page.getByRole('button', { name: 'Cờ tướng' }).click(); await saw(page, 'Còn 1 bài')
+    return page
+  },
+  async 'xiangqi bot: loads after isolating, plays, hints, warns, undoes, resumes, analyses'() {
+    const page = await open()
+    await page.goto(base); await page.getByRole('button', { name: 'Cờ tướng' }).click()
+    await page.getByRole('link', { name: 'Đấu máy' }).click()
+    await page.getByRole('button', { name: 'Đỏ', exact: true }).click()
+    await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await page.locator('.xq .live').waitFor()
+    assert.ok(await page.evaluate(() => crossOriginIsolated), 'page must be isolated for the engine')
+    await move(page, 'h2e2'); await page.locator('.moves .mv').nth(1).waitFor()
+    assert.equal(await page.locator('.moves .mv').first().innerText(), 'P2-5')
+    await page.getByRole('button', { name: 'Gợi ý' }).click(); await page.waitForSelector('.xq-mark')
+    await page.waitForTimeout(800); await page.reload(); await page.locator('.moves .mv').nth(1).waitFor(); await page.waitForTimeout(1200)
+    // Throw the cannon, then a rook, at guarded pieces until the warning shows.
+    for (const m of ['e2e6', 'b2b9', 'e6e7', 'a0a2', 'a2d2', 'd2d9']) {
+      await move(page, m); await page.waitForTimeout(2600)
+      if (await page.getByText('Nước này hỏng').isVisible()) break
+    }
+    await saw(page, 'Nước này hỏng'); await shot(page, 'xq-bot')
+    const before = await page.locator('.moves .mv').count()
+    await page.getByRole('button', { name: 'Đi lại' }).first().click(); await page.waitForTimeout(300)
+    assert.equal(await page.locator('.moves .mv').count(), before - 1)
+    await page.getByRole('button', { name: 'Đầu hàng' }).click(); await page.getByRole('button', { name: 'Chắc chắn đầu hàng?' }).click()
+    await saw(page, 'Bạn thua'); await page.getByRole('button', { name: 'Phân tích ván này' }).click()
+    await page.locator('.summary').waitFor(); await page.waitForTimeout(1200); await shot(page, 'xq-analysis')
+    await page.goto(`${base}#/ho-so`); await saw(page, 'Chưa có ván nào')
+    await page.goto(`${base}#/co-tuong/ho-so`); await saw(page, /Chính xác/)
+    await page.getByRole('button', { name: 'Chữ Việt' }).click(); await page.goto(`${base}#/co-tuong/dau-may`)
+    return page
+  },
+  async 'xiangqi without service workers: engine says why, puzzles still work'() {
+    const page = await open({ serviceWorkers: 'block' })
+    await page.goto(`${base}#/co-tuong/the-co/luyen`); await saw(page, 'Tìm nước tốt nhất')
+    await page.goto(`${base}#/co-tuong/dau-may`); await saw(page, /trình duyệt/i); await shot(page, 'xq-unsupported')
+    return page
+  },
+  async 'xiangqi online: chess-looking link, play on a phone, mate, rematch'() {
+    const a = await open(), b = await open({ viewport: { width: 375, height: 740 }, hasTouch: true })
+    await a.goto(`${base}#/co-tuong/ban-be`)
+    await a.getByRole('button', { name: 'Đỏ', exact: true }).click(); await a.getByRole('button', { name: 'Tạo phòng' }).click()
+    const link = await a.locator('.link-box').inputValue()
+    assert.match(link, /#\/co-tuong\/phong\//)
+    // A link that lost its prefix still opens the right game.
+    await b.goto(link.replace('co-tuong/', '')); await saw(b, /cầm quân Đen/); await b.getByRole('button', { name: 'Vào chơi' }).click()
+    await b.locator('.xq .orientation-black').waitFor()
+    const count = (p, n) => p.waitForFunction((n) => document.querySelectorAll('.moves .mv').length === n, n)
+    // Double cannon down the middle file.
+    const game = ['h2e2', 'a9a8', 'e2e6', 'a8a9', 'b2b4', 'a9a8', 'b4e4']
+    for (const [i, m] of game.entries()) { const me = i % 2 ? b : a; await move(me, m); await count(me === a ? b : a, i + 1); if (i === 3) await shot(b, 'xq-room-phone') }
+    await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await shot(a, 'xq-room')
+    await a.getByRole('button', { name: 'Đấu lại, đổi màu' }).click(); await b.getByRole('button', { name: 'Nhận lời đấu lại' }).click()
+    await a.waitForFunction((old) => location.href !== old && document.querySelector('.xq .orientation-black'), link)
+    assert.deepEqual(b.problems, [])
+    return a
+  },
 }
 
 const only = process.env.ONLY
@@ -203,6 +272,7 @@ const results = await Promise.all(Object.entries(tests).filter(([n]) => !only ||
     console.log(`ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`)
     return true
   } catch (e) {
+    if (shots) await Promise.all(browser.contexts().flatMap((c) => c.pages()).map((p, i) => p.screenshot({ path: join(shots, `failed-${i}.png`) }).catch(() => {})))
     console.log(`FAIL  ${name}\n${String(e.stack ?? e).split('\n').slice(0, 14).join('\n')}`)
     for (const c of browser.contexts()) for (const p of c.pages()) if (p.problems?.length) console.log('  page error:', p.problems)
     return false

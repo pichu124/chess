@@ -24,12 +24,13 @@ describe('xiangqi on the shared screens', () => {
     expect(r.moves[2]).toMatchObject({ quality: 'blunder', bestSan: 'M2.3', color: 'w' })
   })
   it('runs a puzzle and accepts another mate', () => {
-    // Either rook to the back rank ends it.
-    const s = new PuzzleSession({ id: 'x', fen: '3k5/9/9/R8/1R7/9/9/9/8p/4K4 b - - 0 1', moves: ['i1h1', 'a6a9'], rating: 800, themes: [] }, xq)
+    // One rook holds the row below the general. The other mates on the back row, or down the
+    // d file, where the open e file is closed off by Red's own general.
+    const s = new PuzzleSession({ id: 'x', fen: '3k5/R8/9/1R7/9/9/9/9/8p/4K4 b - - 0 1', moves: ['i1h1', 'b6b9'], rating: 800, themes: ['mateIn1'] }, xq)
     s.start()
     expect(s.side).toBe('w')
-    expect(s.tryMove('a6a7')).toBe('wrong')
-    expect(s.tryMove('a6a9')).not.toBe('wrong')
+    expect(s.tryMove('a8a9')).toBe('wrong')
+    expect(s.tryMove('b6d6')).toBe('solved')
   })
   it('stops at an illegal move from the other side', () => {
     expect(legalPrefix(['h2e2', 'h9g7', 'e2e9'], xq)).toEqual(['h2e2', 'h9g7'])

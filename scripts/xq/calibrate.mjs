@@ -27,7 +27,10 @@ const jobs = pairs.flatMap(([a, b]) => Array.from({ length: games }, (_, i) => (
 const score = new Map(pairs.map(([a, b]) => [`${a}:${b}`, 0]))
 await Promise.all(Array.from({ length: availableParallelism() }, async () => {
   const engine = new Fairy()
-  for (let j = jobs.pop(); j; j = jobs.pop()) score.set(`${j.a}:${j.b}`, score.get(`${j.a}:${j.b}`) + await playGame(engine, j.a, j.b, j.aRed))
+  for (let j = jobs.pop(); j; j = jobs.pop()) {
+    const won = await playGame(engine, j.a, j.b, j.aRed), k = `${j.a}:${j.b}`
+    score.set(k, score.get(k) + won) // read after the game: others finish meanwhile
+  }
   engine.quit()
 }))
 // Least-surprise ratings: gradient ascent on the likelihood of every pair's score.

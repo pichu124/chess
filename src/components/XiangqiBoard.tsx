@@ -52,6 +52,18 @@ export function PieceFace({ type, color, viet }: { type: XqType; color: Color; v
   )
 }
 
+/** The bare board: lines, palaces, river. */
+export function XqLines() {
+  return (
+    <svg className="xq-grid" viewBox="0 0 90 100" aria-hidden="true">
+      <rect className="xq-river" x="5" y="45" width="80" height="10" />
+      <rect className="xq-frame" x="3.6" y="3.6" width="82.8" height="92.8" />
+      <text className="xq-bank" x="24" y="51.9" textAnchor="middle">Sở hà</text><text className="xq-bank" x="66" y="51.9" textAnchor="middle">Hán giới</text>
+      <path d={GRID} /><path className="xq-spots" d={SPOTS} />
+    </svg>
+  )
+}
+
 export function XiangqiBoard({ chess, orientation, movable, lastMove, onMove, shapes, marks, label }: BoardProps) {
   const pos = chess as unknown as Xiangqi
   const host = useRef<HTMLDivElement>(null)
@@ -117,12 +129,7 @@ export function XiangqiBoard({ chess, orientation, movable, lastMove, onMove, sh
   return (
     <div className="board xq" role="group" aria-label={label ?? 'Bàn cờ tướng'}>
       <div ref={host} className={`board-ground orientation-${flip ? 'black' : 'white'}${mine ? ' live' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
-        <svg className="xq-grid" viewBox="0 0 90 100" aria-hidden="true">
-          <rect className="xq-river" x="5" y="45" width="80" height="10" />
-          <rect className="xq-frame" x="3.6" y="3.6" width="82.8" height="92.8" />
-          <text className="xq-bank" x="24" y="51.9" textAnchor="middle">Sở hà</text><text className="xq-bank" x="66" y="51.9" textAnchor="middle">Hán giới</text>
-          <path d={GRID} /><path className="xq-spots" d={SPOTS} />
-        </svg>
+        <XqLines />
         {lastMove && [lastMove.slice(0, 2), lastMove.slice(2, 4)].map((s, i) => <i key={i} className={`xq-last${i ? ' to' : ''}`} style={centre(s)} />)}
         {king && <i className="xq-check" style={centre(king)} />}
         {memory.current.pieces.map((p) => {

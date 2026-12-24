@@ -1,3 +1,4 @@
+import { EmptyBoard } from '../components/bits'
 import { Buddy, Icon, rankOf } from '../components/Buddy'
 import { PuzzleStatus } from '../components/PuzzlePlayer'
 import { StreakFloor } from '../components/Tile'
@@ -22,7 +23,7 @@ export function Home() {
   return (
     <div className="home">
       <div className="play">
-        <div className="play-board">{board ?? <div className={`board empty ${sport.id === 'xiangqi' ? 'xq' : ''}`}>{!error && <span>Đang tải bài hôm nay…</span>}</div>}</div>
+        <div className="play-board">{board ?? <EmptyBoard>{!error && 'Đang tải bài hôm nay…'}</EmptyBoard>}</div>
         <aside className="play-side">
           <div className="hello">
             <h1>{name ? `Chào ${name}!` : 'Chào bạn!'}</h1>
