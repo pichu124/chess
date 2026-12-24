@@ -1,14 +1,17 @@
 # Ô Cờ
 
-Ứng dụng web chơi cờ vua, cờ tướng và Vượt Tường bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web chơi cờ vua, cờ tướng, cờ caro và Vượt Tường bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
-- **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai.
+- **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
+- **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro và Vượt Tường có bài học luật chơi.
 - **Đấu với máy:** 14 mức từ 1200 đến 2500. Chế độ luyện tập có gợi ý, đi lại và cảnh báo nước hỏng.
-- **Chơi với bạn bè:** tạo phòng, gửi link, không cần tài khoản.
+- **Chơi với bạn bè:** tạo phòng, gửi link, không cần tài khoản. Trong ván có câu nói và biểu cảm sẵn, link cho người khác vào xem, và bảng thắng thua với từng người bạn.
 - **Phân tích ván:** độ chính xác, chất lượng từng nước, nước tốt nhất, tên khai cuộc. Cờ vua dán được PGN từ nơi khác.
 - **Hồ sơ:** điểm, lịch sử ván, chuỗi ngày luyện. Mỗi môn tính riêng, lưu trên trình duyệt đang dùng.
 
-**Vượt Tường** là trò đua về bờ bên kia, vừa đi vừa đặt tường cản nhau. Trò này có bài học 4 bước, 5 mức máy từ Dễ đến Rất khó, và đủ các phần thế cờ, bài mỗi ngày, chơi với bạn bè, phân tích ván như hai môn kia. Có thêm bàn 4 người: đấu với ba máy, hoặc gửi một link cho cả nhóm (máy ngồi vào ghế trống).
+**Vượt Tường** là trò đua về bờ bên kia, vừa đi vừa đặt tường cản nhau. Trò này có bài học 4 bước, 5 mức máy từ Dễ đến Rất khó, và đủ các phần thế cờ, bài mỗi ngày, chơi với bạn bè, phân tích ván như hai môn kia. Có thêm bàn 4 người: đấu với ba máy, hoặc gửi một link cho cả nhóm (máy ngồi vào ghế trống), chơi mỗi người một phe hoặc 2 đấu 2.
+
+**Cờ caro** chơi trên giấy ô 15x15, đủ các phần như trên với 5 mức máy và 1.038 thế cờ.
 
 ## Chạy trên máy
 
@@ -54,8 +57,18 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - App thêm một luật: cùng một thế xuất hiện ba lần thì hòa, để ván không kéo dài mãi.
 - Máy chơi viết riêng trong `src/lib/wallsSearch.ts`, chạy ngay trên trình duyệt, không cần tải thêm. Năm mức được so bằng cách cho máy tự đấu: `node scripts/walls/calibrate.mjs`. Mức dưới thắng mức ngay trên khoảng 10 đến 20% số ván. Chưa đo với người chơi thật.
 - Thế cờ do app tự tạo, mỗi bài được chứng minh bằng cách thử hết các nước: ở mỗi lượt của người giải chỉ có đúng một nước giữ chắc phần thắng. Tạo lại bằng `node scripts/walls/generate.mjs bai.jsonl 600` (chạy thêm lần nữa thì có thêm bài), rồi `node scripts/walls/build.mjs bai.jsonl`. Điểm khó là ước lượng, dựa trên việc năm mức máy có tìm ra lời giải hay không; chưa đo với người chơi thật.
-- Bàn 4 người có luật, máy và phòng riêng: `src/lib/walls4.ts`, `walls4Bot.ts`, bảng `private.four_rooms`. Ba mức máy được so bằng `node scripts/walls/calibrate4.mjs`: một máy đấu ba máy kém một mức thắng khoảng 45% số ván, kém hai mức khoảng 75% (ngang sức là 25%). Chưa đo với người chơi thật. Bàn này chưa có thế cờ, phân tích và chưa lưu ván vào Hồ sơ.
+- Bàn 4 người có luật, máy và phòng riêng: `src/lib/walls4.ts`, `walls4Bot.ts`, bảng `private.four_rooms`. Ba mức máy được so bằng `node scripts/walls/calibrate4.mjs`: một máy đấu ba máy kém một mức thắng khoảng 45% số ván, kém hai mức khoảng 75% (ngang sức là 25%). Chưa đo với người chơi thật. Khi 2 đấu 2, hai người ngồi đối diện là một đội, một người về đích là cả đội thắng. Ván đã chơi nằm trong Hồ sơ và xem lại được từng nước; bàn này chưa có thế cờ và phân tích.
 - Luật dựa trên trò Quoridor của Mirko Marchesi (Gigamic). Tên, hình vẽ và lời hướng dẫn trong app là của riêng app.
+
+## Cờ caro
+
+- Bàn 15x15, X đi trước. Đủ năm quân liền nhau là thắng, trừ khi đúng năm quân mà cả hai đầu đều bị quân đối thủ chặn. Mép bàn không tính là chặn; sáu quân trở lên luôn thắng. Kín bàn thì hòa.
+- Máy chơi viết riêng trong `src/lib/caroSearch.ts`. Khi máy tự đấu, mức dưới thắng mức ngay trên khoảng 5 đến 20% số ván (`node scripts/caro/calibrate.mjs`). Chưa đo với người chơi thật.
+- Thế cờ do app tự tạo từ các ván máy đấu máy: chỉ một ô thắng nhanh nhất, hoặc chỉ một ô còn giữ được. Bài thắng xa từ 4 nước thì việc không có cách thắng khác chậm hơn một nước chỉ do máy kiểm, chưa chứng minh hết. Tạo lại bằng `node scripts/caro/generate.mjs bai.jsonl 1500` rồi `node scripts/caro/build.mjs bai.jsonl`. Điểm khó là ước lượng.
+
+## Bài học khai cuộc và cờ tàn
+
+Nội dung nằm trong `src/lib/courses.ts`, do app tự soạn. Mỗi nước khai cuộc và mỗi thế cờ tàn đều được máy kiểm: `npm run build`, rồi `node scripts/lessons/check.mjs chess` hoặc `xiangqi`.
 
 ## Nguồn và giấy phép
 

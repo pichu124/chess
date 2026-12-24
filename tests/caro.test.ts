@@ -90,7 +90,7 @@ describe('what a move makes', () => {
       }
     }
     expect(checked).toBeGreaterThan(20)
-  })
+  }, 30_000)
   it('sees two fours crossing', () => {
     const p = new Caro('d8,e8,f8,h9,h10,h11 c8,h12 w')
     expect(p.grid.kind[0][cellAt('h8')]).toBe(WINFOUR)

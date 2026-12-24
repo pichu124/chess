@@ -30,10 +30,10 @@
 One migration, additive: caro in `private.rooms`, phrases in both kinds of rooms, the rival's code, teams for four. Rooms already open and pages opened before the change keep working.
 
 ## Plan
-- [ ] Caro rules, engine, levels, with tests
-- [ ] Caro board, lesson, pages
-- [ ] Caro puzzles
-- [ ] Friends: phrases, record, watching
-- [ ] Four: saved games, two against two
-- [ ] Training: own games, lessons
-- [ ] Browser scenarios, phone screenshots, README, review
+- [x] Caro rules, engine, levels, with tests
+- [x] Caro board, lesson, pages
+- [x] Caro puzzles
+- [x] Friends: phrases, record, watching
+- [x] Four: saved games, two against two
+- [x] Training: own games, lessons
+- [x] Browser scenarios, phone screenshots, README, review
