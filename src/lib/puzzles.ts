@@ -84,9 +84,12 @@ export function createLibrary(folder: string) {
     return rows.map((r) => decodePuzzle(r, index.themes))
   }
   return {
+    total: () => loadIndex().then((i) => i.total),
     /** Loads the rating bands around `rating`; rare themes fall back to wider bands. */
     async next(rating: number, seen: readonly string[], theme?: string): Promise<Puzzle> {
       const index = await loadIndex()
+      // Newest first. A small collection lets old puzzles come back rather than running dry around someone's level.
+      seen = seen.slice(0, Math.ceil(index.total / 2))
       const bands = Object.keys(index.buckets).map(Number).sort((a, b) => Math.abs(a + 50 - rating) - Math.abs(b + 50 - rating))
       const pool: Puzzle[] = []
       const seenSet = new Set(seen)

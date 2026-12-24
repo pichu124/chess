@@ -78,6 +78,11 @@ describe('Vượt Tường analysis', () => {
     expect(top.map((l) => l.cp)).toEqual(full.slice(0, 3).map((l) => l.cp))
     expect(top.map((l) => l.multipv)).toEqual([1, 2, 3])
     expect(new Set(top.map((l) => l.pv[0])).size).toBe(3)
+    // Also when the budget runs out half-way.
+    for (let nodes = 500; nodes < 12_000; nodes += 500) {
+      const lines = think(MOVES.slice(0, 8), { depth: 18, nodes, top: 3 }).lines.map((l) => l.cp ?? 1e4 * Math.sign(l.mate!))
+      expect(lines, String(nodes)).toEqual([...lines].sort((a, b) => b - a))
+    }
   })
   it('counts the steps to a certain win', () => {
     expect(think([], { depth: 6, nodes: 20_000 }, 'a6 i7 0 0 w -').lines[0]!.mate).toBe(3)
@@ -106,6 +111,10 @@ describe('Vượt Tường analysis', () => {
     expect(readWalls('e2 e8 e6h').moves).toEqual(['e2', 'e8', 'e6h'])
     expect(readWalls('1.e2 e8 2.ngang  d3').moves).toEqual(['e2', 'e8', 'd3h'])
     expect(readWalls('d5 f6 6 6 b c5h')).toMatchObject({ moves: [], me: 'b' })
+    expect(readWalls(text.normalize('NFD'))).toMatchObject({ moves: MOVES, black: 'Máy (dễ)' })
+    expect(readWalls(text.replace(/\s+/g, ' '))).toMatchObject({ moves: MOVES, white: 'An', black: 'Máy (dễ)' })
+    expect(readWalls(text.replace(/^/gm, '  '))).toMatchObject({ moves: MOVES, white: 'An' })
+    expect(readWalls('1. e2 e8 1-0')).toMatchObject({ moves: ['e2', 'e8'], result: '1-0' })
     for (const bad of ['', 'xin chào', '1. e4 e5', 'e2 e8 e9', 'd9 f6 6 6 w -']) expect(() => readWalls(bad), bad).toThrow()
   })
 })

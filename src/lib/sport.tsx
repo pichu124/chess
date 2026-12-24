@@ -100,18 +100,22 @@ function readXiangqi(raw: string): Imported {
 }
 
 /** A move list as the app writes it, or a bare position. */
-export function readWalls(raw: string): Imported {
+export function readWalls(pasted: string): Imported {
+  const raw = pasted.normalize('NFC').trim()
   const names = { white: 'Xanh', black: 'Cam' }
   if (/^[a-i][1-9] [a-i][1-9] \d+ \d+ [wb] /.test(raw)) {
     if (!wallsRules.isPlayableFen(raw)) throw new Error('unplayable')
     return { ...names, moves: [], fen: wallsRules.replay([], raw).fen(), me: wallsRules.replay([], raw).turn(), title: 'Phân tích thế cờ' }
   }
-  const lines = raw.split('\n'), field = (name: string) => lines.find((l) => l.startsWith(`${name}:`))?.slice(name.length + 1).trim()
-  const text = lines.filter((l) => !/^\s*(Xanh|Cam|Kết quả)\s*:/.test(l)).join(' ')
-  const moves = [...text.replace(/\d+\./g, ' ').normalize('NFC').toLowerCase().matchAll(/(ngang|dọc)\s*([a-h][1-8])|(\S+)/g)].map((m) => (m[2] ? m[2] + (m[1] === 'ngang' ? 'h' : 'v') : m[3]!))
+  // Chat apps may join the lines or indent them.
+  const lines = raw.replace(/\s+(?=(Cam|Kết quả)\s*:)/g, '\n').replace(/\s+(?=1\.\s*([a-i][1-9]|ngang|dọc))/i, '\n').split('\n').map((l) => l.trim())
+  const field = (name: string) => lines.find((l) => l.startsWith(`${name}:`))?.slice(name.length + 1).trim()
+  const body = lines.filter((l) => !/^(Xanh|Cam|Kết quả)\s*:/.test(l)).join(' ')
+  const last = /\s(1-0|0-1|1\/2-1\/2|\*)\s*$/.exec(body), text = last ? body.slice(0, last.index) : body
+  const moves = [...text.replace(/\d+\./g, ' ').toLowerCase().matchAll(/(ngang|dọc)\s*([a-h][1-8])|(\S+)/g)].map((m) => (m[2] ? m[2] + (m[1] === 'ngang' ? 'h' : 'v') : m[3]!))
   if (!moves.length) throw new Error('empty')
   wallsRules.replay(moves)
-  const result = field('Kết quả')
+  const result = field('Kết quả') || last?.[1]
   return { white: field('Xanh') || names.white, black: field('Cam') || names.black, moves, me: null, result: result && result !== '*' ? result : undefined, title: 'Ván đã nhập' }
 }
 
@@ -161,7 +165,7 @@ export const WALLS: Sport = {
     ask: 'Chỉ một nước giữ chắc phần thắng: đi một ô hoặc đặt tường.',
     nudge: (m) => (isWall(m) ? 'Gợi ý: lượt này hãy đặt tường.' : 'Gợi ý: lượt này hãy đi một ô.'),
     score: ({ cp, mate }) => (mate !== null ? `${mate > 0 ? 'Xanh' : 'Cam'} thắng` : `${cp! > 0 ? '+' : ''}${(cp! / 100).toFixed(1)}`),
-    scoreNote: 'Điểm tính bằng bước: +1.0 nghĩa là Xanh đang hơn một bước.',
+    scoreNote: 'Điểm tính theo bước tới đích, cộng thêm cho tường còn trong tay và cho lượt đi. Dấu + là Xanh đang hơn.',
     importHelp: {
       label: 'Dán biên bản một ván Vượt Tường, đúng như app đã chép ra. Ván bạn đã chơi trên app nằm trong Hồ sơ.', placeholder: '1. e2 e8 2. e3 Ngang d3 …',
       error: 'Không đọc được. Dán nguyên biên bản, ví dụ: 1. e2 e8 2. e3 Ngang d3.',

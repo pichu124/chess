@@ -464,15 +464,18 @@ const tests = {
   },
   async 'walls puzzles: wrong try, hint in words, solve with a wall, the ending, own review queue'() {
     const page = await open({ viewport: { width: 390, height: 780 }, hasTouch: true, serviceWorkers: 'block' })
+    const other = ['wu', 'a2 d4 1 0 b a1h,c1h,f1h,h1h,c2h,e2h,g2h,a3v,f3v,g3h,b4h,d4h,f4h,h4h,a5v,c6h,e7h', 'd3 a3', 1300, [1], 'd4 a4 e4 a5 f4 a6 f3 a7 f4 a8 f3 a9']
     const row = ['wt', 'c7 g6 0 1 w c1h,e1h,f1v,c2h,h2h,a4h,b5h,c5v,d5h,f5h,a6h,b7h,c7v,d7h,e8v,h8h', 'b7 a7v', 1200, [0, 6], 'c7 h6 c6 h5 c7 h4 c6 h3 c7 g3 c6 g2 c7 g1']
-    await page.route('**/puzzles-walls/*.json', (r) => r.fulfill({ json: r.request().url().endsWith('index.json') ? { themes: ['decider', 'patience', 'way', 'behind', 'lastStand', 'jump', 'win3'], buckets: { 1200: 1 }, daily: 1, total: 1 } : [row] }))
+    await page.route('**/puzzles-walls/*.json', (r) => r.fulfill({ json: r.request().url().endsWith('index.json') ? { themes: ['decider', 'patience', 'way', 'behind', 'lastStand', 'jump', 'win3'], buckets: { 1200: 2 }, daily: 1, total: 2 } : [row, other] }))
     await page.goto(`${base}#/vuot-tuong/the-co/luyen`)
     await saw(page, 'Chỉ một nước giữ chắc phần thắng'); await page.locator('.wl.live').waitFor()
     await saw(page, '1 tường'); await saw(page, 'hết tường'); await shot(page, 'walls-puzzle')
     await build(page, 'c3h'); await saw(page, 'Chưa đúng')
+    await page.getByRole('button', { name: 'Gợi ý' }).click(); await saw(page, 'hãy đặt tường')
     assert.equal(await page.locator('[data-wall=c3h]').count(), 0)
     await build(page, 'a7v'); await saw(page, 'Đúng rồi'); await saw(page, 'bức tường quyết định')
     await page.getByRole('button', { name: 'Xem đoạn về đích' }).click(); await saw(page, 'tới đích'); await page.locator('.wl-seat.cheer[data-pawn=b]').waitFor({ timeout: 9000 }); await shot(page, 'walls-puzzle-end')
+    await page.getByRole('button', { name: 'Bài tiếp theo' }).click(); await saw(page, 'Chỉ một nước giữ chắc phần thắng'); await page.locator('.wl.live').waitFor()
     // Missed once, so it waits in the review queue; there the hint comes in words, then on the board.
     await page.goto(`${base}#/vuot-tuong/the-co/on-tap`); await page.locator('.wl.live').waitFor()
     await page.getByRole('button', { name: 'Gợi ý' }).click(); await saw(page, 'hãy đặt tường'); assert.equal(await page.locator('.wl-wall.hint').count(), 0)

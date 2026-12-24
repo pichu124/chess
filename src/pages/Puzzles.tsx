@@ -172,10 +172,11 @@ export function Rush({ minutes }: { minutes: 3 | 5 }) {
   }
   const start = async () => {
     alive.current = true
-    used.current = store.get().seen.slice(0, 500)
     level.current = START
     setLog([]); setOver(false); setError(''); setPuzzle(null); setLoading(true)
     const before = store.get().rush[field]
+    // Skip what came up lately, but never so much that a small collection has no easy puzzles left to start with.
+    used.current = store.get().seen.slice(0, Math.min(500, Math.ceil((await library.total().catch(() => 5000)) / 10)))
     await next()
     setLoading(false)
     // The clock starts once the first puzzle is on the board, not while it downloads.

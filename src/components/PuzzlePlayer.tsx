@@ -29,7 +29,9 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
   const [status, setStatus] = useState<PuzzleView['status']>('playing')
   const [hints, setHints] = useState(0)
   const [busy, setBusy] = useState(true)
-  const [more, setMore] = useState(0)
+  /** Moves shown after the solution, with the puzzle they belong to: the next puzzle must not start with them. */
+  const [ending, setEnding] = useState<{ of: PuzzleSession; n: number } | null>(null)
+  const more = ending && ending.of === session ? ending.n : 0
   const [, redraw] = useState(0)
   const settled = useRef<string | null>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -47,7 +49,7 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
   }
 
   useEffect(() => {
-    setStatus('playing'); setHints(0); setMore(0); setBusy(true)
+    setStatus('playing'); setHints(0); setEnding(null); setBusy(true)
     settled.current = null
     if (session) {
       session.moves = []; session.failed = false; session.solved = false
@@ -86,7 +88,7 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
     },
     nudge: hints && session.expected ? study.nudge?.(session.expected) ?? '' : '',
     playOn: session.puzzle.rest && !more && session.moves.length >= session.puzzle.moves.length ? () => {
-      const step = (n: number) => { setMore(n); play('move'); if (n < session.puzzle.rest!.length) later(420, () => step(n + 1)) }
+      const step = (n: number) => { setEnding({ of: session, n }); play('move'); if (n < session.puzzle.rest!.length) later(420, () => step(n + 1)) }
       look(); later(350, () => step(1))
     } : null,
   }
@@ -124,7 +126,7 @@ export function PuzzleStatus({ view, puzzle, delta }: { view: PuzzleView; puzzle
       <Buddy size={76} mood={({ playing: 'think', wrong: 'oops', solved: 'joy', shown: 'happy' } as const)[view.status]} />
       <div>
       {view.status === 'playing' && <><h2>{side} đi</h2><p>{view.nudge || (ask ?? `Tìm nước tốt nhất cho ${side}.`)}</p></>}
-      {view.status === 'wrong' && <><h2>Chưa đúng</h2><p>Thử nước khác, hoặc xem lời giải.</p></>}
+      {view.status === 'wrong' && <><h2>Chưa đúng</h2><p>{view.nudge || 'Thử nước khác, hoặc xem lời giải.'}</p></>}
       {view.status === 'solved' && <><h2>Đúng rồi</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
       {view.status === 'shown' && <><h2>Lời giải</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
       {view.playOn && <button className="link" onClick={view.playOn}>Xem đoạn về đích</button>}

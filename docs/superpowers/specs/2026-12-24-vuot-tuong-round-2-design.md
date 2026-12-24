@@ -15,7 +15,7 @@
 - First hint: walk or build. Second: the move.
 
 ## Analysis
-- The machine search can return its best few moves. Scores are in steps. The winning-chance curve is the one the other games use: fitted on 132 machine games of this game it came out nearly the same (`scripts/walls/curve.mjs`).
+- The machine search can return its best few moves. Scores are in steps to the goal, plus something for walls in hand and for having the move. The winning-chance curve is the one the other games use: fitted on 132 machine games of this game it came out nearly the same (`scripts/walls/curve.mjs`).
 - No opening names. A game can be copied as a move list and pasted back.
 
 ## Approaches

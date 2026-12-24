@@ -346,6 +346,7 @@ cg-board square.q-inaccuracy { box-shadow: inset 0 0 0 5px #b97a08; }
 .summary { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .summary th, .summary td { padding: .35rem .4rem; text-align: right; border-bottom: 1px solid var(--line); font-weight: 400; overflow-wrap: anywhere; }
 .summary th:first-child { text-align: left; }
+.summary td, .summary tbody tr:not(.acc) th { white-space: nowrap; }
 .summary thead th, .summary .acc > * { font-weight: 600; }
 .summary i { display: inline-block; min-width: 1.6rem; margin: 0; }
 

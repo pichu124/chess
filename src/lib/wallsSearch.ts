@@ -201,7 +201,7 @@ class Search {
       }
       now.sort((a, b) => b.score - a.score)
       // A half-finished depth still counts when it began with the old best move and found something better.
-      if (this.out) { if (!limits.all && now.length && now[0]!.m !== found[0]?.m) found = [now[0]!, ...found.filter((x) => x.m !== now[0]!.m)].slice(0, want); break }
+      if (this.out) { if (!limits.all && now.length && now[0]!.m !== found[0]?.m) found = [...now, ...found.filter((x) => x.score <= now.at(-1)!.score && !now.some((y) => y.m === x.m))].slice(0, want); break }
       found = now
       list = [...now.map((x) => x.m), ...list.filter((m) => !now.some((x) => x.m === m))]
       if (!every && found[0]!.score < 300 - WON) {
