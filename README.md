@@ -52,7 +52,7 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 
 - Bàn 9x9, mỗi bên một quân và 10 bức tường. Mỗi lượt đi một ô hoặc đặt một bức tường dài hai ô. Hai quân sát nhau thì được nhảy qua; vướng tường phía sau thì bước chéo. Không được bịt kín lối về đích của ai.
 - App thêm một luật: cùng một thế xuất hiện ba lần thì hòa, để ván không kéo dài mãi.
-- Máy chơi viết riêng trong `src/lib/wallsSearch.ts`, chạy ngay trên trình duyệt, không cần tải thêm. Năm mức được so bằng cách cho máy tự đấu: `node scripts/walls/calibrate.mjs`. Mức dưới thắng mức ngay trên khoảng 10 đến 30% số ván. Chưa đo với người chơi thật.
+- Máy chơi viết riêng trong `src/lib/wallsSearch.ts`, chạy ngay trên trình duyệt, không cần tải thêm. Năm mức được so bằng cách cho máy tự đấu: `node scripts/walls/calibrate.mjs`. Mức dưới thắng mức ngay trên khoảng 10 đến 20% số ván. Chưa đo với người chơi thật.
 - Luật dựa trên trò Quoridor của Mirko Marchesi (Gigamic). Tên, hình vẽ và lời hướng dẫn trong app là của riêng app.
 
 ## Nguồn và giấy phép

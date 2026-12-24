@@ -25,6 +25,13 @@ describe('Vượt Tường engine', () => {
     const engine = new WallsEngine(fake().open)
     for (const { value } of WALLS_LEVELS) expect(replayWalls(['e2']).moves()).toContain(await engine.play({ moves: ['e2'] }, value))
   })
+  it('heads straight for the goal once the race is decided, at every level, ahead or behind', async () => {
+    const engine = new WallsEngine(fake().open)
+    for (const { value } of WALLS_LEVELS) for (const fen of ['e6 a9 0 0 w -', 'e2 i3 0 0 w -', 'e5 b8 0 0 w d5h,f5h']) for (let i = 0; i < 6; i++) {
+      const before = replayWalls([], fen), after = replayWalls([await engine.play({ moves: [], fen }, value)], fen)
+      expect(after.distance('w'), `${value} ${fen}`).toBe(before.distance('w') - 1)
+    }
+  })
   it('answers in order and keeps one worker', async () => {
     const { open, log } = fake()
     const engine = new WallsEngine(open)
@@ -50,7 +57,7 @@ describe('Vượt Tường engine', () => {
     const engine = new WallsEngine(fake(() => mute).open, 20)
     await expect(engine.play({ moves: [] }, 3)).rejects.toThrow('did not answer')
     mute = false
-    expect(await engine.play({ moves: [] }, 5)).toBe('e2')
+    expect(replayWalls([]).moves()).toContain(await engine.play({ moves: [] }, 5))
     const broken = new WallsEngine(() => { throw new Error('no workers') })
     await expect(broken.play({ moves: [] }, 1)).rejects.toThrow('no workers')
   })

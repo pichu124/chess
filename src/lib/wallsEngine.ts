@@ -1,6 +1,6 @@
 import type { Position, SearchOptions, SearchResult } from './engine'
-import { chooseHumanMove } from './levels'
-import { wallsSetup } from './wallsLevels'
+import { pickWalls, wallsSetup } from './wallsLevels'
+import { replayWalls } from './walls'
 import type { Limits, Thought } from './wallsSearch'
 import type { Ask } from './wallsWorker'
 
@@ -43,9 +43,9 @@ export class WallsEngine {
   }
   search(pos: Position, { depth, signal }: SearchOptions): Promise<SearchResult> { return this.ask(pos, { depth, nodes: 60_000 }, signal) }
   async play(pos: Position, level: number, signal?: AbortSignal): Promise<string> {
-    const setup = wallsSetup(level)
-    const { best, lines } = await this.ask(pos, { depth: setup.depth, nodes: setup.nodes, all: setup.all }, signal)
-    return setup.temperature ? chooseHumanMove(lines, setup.temperature) : best
+    const setup = wallsSetup(level, pos.moves.length)
+    const now = replayWalls(pos.moves, pos.fen)
+    return pickWalls(await this.ask(pos, { depth: setup.depth, nodes: setup.nodes, all: setup.all }, signal), setup, now.left('w') + now.left('b'))
   }
   close() { this.port?.close(); this.port = null }
 }

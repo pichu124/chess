@@ -4,12 +4,11 @@
 // `racer` is a newcomer who only walks the shortest way and never builds a wall.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
-import { chooseHumanMove } from '../../src/lib/levels.ts'
 import { replayWalls } from '../../src/lib/walls.ts'
-import { wallsSetup } from '../../src/lib/wallsLevels.ts'
+import { pickWalls, wallsSetup } from '../../src/lib/wallsLevels.ts'
 import { think } from '../../src/lib/wallsSearch.ts'
 
-const setupOf = (s) => { if (s === 'racer') return { racer: true }; const [t, d, n] = s.split('/'); return d ? { temperature: +t, depth: +d, nodes: parseInt(n), all: n.endsWith('a') } : wallsSetup(+s) }
+const setupOf = (s, ply) => { if (s === 'racer') return { racer: true }; const [t, d, n] = s.split('/'); return d ? { temperature: +t, depth: +d, nodes: parseInt(n), all: n.endsWith('a') } : wallsSetup(+s, ply) }
 
 function playGame(a, b, aFirst) {
   const moves = []
@@ -19,11 +18,11 @@ function playGame(a, b, aFirst) {
   for (;;) {
     const pos = replayWalls(moves), end = pos.outcome()
     if (end || moves.length > 200) return { score: !end || end.result === '1/2-1/2' ? 0.5 : (end.result === '1-0') === aFirst ? 1 : 0, plies: moves.length, slow }
-    const s = setupOf((pos.turn() === 'w') === aFirst ? a : b), t = performance.now()
+    const s = setupOf((pos.turn() === 'w') === aFirst ? a : b, moves.length), t = performance.now()
     if (s.racer) { const d = (m) => { const n = replayWalls([...moves, m]); return n.distance(pos.turn()) }; moves.push(pos.steps().sort((x, y) => d(x) - d(y))[0]); continue }
-    const { best, lines } = think(moves, s)
+    const thought = think(moves, s)
     slow = Math.max(slow, performance.now() - t)
-    moves.push(s.temperature ? chooseHumanMove(lines, s.temperature) : best)
+    moves.push(pickWalls(thought, s, pos.left('w') + pos.left('b')))
   }
 }
 

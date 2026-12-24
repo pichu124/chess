@@ -58,7 +58,7 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
   const host = useRef<SVGSVGElement>(null)
   const fen = pos.fen()
   const [draft, setDraft] = useState<{ fen: string; wall: string } | null>(null)
-  const press = useRef<{ x: number; y: number; moved: boolean; fresh: boolean; drop: boolean } | null>(null)
+  const press = useRef<{ x: number; y: number; moved: boolean; fresh: boolean; step?: string } | null>(null)
   const turn = pos.turn(), flip = orientation === 'b'
   const mine = !!movable && (movable === 'both' || movable === turn) && !pos.isGameOver()
   const steps = mine ? pos.steps() : []
@@ -80,7 +80,7 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
   /** The lit cell under a point, leaving out its rim so a finger aimed at a gap never moves the pawn. */
   const stepAt = (px: number, py: number) => steps.find((s) => {
     const [x, y] = corner(s, flip)
-    return Math.abs(px + EDGE - x - CELL / 2) < CELL * .42 && Math.abs(py + EDGE - y - CELL / 2) < CELL * .42
+    return Math.abs(px + EDGE - x - CELL / 2) < CELL * .36 && Math.abs(py + EDGE - y - CELL / 2) < CELL * .36
   })
   const put = (w: string) => {
     setDraft({ fen, wall: w })
@@ -89,11 +89,10 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
   }
 
   const down = (e: React.PointerEvent) => {
-    if (!mine || e.button !== 0) return
+    if (!mine || e.button !== 0 || !e.isPrimary) return
     const [x, y] = point(e), step = stepAt(x, y)
-    if (step && !wall) return onMove?.(step)
     host.current!.setPointerCapture(e.pointerId)
-    press.current = { x, y, moved: false, fresh: false, drop: !!step }
+    press.current = { x, y, moved: false, fresh: false, step }
     if (step) return
     const at = wallAt(x, y)
     if (wall && at.slice(0, 2) === wall.slice(0, 2)) return
@@ -103,28 +102,33 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
   }
   const move = (e: React.PointerEvent) => {
     const p = press.current
-    if (!p || !wall) return
+    if (!p || !e.isPrimary) return
     const [x, y] = point(e)
     if (!p.moved && Math.hypot(x - p.x, y - p.y) < 3) return
     p.moved = true
+    if (!wall) return
     const at = wallAt(x, y, wall[2])
     if (at !== wall) put(at)
   }
-  const up = () => {
+  const up = (e: React.PointerEvent) => {
+    if (!e.isPrimary) return
     const p = press.current
     press.current = null
-    if (!p || p.moved || p.fresh || !wall) return
-    // A tap on a lit cell while a wall is being placed only puts the wall away.
-    if (p.drop) setDraft(null); else put(spin(wall))
+    if (!p || p.moved || p.fresh) return
+    // Moving waits for the finger to lift where it landed, so a slip or a scroll never plays a move.
+    // While a wall is being placed, a tap on a lit cell only puts the wall away.
+    if (!wall) { if (p.step) onMove?.(p.step) } else if (p.step) setDraft(null); else put(spin(wall))
   }
+  /** The browser took the gesture over to scroll the page. */
+  const cancel = () => { if (press.current?.fresh) setDraft(null); press.current = null }
 
   const standing = pos.walls(), latest = lastMove && isWall(lastMove) ? lastMove : null
   const cells = Object.entries(marks ?? {}).filter(([m]) => !isWall(m)), wallMarks = Object.entries(marks ?? {}).filter(([m]) => isWall(m))
   const from = lastMove && !isWall(lastMove) ? lastMove : null
   return (
     <div className="walls" role="group" aria-label={label ?? 'Bàn cờ Vượt Tường'}>
-      <svg ref={host} className={`board wl board-ground orientation-${flip ? 'black' : 'white'}${mine ? ' live' : ''}`} viewBox={WALLS_VIEW}
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null }}>
+      <svg ref={host} className={`board wl board-ground orientation-${flip ? 'black' : 'white'}${mine ? ' live' : ''}${wall ? ' placing' : ''}`} viewBox={WALLS_VIEW}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
         <WallsGround flip={flip} />
         {from && <rect className="wl-last" x={corner(from, flip)[0]} y={corner(from, flip)[1]} width={CELL} height={CELL} rx="1.5" />}
         {steps.map((s) => <g key={s} className={`wl-step${wall ? ' idle' : ''}`} data-step={s} transform={`translate(${corner(s, flip).join(' ')})`}><rect width={CELL} height={CELL} rx="1.5" /><circle cx={CELL / 2} cy={CELL / 2} r="1.5" /></g>)}
@@ -142,7 +146,7 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
           {why && <p role="status">{WHY[why]}</p>}
           <button className="btn" onClick={() => put(spin(wall))}>Xoay</button>
           <button className="btn" onClick={() => setDraft(null)}>Bỏ</button>
-          <button className="btn primary" disabled={!!why} onClick={() => onMove?.(wall)}>Đặt tường</button>
+          <button className="btn primary" disabled={!!why} onClick={() => { setDraft(null); onMove?.(wall) }}>Đặt tường</button>
         </> : mine && <p>{start ? <>Đích của bạn: hàng <strong className={`ink-${turn}`}>{turn === 'w' ? 'xanh' : 'cam'}</strong> phía {(turn === 'w') === !flip ? 'trên' : 'dưới'}. </> : null}Chạm ô sáng để đi, chạm khe giữa các ô để đặt tường.</p>}
       </div>
     </div>

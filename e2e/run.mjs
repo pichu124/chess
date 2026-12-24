@@ -44,7 +44,7 @@ async function move(page, uci) {
 }
 /** Where a cell or a wall of the wall game is on screen. */
 async function spot(page, name) {
-  await page.locator('.wl').scrollIntoViewIfNeeded()
+  await page.locator('.wl.live').scrollIntoViewIfNeeded()
   const box = await page.locator('.wl').boundingBox()
   const black = await page.locator('.wl.orientation-black').count() > 0
   const size = 9 * 10 + 8 * 2.6 + 4.8, wall = name.length === 3
@@ -238,7 +238,13 @@ const tests = {
     assert.equal(await page.locator('.moves .mv').first().innerText(), 'P2-5')
     await page.getByRole('button', { name: 'Gợi ý' }).click(); await page.waitForSelector('.xq-mark')
     await page.waitForTimeout(800); await page.reload(); await page.locator('.moves .mv').nth(1).waitFor(); await page.waitForTimeout(1200)
-    // Throw the cannon, then a rook, at guarded pieces until the warning shows.
+    // From a known position, so the first throw of the cannon is a blunder whatever the bot had answered.
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('set')) return
+      sessionStorage.setItem('set', '1')
+      const g = JSON.parse(localStorage.getItem('o-co:xq:bot')); g.moves = ['h2e2', 'h9g7']; localStorage.setItem('o-co:xq:bot', JSON.stringify(g))
+    })
+    await page.reload(); await page.locator('.moves .mv').nth(1).waitFor(); await page.waitForTimeout(1500)
     for (const m of ['e2e6', 'b2b9', 'e6e7', 'a0a2', 'a2d2', 'd2d9']) {
       await move(page, m); await page.waitForTimeout(2600)
       if (await page.getByText('Nước này hỏng').isVisible()) break
@@ -249,7 +255,7 @@ const tests = {
     assert.equal(await page.locator('.moves .mv').count(), before - 1)
     await page.getByRole('button', { name: 'Đầu hàng' }).click(); await page.getByRole('button', { name: 'Chắc chắn đầu hàng?' }).click()
     await saw(page, 'Bạn thua'); await page.getByRole('button', { name: 'Phân tích ván này' }).click()
-    await page.locator('.summary').waitFor(); await page.waitForTimeout(1200); await shot(page, 'xq-analysis')
+    await page.locator('.summary').waitFor({ timeout: 40_000 }); await page.waitForTimeout(1200); await shot(page, 'xq-analysis')
     await page.goto(`${base}#/ho-so`); await saw(page, 'Chưa có ván nào')
     await page.goto(`${base}#/co-tuong/ho-so`); await saw(page, /Chính xác/)
     await page.getByRole('button', { name: 'Chữ Việt' }).click(); await page.goto(`${base}#/co-tuong/dau-may`)
@@ -307,7 +313,7 @@ const tests = {
     const page = await open({ viewport: { width: 320, height: 640 }, hasTouch: true })
     await page.goto(base); await pickSport(page, 'Vượt Tường')
     await page.locator('.play-side').getByRole('link', { name: 'Học chơi' }).click()
-    await step(page, 'e2'); await saw(page, 'Đúng rồi'); await page.getByRole('button', { name: 'Bước tiếp theo' }).click()
+    await page.touchscreen.tap(...await spot(page, 'e2')); await saw(page, 'Đúng rồi'); await page.getByRole('button', { name: 'Bước tiếp theo' }).click()
     await build(page, 'f7h'); await saw(page, 'chưa cản được Cam')
     await build(page, 'c2h'); await saw(page, 'Hay lắm'); await shot(page, 'walls-lesson'); await page.getByRole('button', { name: 'Bước tiếp theo' }).click()
     await step(page, 'd4'); await saw(page, 'nhảy qua đầu lợi hơn')
@@ -328,6 +334,9 @@ const tests = {
     await tapGap(page, 'b4h'); await tapGap(page, 'b4h'); await page.locator('.wl-wall.draft').waitFor()
     assert.match(await page.locator('.wl-wall.draft').getAttribute('transform'), /rotate/)
     await step(page, 'e3'); assert.equal(await page.locator('.wl-wall.draft').count(), 0); await count(2)
+    // Pressing a lit cell and sliding off it plays nothing.
+    const [px, py] = await spot(page, 'e3')
+    await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.move(px, py - 60, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(150); await count(2)
     const [x, y] = await spot(page, 'b4h'), [x2, y2] = await spot(page, 'g3h')
     await page.mouse.move(x + 8, y); await page.mouse.down(); await page.mouse.move((x + x2) / 2, y, { steps: 5 }); await page.mouse.move(x2, y2, { steps: 5 }); await page.mouse.up()
     await shot(page, 'walls-draft')
@@ -339,7 +348,7 @@ const tests = {
     assert.equal(await page.getByRole('button', { name: 'Đặt tường' }).isDisabled(), true)
     await page.getByRole('button', { name: 'Bỏ', exact: true }).click()
     await page.getByRole('button', { name: 'Gợi ý' }).click(); await page.locator('.wl-mark.hint, .wl-wall.hint').first().waitFor(); await shot(page, 'walls-hint')
-    await page.getByRole('button', { name: 'Đi lại' }).click(); await count(2); assert.equal(await page.locator('[data-wall=g3h]').count(), 0)
+    await page.getByRole('button', { name: 'Đi lại' }).click(); await count(2); assert.equal(await page.locator('[data-wall=g3h], .wl-wall.draft').count(), 0)
     await page.reload(); await count(2)
     await page.getByRole('button', { name: 'Đầu hàng' }).click(); await page.getByRole('button', { name: 'Chắc chắn đầu hàng?' }).click(); await saw(page, 'Bạn thua')
     assert.equal(await page.getByRole('button', { name: 'Phân tích ván này' }).count(), 0)

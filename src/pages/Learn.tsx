@@ -42,7 +42,7 @@ const STEPS: Step[] = [
     title: 'Luôn chừa một lối', fen: 'e3 a9 9 10 w a8v', mark: 'a7h',
     task: 'Quân Cam đang ở góc. Thử đặt tường vào chỗ đang sáng để nhốt Cam lại xem sao.',
     refused: 'Không được! Tường có thể làm đường dài ra, nhưng không bao giờ được bịt kín lối về đích của ai.',
-    judge: () => ({ ok: false, text: 'Nước này đúng luật. Nhưng hãy thử chỗ đang sáng, dưới chân Cam.' }),
+    judge: () => ({ ok: false, text: 'Nước này đúng luật. Nhưng hãy thử đúng chỗ đang sáng.' }),
   },
 ]
 
@@ -79,7 +79,7 @@ export function Learn() {
         </div>
         {done && !last && <button className="btn primary big" onClick={() => open(at + 1)}>Bước tiếp theo</button>}
         {done && last && <>
-          <p>Vậy là bạn đã biết chơi rồi!</p>
+          <p>Vậy là bạn đã biết chơi rồi! Còn một luật nhỏ: cùng một thế lặp lại ba lần thì ván hòa.</p>
           <a className="btn primary big" href={href('/dau-may')}>Đấu ván đầu với máy</a>
           <a className="btn" href={href('/ban-be')}>Rủ bạn bè chơi</a>
         </>}

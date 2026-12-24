@@ -40,4 +40,4 @@
 - [x] `Sport` gains `puzzles: boolean`, `levels: {value, label}[] | null`, `Extra` for the player bar.
 
 ### Task 5: Whole
-- [ ] Browser scenarios: lesson, bot game with a wall, hint, undo, resume; room to the finish on a phone; stray addresses; no sideways scroll at 320px. All earlier scenarios pass. Fresh reviewer. README. Ask before publishing.
+- [x] Browser scenarios: lesson, bot game with a wall, hint, undo, resume; room to the finish on a phone; stray addresses; no sideways scroll at 320px. All earlier scenarios pass. Fresh reviewer. README. Ask before publishing.
