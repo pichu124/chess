@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { Four, SEATS, type Seat, replayFour } from '../src/lib/walls4'
+import { FOUR_LEVELS, thinkFour } from '../src/lib/walls4Bot'
+
+const RUN = ['e2', 'b5', 'e8', 'h5', 'e3', 'c5', 'e7', 'g5', 'e4', 'c6', 'd7', 'g4', 'e5', 'c7', 'd6', 'g3', 'e6', 'c8', 'd5', 'g2', 'e7', 'c9', 'd4', 'f2']
+describe('the machine for four', () => {
+  it('steps home when it can, at every level', () => {
+    const moves = [...RUN, 'e8', 'd9', 'd3', 'e2']
+    for (const { value } of FOUR_LEVELS) expect(thinkFour(moves, 0, value, () => 0.99)).toBe('e9')
+  })
+  it('stops someone about to win when it is the last who can', () => {
+    // Xanh steps home next, and Hồng is the one before.
+    const moves = [...RUN, 'e8', 'd9', 'd3']
+    for (let i = 0; i < 10; i++) {
+      const p = replayFour([...moves, thinkFour(moves, 0, 3)])
+      expect(p.distance(0)).toBeGreaterThan(1)
+    }
+  })
+  it('plays whole games by the rules, also when someone leaves', () => {
+    for (const { value } of FOUR_LEVELS) for (const first of value === 3 ? [1] : SEATS) {
+      const pos = new Four(first as Seat), log: string[] = []
+      while (!pos.isGameOver() && log.length < (value === 3 ? 60 : 260)) {
+        const m = log.length === 9 && !pos.gone(3) ? '-3' : thinkFour(log, first as Seat, value)
+        pos.move(m); log.push(m)
+      }
+      expect(log.length).toBeGreaterThan(20)
+    }
+  })
+})

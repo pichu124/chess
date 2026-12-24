@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { type Sport, SPORTS, useSport } from '../lib/sport'
-import { Runner } from './WallsBoard'
+import { Runner } from './Garden'
 import { PieceFace } from './XiangqiBoard'
 
 function SportIcon({ id }: { id: Sport['id'] }) {
