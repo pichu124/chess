@@ -29,7 +29,10 @@ create index if not exists four_rooms_created_at on private.four_rooms (created_
 alter table private.four_rooms enable row level security;
 
 create or replace function private.four_seat(r private.four_rooms, p_token uuid) returns integer
-language sql immutable set search_path = '' as $$ select array_position(r.tokens, p_token) - 1 $$;
+language sql immutable set search_path = '' as $$
+  -- Without the check, no token at all would match the empty token of a machine's seat.
+  select case when p_token is not null then array_position(r.tokens, p_token) - 1 end
+$$;
 
 -- Everything a player may see. Tokens never leave the database.
 create or replace function private.four_view(r private.four_rooms, p_token uuid) returns jsonb
@@ -197,13 +200,14 @@ begin
 end $$;
 
 -- Another game with the same settings: the first to ask opens the room, the others join it. Returns that new room.
+-- Whoever finds that game already finished opens the next one.
 create or replace function public.four_again(p_id text, p_token uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r private.four_rooms := private.four_locked(p_id); me integer := private.four_seat(r, p_token); fresh private.four_rooms;
 begin
   if me is null then raise exception 'NOT_A_PLAYER'; end if;
   if r.status <> 'over' then return private.four_view(r, p_token); end if;
-  if r.next_id is not null and exists (select 1 from private.four_rooms where id = r.next_id) then
+  if r.next_id is not null and exists (select 1 from private.four_rooms where id = r.next_id and (status <> 'over' or p_token = any (tokens))) then
     return public.four_join(r.next_id, p_token, r.names[me + 1]);
   end if;
   fresh := private.four_new(p_token, r.names[me + 1], r.turn_ms, r.level);

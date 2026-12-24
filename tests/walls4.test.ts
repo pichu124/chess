@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Four, PASS, SEATS, type Seat, legalFour, replayFour } from '../src/lib/walls4'
+import { codeIn, isFourId, rebase } from '../src/lib/online4'
 import { cellAt } from '../src/lib/walls'
 
 /** Sets pawns down by hand, for positions that take long to reach. */
@@ -107,5 +108,25 @@ describe('Vượt Tường for four', () => {
       }
       expect(legalFour(log, (g % 4) as Seat)).toEqual(log)
     }
+  })
+})
+
+describe('rooms for four, in the browser', () => {
+  it('keeps our move when someone else leaves, and drops it when the turn is gone', () => {
+    const mine = { ply: 1, move: 'b5' }
+    expect(rebase(mine, ['e2'], 0, 1)).toBe(mine)
+    expect(rebase(mine, [], 0, 1)).toBe(mine)
+    expect(rebase(mine, ['e2', '-3'], 0, 1)).toEqual({ ply: 2, move: 'b5' })
+    expect(rebase(mine, ['e2', '-1'], 0, 1)).toBeNull()
+    expect(rebase(mine, ['e2', 'a4'], 0, 1)).toBeNull()
+    // Sent when it was already somebody else's turn, or never legal.
+    expect(rebase({ ply: 2, move: 'c5' }, ['e2', 'b5'], 0, 1)).toBeNull()
+    expect(rebase({ ply: 1, move: 'd5' }, ['e2'], 0, 1)).toBeNull()
+  })
+  it('finds the code in a link or in what someone typed', () => {
+    expect(codeIn('https://x.io/chess/#/vuot-tuong/phong/4abcdefgh')).toBe('4abcdefgh')
+    expect(codeIn(' 4ABCDEFGH ')).toBe('4abcdefgh'); expect(codeIn('#/co-tuong/phong/abcdefgh/')).toBe('abcdefgh')
+    expect(codeIn('xabcdefgh')).toBeNull(); expect(codeIn('abc')).toBeNull()
+    expect([isFourId('4abcdefgh'), isFourId('4abcdefg')]).toEqual([true, false])
   })
 })

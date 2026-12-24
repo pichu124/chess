@@ -127,6 +127,20 @@ describe('rooms for four', () => {
     expect(await again(id, A)).toMatchObject({ id: next.id, seat: 2, names: ['Bình', '', 'An', ''] })
     await expect(again(id, C)).rejects.toThrow('NOT_A_PLAYER')
   })
+  it('gives nobody a seat without a token, not even an empty one', async () => {
+    const id = await running(1), none = null as unknown as string
+    expect((await state(id, null)).seat).toBeNull()
+    for (const ask of [move(id, none, 0, 'b5'), move(id, none, 0, 'b5', 'goal', true), leave(id, none), start(id, none), again(id, none)]) await expect(ask).rejects.toThrow('NOT_A_PLAYER')
+    expect((await state(id)).moves).toEqual([])
+  })
+  it('opens a further room when the next game was played without someone', async () => {
+    const id = await running(); await move(id, A, 0, 'e2', 'goal')
+    const next = await again(id, A); await start(next.id)
+    await expect(again(id, B)).rejects.toThrow('ROOM_STARTED')
+    await leave(next.id, A)
+    const third = await again(id, B)
+    expect(third).toMatchObject({ status: 'waiting', seat: 0 }); expect(third.id).not.toBe(next.id)
+  })
   it('checks its input, limits how fast rooms are made and keeps the table closed', async () => {
     for (const args of [[null, 30, 1], [A, 5, 1], [A, 30, 9]] as const) await expect(call('create($1,$2,$3,$4)', [args[0], '', args[1], args[2]])).rejects.toThrow('BAD_INPUT')
     await expect(db.query('select * from private.four_rooms')).rejects.toThrow('permission denied')

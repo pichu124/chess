@@ -28,11 +28,12 @@ export const codeIn = (text: string) => /(?:^|[^a-z0-9])(4[a-z0-9]{8}|[a-z0-9]{8
 
 /** Someone else may leave while our move is on its way. It still counts, as long as the board allows it. */
 export function rebase(pending: { ply: number; move: string }, moves: readonly string[], first: Seat, me: Seat): { ply: number; move: string } | null {
-  if (moves.length <= pending.ply) return pending
   if (!moves.slice(pending.ply).every((m) => m[0] === '-')) return null
+  // An older answer than the one we moved on.
+  if (moves.length < pending.ply) return pending
   try {
     if (replayFour(moves, first).turn() !== me) return null
     replayFour([...moves, pending.move], first)
-    return { ...pending, ply: moves.length }
+    return moves.length === pending.ply ? pending : { ...pending, ply: moves.length }
   } catch { return null }
 }

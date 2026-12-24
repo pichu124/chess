@@ -111,7 +111,12 @@ const tests = {
     await page.evaluate(() => {
       localStorage.setItem('o-co:walls:four', JSON.stringify({ level: 1, me: 1, turnMs: 30000, id: 'x', first: 1, moves: ['b5', 'e8', 'i6', 'e2', 'c5', 'e9', 'i7', 'e1', 'd5', 'e8', 'i6', 'e2', 'e5', 'e9', 'i7', 'e1', 'f5', 'e8', 'i6', 'e2', 'g5', 'e9', 'i7', 'e1', 'h5', 'e8', 'i6', 'e2'] }))
     })
-    await page.reload(); await live(page); await step(page, 'i5')
+    // Time runs out while a finger is still down: the step the app takes counts, the late finger does nothing.
+    await page.reload(); await live(page)
+    const press = await spot(page, 'h4'); await page.clock.install(); await page.reload(); await live(page)
+    await page.mouse.move(...press); await page.mouse.down(); await page.clock.runFor(31_000)
+    await page.mouse.up(); await saw(page, 'Bạn thắng!'); assert.deepEqual(page.problems, [])
+    await page.evaluate(() => 0)
     await saw(page, 'Bạn thắng!'); await shot(page, 'four-won')
     await page.getByRole('button', { name: 'Chơi ván nữa' }).click()
     await page.locator('.four-moves, .quiet').first().waitFor()
@@ -135,7 +140,8 @@ const tests = {
     // The board is set so that Chi, on the left edge, is to move.
     const put = async (moves, side, first = 0) => { await fake.admin(`update private.four_rooms set moves = $2, side = $3, first = $4, turn_at = now(), version = version + 5, lapses = '{0,0,0,0}' where id = $1`, [id, moves, side, first]) }
     await put(['e2'], 1)
-    await live(chi); await build(chi, 'd3v')
+    // Whoever really started, wait until the new position has arrived.
+    await chi.getByRole('button', { name: 'Xanh: e2', exact: true }).waitFor(); await live(chi); await build(chi, 'd3v')
     await an.locator('[data-wall="d3v"]').waitFor(); await live(ba); await step(ba, 'e8')
     // The machine in the last seat answers by itself, then it is An's turn.
     await live(an); assert.equal(await an.locator('.four-moves li').count(), 4); await shot(an, 'four-room')

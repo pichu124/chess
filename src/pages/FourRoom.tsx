@@ -62,8 +62,10 @@ function useFour(id: string) {
         const { moves, first } = latest.current
         try { accept(await moveFour(id, moves.slice(0, pending.ply), first, pending.move)); return }
         catch (e) {
+          // Only the network is worth trying again; a move the rules refuse never gets better.
+          if (!(e instanceof RoomError)) return setPending(null)
           fail(e)
-          if (e instanceof RoomError && !e.retry) return
+          if (!e.retry) return
           await new Promise((r) => setTimeout(r, 1500))
         }
       }
@@ -176,7 +178,7 @@ function RoomView({ id }: { id: string }) {
         clock={!over && live && s.people[s.side] ? { ms: s.turnMs - s.elapsedMs, since: room.at } : null} onMove={(m) => { setView(null); setPending({ ply: moves.length, move: m }) }} />
       <aside className="play-side">
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván cờ vẫn được giữ.</p>}
-        {broken && <p className="notice bad">Một máy gửi nước không hợp lệ. Cả nhóm tải lại trang để tiếp tục.</p>}
+        {broken && <div className="notice bad"><p>Có một nước đi không hợp lệ nên ván này không tiếp tục được.</p><a className="btn" href={href('/ban-be/4')}>Tạo phòng mới</a></div>}
         {over && (
           <div className="status solved" aria-live="polite">
             <Buddy size={76} mood={result?.winner === me && me !== null ? 'joy' : me !== null && result?.winner != null ? 'oops' : 'happy'} />
@@ -187,7 +189,7 @@ function RoomView({ id }: { id: string }) {
                 {s.nextId && <p>Có người đã mở ván mới.</p>}
                 <div className="row"><button className="btn primary" disabled={busy} onClick={again}>{s.nextId ? 'Vào ván mới' : 'Chơi ván nữa'}</button></div>
               </>}
-              {error && <p role="alert">{error}</p>}
+              {error && <><p role="alert">{error}</p><a className="btn" href={href('/ban-be/4')}>Tạo phòng mới</a></>}
             </div>
           </div>
         )}

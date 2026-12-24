@@ -108,7 +108,7 @@ export interface GardenProps {
 export function Garden({ id, quarter, four, pawns, walls, steps, mine, wallProblem, lastMove, marks = {}, onMove, onRefuse, label, children }: GardenProps) {
   const host = useRef<SVGSVGElement>(null)
   const [draft, setDraft] = useState<{ id: string; wall: string } | null>(null)
-  const press = useRef<{ x: number; y: number; moved: boolean; fresh: boolean; step?: string } | null>(null)
+  const press = useRef<{ x: number; y: number; moved: boolean; fresh: boolean; id: string; step?: string } | null>(null)
   const wall = mine && draft?.id === id ? draft.wall : null
   const why = wall && wallProblem(wall)
   // How the pawns got here from the position shown before: a step, or a jump the one in between ducks under.
@@ -153,7 +153,7 @@ export function Garden({ id, quarter, four, pawns, walls, steps, mine, wallProbl
     if (!mine || e.button !== 0 || !e.isPrimary) return
     const [x, y] = point(e), step = stepAt(x, y)
     host.current!.setPointerCapture(e.pointerId)
-    press.current = { x, y, moved: false, fresh: false, step }
+    press.current = { x, y, moved: false, fresh: false, id, step }
     if (step) return
     const at = wallAt(x, y)
     if (wall && at.slice(0, 2) === wall.slice(0, 2)) return
@@ -175,7 +175,8 @@ export function Garden({ id, quarter, four, pawns, walls, steps, mine, wallProbl
     if (!e.isPrimary) return
     const p = press.current
     press.current = null
-    if (!p || p.moved || p.fresh) return
+    // The turn may have run out between pressing and lifting.
+    if (!p || p.moved || p.fresh || !mine || p.id !== id) return
     // Moving waits for the finger to lift where it landed, so a slip or a scroll never plays a move.
     // While a wall is being placed, a tap on a lit cell only puts the wall away.
     if (!wall) { if (p.step) onMove?.(p.step) } else if (p.step) setDraft(null); else put(spin(wall))
