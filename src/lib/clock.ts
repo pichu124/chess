@@ -1,5 +1,5 @@
 import type { Chess } from 'chess.js'
-import { type Color, type Outcome, opposite, winFor } from './game'
+import { type Color, type Outcome, opposite, winFor } from './game.ts'
 
 export interface TimeControl { base: number; inc: number }
 /** Remaining milliseconds per side as of `since`; `running` is the side whose time is falling. */

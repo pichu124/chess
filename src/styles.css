@@ -156,7 +156,7 @@ cg-board square.q-inaccuracy { box-shadow: inset 0 0 0 5px #b97a08; }
 .xq-grid, .xq-arrows { position: absolute; inset: 0; width: 100%; height: 100%; }
 .xq-grid path, .xq-grid rect { fill: none; stroke: #8d5423; stroke-width: .42; stroke-linecap: square; }
 .xq-grid .xq-frame { stroke-width: .9; } .xq-grid .xq-river { fill: #b9dcd0; stroke: none; } .xq-grid .xq-spots { stroke-width: .5; }
-.xq-bank { fill: #3d7a6d; font: 700 5.4px var(--display); }
+.xq-bank { fill: #5b978a; font: 600 4.4px var(--display); }
 .xq-piece, .xq i { position: absolute; width: calc(100% / 9); aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; }
 .xq-piece { padding: .35%; transition: left .18s ease-out, top .18s ease-out; z-index: 2; }
 .xq-piece svg, .xq-sample svg, .sport-icon svg { display: block; width: 100%; height: 100%; overflow: visible; }

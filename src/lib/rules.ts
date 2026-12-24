@@ -1,7 +1,7 @@
 import type { Chess, Move } from 'chess.js'
-import { timeoutOutcome } from './clock'
-import { type Color, type Outcome, START_FEN, isPlayableFen, opposite, outcomeOf, playUci, replay, winFor } from './game'
-import { XQ_START, Xiangqi, type XqType, replayXq } from './xiangqi'
+import { timeoutOutcome } from './clock.ts'
+import { type Color, type Outcome, START_FEN, isPlayableFen, opposite, outcomeOf, playUci, replay, winFor } from './game.ts'
+import { XQ_START, Xiangqi, type XqType, replayXq } from './xiangqi.ts'
 
 /** What every screen needs from a position, whichever game it belongs to. */
 export interface Pos {

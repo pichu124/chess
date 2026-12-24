@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { type PuzzleIndex, type PuzzleRow, PuzzleSession, decodePuzzle } from '../src/lib/puzzles'
-import { THEMES } from '../src/lib/text'
+import { xiangqiRules } from '../src/lib/rules'
+import { THEMES, XQ_THEMES } from '../src/lib/text'
 
 const read = <T,>(n: string) => JSON.parse(readFileSync(`public/puzzles/${n}.json`, 'utf8')) as T
 const index = read<PuzzleIndex>('index')
@@ -25,6 +26,33 @@ describe('puzzle library', () => {
       let r = s.tryMove(s.expected!)
       while (r === 'continue') { s.reply(); r = s.tryMove(s.expected!) }
       expect(r, p.id).toBe('solved')
+    }
+  }, 20_000)
+})
+
+describe('xiangqi puzzle library', () => {
+  const xq = <T,>(n: string) => JSON.parse(readFileSync(`public/puzzles-xq/${n}.json`, 'utf8')) as T
+  const idx = xq<PuzzleIndex>('index')
+  const list = Object.keys(idx.buckets).flatMap((b) => xq<PuzzleRow[]>(b).map((r) => decodePuzzle(r, idx.themes)))
+  const days = xq<PuzzleRow[]>('daily').map((r) => decodePuzzle(r, idx.themes))
+  it('matches its index and has no gaps between ratings', () => {
+    expect(list).toHaveLength(idx.total)
+    expect(days).toHaveLength(idx.daily)
+    expect(new Set(list.map((p) => p.id)).size).toBe(list.length)
+    for (let r = 500; r <= 2600; r += 100) expect(idx.buckets[r], `band ${r}`).toBeGreaterThan(80)
+  })
+  it('has enough for every theme on the menu', () => {
+    for (const t of XQ_THEMES) expect(list.filter((p) => p.themes.includes(t.id)).length, t.name).toBeGreaterThan(90)
+  })
+  it('can be solved by playing the stored solution, and mates are mates', () => {
+    for (const p of [...days, ...list.filter((_, i) => i % 12 === 0)]) {
+      const s = new PuzzleSession(p, xiangqiRules)
+      s.start()
+      let r = s.tryMove(s.expected!)
+      while (r === 'continue') { s.reply(); r = s.tryMove(s.expected!) }
+      expect(r, p.id).toBe('solved')
+      const end = xiangqiRules.replay(p.moves, p.fen)
+      expect(end.isGameOver(), p.id).toBe(p.themes.some((t) => t.startsWith('mateIn')) || !p.themes.includes('winPiece'))
     }
   }, 20_000)
 })
