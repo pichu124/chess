@@ -11,6 +11,8 @@ const WHY: Record<WallProblem, string> = {
 }
 const spin = (wall: string) => wall.slice(0, 2) + (wall[2] === 'h' ? 'v' : 'h')
 
+const apart = (a: string, b: string) => Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) + Math.abs(a.charCodeAt(1) - b.charCodeAt(1))
+
 /** Column and row of a cell's top left corner on screen. */
 const corner = (cell: string, flip: boolean) => {
   const x = cell.charCodeAt(0) - 97, y = Number(cell[1]) - 1
@@ -83,10 +85,11 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
     const was = seen.current.cells, how: Partial<Record<Color, string>> = {}
     const moved = (['w', 'b'] as const).filter((c) => was[c] !== cellsNow[c])
     if (moved.length === 1) {
-      const c = moved[0]!, a = was[c], b = cellsNow[c]
-      const far = Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) + Math.abs(a.charCodeAt(1) - b.charCodeAt(1)) > 1
-      how[c] = far ? 'jump' : 'hop'
-      if (far) how[c === 'w' ? 'b' : 'w'] = 'duck'
+      const c = moved[0]!, rival = c === 'w' ? 'b' : 'w'
+      const far = apart(was[c], cellsNow[c])
+      if (far === 1) how[c] = 'hop'
+      // Skipping through the move list also moves a pawn far, with nobody to jump over.
+      else if (far === 2 && apart(was[c], cellsNow[rival]) === 1) { how[c] = 'jump'; how[rival] = 'duck' }
     }
     seen.current = { fen, cells: cellsNow, how }
   }

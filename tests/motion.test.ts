@@ -44,12 +44,17 @@ describe('what a xiangqi move shows', () => {
 describe('captured pieces', () => {
   it('lists what each side has taken, strongest first', () => {
     const pos = chessRules.replay(['e2e4', 'd7d5', 'e4d5', 'd8d5', 'b1c3', 'd5g2', 'f1g2'])
-    expect(chessRules.taken!(pos, 'w')).toEqual(['q', 'p']); expect(chessRules.taken!(pos, 'b')).toEqual(['p', 'p'])
+    expect(chessRules.taken!(pos).w).toEqual(['q', 'p']); expect(chessRules.taken!(pos).b).toEqual(['p', 'p'])
     const xq = xiangqiRules.replay(['h2e2', 'h9g7', 'e2e6', 'g7e6'])
-    expect(xiangqiRules.taken!(xq, 'w')).toEqual(['p']); expect(xiangqiRules.taken!(xq, 'b')).toEqual(['c'])
+    expect(xiangqiRules.taken!(xq).w).toEqual(['p']); expect(xiangqiRules.taken!(xq).b).toEqual(['c'])
     expect(wallsRules.taken).toBeUndefined()
   })
+  it('keeps pieces of one kind together', () => {
+    const moves = 'b1c3 b8c6 c3d5 c6d4 d5e7 d4e2 e7c8 e2c1 c8a7 c1a2 g1f3 g8f6 f3e5 f6e4 e5d7 e4d2 d7f8 d2f1'.split(' ')
+    const { w } = chessRules.taken!(chessRules.replay(moves))
+    expect(w).toEqual([...w].sort((a, b) => 'qrbnp'.indexOf(a) - 'qrbnp'.indexOf(b)))
+  })
   it('counts a pawn taken in passing and a promoted piece as what it was on the board', () => {
-    expect(chessRules.taken!(chessRules.replay(['e2e4', 'a7a6', 'e4e5', 'd7d5', 'e5d6']), 'w')).toEqual(['p'])
+    expect(chessRules.taken!(chessRules.replay(['e2e4', 'a7a6', 'e4e5', 'd7d5', 'e5d6'])).w).toEqual(['p'])
   })
 })

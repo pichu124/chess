@@ -1,5 +1,6 @@
 // Drives the built app in Chromium: puzzles, bot, analysis, and a two-player room.
 // Usage: npm run e2e [folder for screenshots]
+import { Chess } from 'chess.js'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mkdtempSync } from 'node:fs'
@@ -259,6 +260,31 @@ const tests = {
     await still.goto(`${base}#/co-tuong/dau-may`); await still.locator('.xq').waitFor(); await at(still, 6); await at(still, 7)
     assert.equal(await css(still, '.xq-gone', 'opacity'), '0'); assert.equal(await css(still, '.xq-piece.fly svg', 'animationName'), 'none')
     assert.deepEqual(still.problems, [])
+    return page
+  },
+  async 'crowded bars: long names, a clock and many captures fit a small phone'() {
+    // The same greedy game every time: take whenever possible, until both sides hold a long list.
+    const chess = new Chess(), won = { w: 0, b: 0 }
+    for (let i = 0; i < 200 && (Math.min(won.w, won.b) < 11 || i % 2); i++) {
+      const all = chess.moves({ verbose: true }), takes = all.filter((m) => m.captured && m.captured !== 'q'), from = takes.length ? takes : all
+      const m = from[(i * 7) % from.length]
+      if (m.captured) won[m.color]++
+      chess.move(m)
+    }
+    assert.ok(Math.min(won.w, won.b) >= 9 && !chess.isGameOver(), `the game must be long enough: ${JSON.stringify(won)}`)
+    const moves = chess.history({ verbose: true }).map((m) => m.lan)
+    const page = await open({ viewport: { width: 320, height: 568 }, hasTouch: true })
+    await page.goto(base)
+    await page.evaluate((moves) => localStorage.setItem('o-co:bot', JSON.stringify({ id: 'c', level: 1200, me: 'w', moves, clock: { w: 6e5, b: 6e5, inc: 0, running: 'w', since: 0 }, outcome: null, base: 600, inc: 0, training: false })), moves)
+    await page.goto(`${base}#/dau-may`); await page.locator('.player .clock').first().waitFor()
+    await page.locator('.player-name strong').evaluateAll((all) => all.forEach((el) => { el.firstChild.data = 'Nguyễn Hoàng Bảo Trâm Anh' }))
+    await shot(page, 'crowded')
+    assert.equal(await wide(page), false, 'no sideways scroll')
+    for (const bar of await page.locator('.player').all()) {
+      const clock = await bar.locator('.clock').boundingBox(), last = await bar.locator('.taken b').last().boundingBox()
+      assert.ok(last.x + last.width <= clock.x + 1, 'captured pieces stop before the clock')
+      assert.ok((await bar.boundingBox()).height < 70, 'one line for the name, one for the pieces')
+    }
     return page
   },
   async 'xiangqi bot: loads after isolating, plays, hints, warns, undoes, resumes, analyses'() {

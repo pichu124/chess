@@ -33,7 +33,7 @@ export function PlayerBar({ name, note, clock, face, extra, active }: { name: st
   return (
     <div className={`player${active ? ' active' : ''}`}>
       {face}
-      <div className="player-mid"><div className="player-name"><strong>{name}</strong>{note && <span>{note}</span>}</div>{extra}</div>
+      <div className="player-mid"><div className="player-name"><strong title={name}>{name}</strong>{note && <span>{note}</span>}</div>{extra}</div>
       {clock && <ClockFace {...clock} />}
     </div>
   )

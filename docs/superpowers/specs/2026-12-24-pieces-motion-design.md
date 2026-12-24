@@ -17,4 +17,4 @@ Approved from an interactive preview ("bộ tròn"). Goal: the three games look 
 - [x] `src/lib/xqMotion.ts` (`follow(before, pos, nextId, dropped)`) with tests; XiangqiBoard, PieceFace
 - [x] WallsBoard: Runner, bricks, motion; styles
 - [x] PlayerBar: captured pieces, turn, mascot; chess frame
-- [ ] Unit, browser scenarios (including reduced motion), phone screenshots, review
+- [x] Unit, browser scenarios (including reduced motion), phone screenshots, review

@@ -37,11 +37,14 @@ export interface Rules {
   isPlayableFen(fen: string): boolean
   legalCount(pos: Pos): number
   lastMove(pos: Pos): LastMove | null
-  /** Types of the pieces a side has captured, strongest first; absent where nothing is captured. */
-  taken?(pos: Pos, by: Color): string[]
+  /** Types of the pieces each side has captured, strongest first; absent where nothing is captured. */
+  taken?(pos: Pos): Record<Color, string[]>
 }
 
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+
+/** Equal values are kept apart by type, so each kind of piece stays together. */
+const strongest = (value: Record<string, number>) => (a: string, b: string) => value[b]! - value[a]! || a.localeCompare(b)
 
 function isSacrifice(chess: Chess, move: Move): boolean {
   const moved = VALUE[move.promotion ?? move.piece]
@@ -61,7 +64,12 @@ export const chessRules: Rules = {
   outcomeOf: (p) => outcomeOf(p as Chess),
   timeoutOutcome: (p, loser) => timeoutOutcome(p as Chess, loser),
   legalCount: (p) => (p as Chess).moves().length,
-  taken: (p, by) => (p as Chess).history({ verbose: true }).flatMap((m) => (m.color === by && m.captured ? [m.captured] : [])).sort((a, b) => VALUE[b] - VALUE[a]),
+  taken(p) {
+    const out: Record<Color, string[]> = { w: [], b: [] }
+    for (const m of (p as Chess).history({ verbose: true })) if (m.captured) out[m.color].push(m.captured)
+    out.w.sort(strongest(VALUE)); out.b.sort(strongest(VALUE))
+    return out
+  },
   lastMove(p) {
     const chess = p as Chess
     const m = chess.history({ verbose: true }).at(-1)
@@ -84,7 +92,7 @@ export const xiangqiRules: Rules = {
   },
   isPlayableFen(fen) { try { return new Xiangqi(fen).isPlayable() } catch { return false } },
   legalCount: (p) => (p as Xiangqi).moves().length,
-  taken: (p, by) => (p as Xiangqi).taken(by).sort((a, b) => XQ_VALUE[b] - XQ_VALUE[a]),
+  taken: (p) => ({ w: (p as Xiangqi).taken('w').sort(strongest(XQ_VALUE)), b: (p as Xiangqi).taken('b').sort(strongest(XQ_VALUE)) }),
   lastMove(p) {
     const pos = p as Xiangqi
     const m = pos.last()
