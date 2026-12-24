@@ -1,6 +1,7 @@
 import { type SupabaseClient, createClient } from '@supabase/supabase-js'
 import type { Color, EndReason, Result } from './game'
 import { type Rules, chessRules } from './rules'
+import type { Said } from './says'
 
 export interface RoomState {
   id: string; baseMs: number; incMs: number; white: string; black: string; moves: string[]
@@ -9,6 +10,9 @@ export interface RoomState {
   drawOffer: Color | null; rematchOffer: Color | null; nextId: string | null
   version: number; seat: Color | null; free: Color | null
   sport: Rules['id']
+  says?: Said[]
+  /** The same for the same two people in every room. Null for anyone watching. */
+  pair?: string | null
 }
 export type RoomAction = 'resign' | 'draw' | 'decline' | 'timeout' | 'rematch'
 
@@ -71,6 +75,9 @@ export const sendMove = (id: string, ply: number, move: string, result: Result |
 export const roomAction = (id: string, action: RoomAction, bare = false) =>
   rpc('room_action', { p_id: id, p_token: seatToken(), p_action: action, p_bare: bare })
 
+/** Says a ready-made phrase, in a room for two or for four. */
+export const sayIn = <T,>(id: string, code: number) => rpc<T>('say', { p_id: id, p_token: seatToken(), p_code: code })
+
 /** Calls back when the room changes; `onLink` reports whether live updates are working. */
 export function watchRoom(id: string, onChange: () => void, onLink: (live: boolean) => void): () => void {
   const channel = supabase().channel(`room:${id}`).on('broadcast', { event: 'changed' }, onChange)
@@ -92,4 +99,6 @@ export function legalPrefix(moves: readonly string[], rules: Rules = chessRules)
 /** An older answer can arrive after a newer one; keep the newest. */
 export const newer = <T extends { id: string; version: number }>(a: T | null, b: T) => (a && a.id === b.id && a.version > b.version ? a : b)
 
+/** The address for people who only want to watch: it never offers a seat. */
+export const watchPath = (path: string) => `${path}/xem`
 export const roomLink = (path: string) => `${window.location.href.split('#')[0]}#${path}`

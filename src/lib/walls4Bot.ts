@@ -29,7 +29,10 @@ const SPREAD = 1.1
 class Look {
   private maps = [0, 1, 2, 3].map(() => new Uint8Array(81))
   readonly y: Yard
-  constructor(y: Yard) { this.y = y }
+  private readonly teams: boolean
+  constructor(y: Yard, teams = false) { this.y = y; this.teams = teams }
+  /** What counts for `s`: one's own chance, and in two against two the partner's as well. */
+  private good(c: number[], s: number) { return this.teams ? c[s]! + c[(s + 2) % 4]! : c[s]! }
 
   /** Everyone's chance of winning, or null when someone has no way left. */
   chances(): number[] | null {
@@ -43,7 +46,8 @@ class Look {
       // Turns until home, counting whose move it is. Walls in hand are left out: valuing them made it hoard them and lose.
       w[s] = Math.exp(-(d + wait * 0.25) / SPREAD); sum += w[s]!; wait++
     }
-    return w.map((x) => x / sum)
+    // With a partner far ahead every move looks as good as won: a little for each step keeps both pawns coming home.
+    return this.teams ? w.map((x, s) => (y.out[s] ? 0 : x / sum - 0.01 * this.maps[s]![y.cell[s]!]!)) : w.map((x) => x / sum)
   }
   /** Walls across the shortest ways of the others, and next to walls there. */
   private walls(): M[] {
@@ -86,7 +90,7 @@ class Look {
       if (now) list.push({ m, now })
     }
     if (!list.length) list.push(...this.anything())
-    return list.sort((a, b) => b.now[me]! - a.now[me]!)
+    return list.sort((a, b) => this.good(b.now, me) - this.good(a.now, me))
   }
   private anything() {
     const y = this.y
@@ -107,16 +111,16 @@ class Look {
     for (const { m, now } of this.ranked().slice(0, width)) {
       let v = now
       if (depth > 1 && now[me] !== 1) { const undo = this.play(m); v = this.value(depth - 1, width); undo() }
-      if (!best || v[me]! > best[me]!) best = v
+      if (!best || this.good(v, me) > this.good(best, me)) best = v
     }
     return best!
   }
   best(setup: FourSetup, random: () => number): M {
     const me = this.y.side
-    let list = this.ranked().map(({ m, now }) => ({ m, v: now[me]! }))
+    let list = this.ranked().map(({ m, now }) => ({ m, v: this.good(now, me) }))
     if (list[0]!.v === 1 || list.length === 1) return list[0]!.m
     if (setup.depth > 1) {
-      list = list.slice(0, setup.width * 2).map(({ m }) => { const undo = this.play(m), v = this.value(setup.depth - 1, setup.width)[me]!; undo(); return { m, v } }).sort((a, b) => b.v - a.v)
+      list = list.slice(0, setup.width * 2).map(({ m }) => { const undo = this.play(m), v = this.good(this.value(setup.depth - 1, setup.width), me); undo(); return { m, v } }).sort((a, b) => b.v - a.v)
     }
     // Nearly equal moves are chosen between by chance; far worse ones never.
     const weights = list.map((x) => Math.exp((x.v - list[0]!.v) / setup.slack))
@@ -126,7 +130,7 @@ class Look {
   }
 }
 
-export function thinkFour(moves: readonly string[], first: Seat, level: number, random: () => number = Math.random): string {
+export function thinkFour(moves: readonly string[], first: Seat, level: number, random: () => number = Math.random, teams = false): string {
   const pos = replayFour(moves, first)
-  return nameOf(new Look(pos.yard).best(SETUP[level] ?? SETUP[2]!, random))
+  return nameOf(new Look(pos.yard, teams).best(SETUP[level] ?? SETUP[2]!, random))
 }

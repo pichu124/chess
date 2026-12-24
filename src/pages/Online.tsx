@@ -1,15 +1,18 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Buddy } from '../components/Buddy'
 import { TableSize } from '../components/FourTable'
+import { Friendships } from '../components/Friendships'
+import { Talk, useTalk } from '../components/Talk'
 import { Choice, ConfirmButton, MoveList, PlayerBar } from '../components/bits'
 import { type Color, opposite, winFor } from '../lib/game'
-import { type RoomAction, RoomError, createRoom, joinRoom, legalPrefix, onlineReady, roomAction, roomLink, roomState, sendMove } from '../lib/online'
+import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legalPrefix, onlineReady, roomAction, roomLink, roomState, sayIn, sendMove, watchPath } from '../lib/online'
+import { friendsOf, tally } from '../lib/friends'
 import { codeIn, isFourId } from '../lib/online4'
 import { WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
 import type { Rules } from '../lib/rules'
 import { play } from '../lib/sound'
 import { SPORTS, reasonText, titleOf, useNav, useSport } from '../lib/sport'
-import { store as settings, useSettings } from '../lib/store'
+import { store as settings, useEveryGame, useSettings } from '../lib/store'
 import { TIME_CONTROLS } from '../lib/text'
 import { useSync } from '../lib/useSync'
 
@@ -20,7 +23,7 @@ export function NameField() {
   return <label className="field">Tên của bạn<input maxLength={24} value={name} placeholder="Ví dụ: Bình" onChange={(e) => settings.update(() => ({ name: e.target.value }))} /></label>
 }
 
-export function Invite({ path, text, quiet }: { path: string; text: string; quiet?: boolean }) {
+export function Invite({ path, text, quiet, label = 'Gửi link mời' }: { path: string; text: string; quiet?: boolean; label?: string }) {
   const [copied, setCopied] = useState(false)
   const link = roomLink(path)
   const share = () => {
@@ -29,8 +32,15 @@ export function Invite({ path, text, quiet }: { path: string; text: string; quie
   }
   return <>
     <input className="link-box" readOnly value={link} aria-label="Link mời" onFocus={(e) => e.target.select()} />
-    <button className={quiet ? 'btn' : 'btn primary big'} onClick={share}>{copied ? 'Đã chép link' : 'Gửi link mời'}</button>
+    <button className={quiet ? 'btn' : 'btn primary big'} onClick={share}>{copied ? 'Đã chép link' : label}</button>
   </>
+}
+
+/** For those already playing: a link that only lets people watch. */
+export function WatchLink({ path, called }: { path: string; called: string }) {
+  const [open, setOpen] = useState(false)
+  if (!open) return <div className="row"><button className="btn" onClick={() => setOpen(true)}>Mời người xem</button></div>
+  return <div className="panel watch"><p>Ai mở link này cũng xem được ván, nhưng không đi được nước nào.</p><Invite quiet path={watchPath(path)} text={`Vào xem ván ${called} của mình`} label="Gửi link xem" /></div>
 }
 
 /** What every page for playing with friends has: the way back to a running game, and a place for a code. */
@@ -52,7 +62,7 @@ export function FriendsPage({ children }: { children: ReactNode }) {
   const enter = () => {
     const id = codeIn(code)
     if (!id) return setWrong(true)
-    goTo(`${isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? sport).path}/phong/${id}`)
+    goTo(`${isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? sport).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
   }
   return (
     <div className="page narrow setup">
@@ -63,6 +73,7 @@ export function FriendsPage({ children }: { children: ReactNode }) {
         <button className="btn" disabled={!code.trim()}>Vào phòng</button>
       </form>
       {wrong && <p className="notice bad" role="alert">Mã phòng gồm 8 hoặc 9 chữ và số.</p>}
+      <Friendships limit={3} />
     </div>
   )
 }
@@ -128,12 +139,12 @@ function useRoom(id: string, rules: Rules) {
   return { room, fatal, offline, pending, setPending, accept, act }
 }
 
-export function Room({ id }: { id: string }) {
+export function Room({ id, watch }: { id: string; watch: boolean }) {
   if (!onlineReady) return <Friends />
-  return <RoomView key={id} id={id} />
+  return <RoomView key={id} id={id} watch={watch} />
 }
 
-function RoomView({ id }: { id: string }) {
+function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const sport = useSport()
   const { rules, store, sides, Board, Extra } = sport
   const { go, href, replace } = useNav()
@@ -142,6 +153,8 @@ function RoomView({ id }: { id: string }) {
   const [joining, setJoining] = useState(false)
   const [joinError, setJoinError] = useState('')
   const s = room?.s
+  const says = useTalk(s?.says, s?.seat ?? null)
+  const games = useEveryGame()
   const count = useRef<number | null>(null)
 
   const key = s?.moves.join(' ') ?? ''
@@ -177,12 +190,12 @@ function RoomView({ id }: { id: string }) {
     if (s?.status !== 'over' || (s.sport ?? 'chess') !== sport.id || !s.seat || !s.result || !s.reason || s.reason === 'aborted') return
     if (store.get().games.some((g) => g.id === s.id)) return
     play('end')
-    store.recordGame({ id: s.id, at: new Date().toISOString(), kind: 'friend', moves: received, white: s.white || sides.w, black: s.black || sides.b, me: s.seat, result: s.result, reason: s.reason, rated: false })
+    store.recordGame({ id: s.id, at: new Date().toISOString(), kind: 'friend', moves: received, white: s.white || sides.w, black: s.black || sides.b, me: s.seat, result: s.result, reason: s.reason, rated: false, ...(s.pair ? { pair: s.pair } : {}) })
   }, [s?.status])
-  useEffect(() => { if (s?.nextId && s.seat) replace(`/phong/${s.nextId}`) }, [s?.nextId])
+  useEffect(() => { if (s?.nextId) replace(`/phong/${s.nextId}${s.seat ? '' : '/xem'}`) }, [s?.nextId])
   // Remember an unfinished game so the Friends page can lead back to it.
   const other = s && (s.sport ?? 'chess') !== sport.id ? SPORTS[s.sport] : null
-  useEffect(() => { if (other) replaceWith(`${other.path}/phong/${id}`) }, [other])
+  useEffect(() => { if (other) replaceWith(`${other.path}/phong/${id}${watch ? '/xem' : ''}`) }, [other])
   const mine = !!s?.seat && s.status !== 'over' && !other
   useEffect(() => {
     const here = `${sport.path}/phong/${id}`
@@ -204,6 +217,16 @@ function RoomView({ id }: { id: string }) {
         <p>Ván sẽ bắt đầu ngay khi người kia vào. Bạn cầm quân {sides[s.seat]}, {clockText}.</p>
         <Invite path={`${sport.path}/phong/${id}`} text={`Vào đánh với mình một ván ${sport.called}`} />
         <p className="quiet">Mã phòng: <strong>{id}</strong>. Giữ trang này mở để chờ.</p>
+        {offline && <p className="notice bad">Mất kết nối. Đang thử lại.</p>}
+      </div>
+    )
+  }
+  if (s.status === 'waiting' && watch) {
+    return (
+      <div className="page narrow">
+        <Buddy size={112} mood="think" />
+        <h1>Ván chưa bắt đầu</h1>
+        <p>{s.white || s.black || 'Chủ phòng'} đang chờ người chơi cùng. Khi hai bên vào bàn, ván sẽ tự hiện ra ở đây.</p>
         {offline && <p className="notice bad">Mất kết nối. Đang thử lại.</p>}
       </div>
     )
@@ -231,10 +254,11 @@ function RoomView({ id }: { id: string }) {
   const top = opposite(bottom)
   const nameOf = (c: Color) => (c === 'w' ? s.white : s.black) || sides[c]
   const over = s.status === 'over'
+  const friend = me && s.pair ? friendsOf(...games).find((f) => f.key === s.pair) : undefined
   const ply = view ?? moves.length
   const live = ply === moves.length
   const shown = live ? chess : rules.replay(moves.slice(0, ply))
-  const bar = (c: Color) => <PlayerBar active={!over && turn === c} extra={<Extra chess={shown} color={c} />} face={<Buddy size={40} rival={c !== bottom} />} name={nameOf(c)} note={c === me ? 'bạn' : undefined} clock={time(c)} />
+  const bar = (c: Color) => <PlayerBar active={!over && turn === c} extra={<Extra chess={shown} color={c} />} face={<Buddy size={40} rival={c !== bottom} />} name={nameOf(c)} note={c === me ? 'bạn' : undefined} clock={time(c)} say={says[c]} />
 
   return (
     <div className="play">
@@ -247,13 +271,14 @@ function RoomView({ id }: { id: string }) {
       <aside className="play-side">
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván cờ vẫn được giữ.</p>}
         {broken && <p className="notice bad">Máy bên kia gửi một nước không hợp lệ. Hai bên tải lại trang để tiếp tục.</p>}
-        {!me && <p className="notice">Bạn đang xem. Phòng này đã đủ hai người.</p>}
+        {!me && <p className="notice">{watch ? 'Bạn đang xem ván này.' : 'Bạn đang xem. Phòng này đã đủ hai người.'}</p>}
         {over && s.result && s.reason && (
           <div className="status solved" aria-live="polite">
             <Buddy size={76} mood={me && s.result === winFor(me) ? 'joy' : me && s.result === winFor(opposite(me)) ? 'oops' : 'happy'} />
             <div>
             <h2>{titleOf(sport, s.result, s.reason, me)}</h2>
             <p>Kết thúc do {reasonText(sport, s.reason)}.</p>
+            {friend && friend.won + friend.lost + friend.drawn > 1 && <p>Bạn với {nameOf(opposite(me!))}: {tally(friend)}.</p>}
             {me && (
               <div className="row">
                 <button className="btn primary" disabled={s.rematchOffer === me} onClick={() => void act('rematch')}>
@@ -272,6 +297,7 @@ function RoomView({ id }: { id: string }) {
             <div className="row"><button className="btn primary" onClick={() => void act('draw')}>Đồng ý hòa</button><button className="btn" onClick={() => void act('decline')}>Từ chối</button></div>
           </div>
         )}
+        {me && <Talk onSay={(c) => sayIn<RoomState>(id, c).then(accept)} />}
         <MoveList sans={sans} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
         {!live && <button className="btn" onClick={() => setView(null)}>Về thế hiện tại</button>}
         {!over && me && (
@@ -281,6 +307,7 @@ function RoomView({ id }: { id: string }) {
               : <ConfirmButton confirm="Chắc chắn đầu hàng?" onConfirm={() => void act('resign')}>Đầu hàng</ConfirmButton>}
           </div>
         )}
+        {!over && me && <WatchLink path={`${sport.path}/phong/${id}`} called={sport.called} />}
       </aside>
     </div>
   )

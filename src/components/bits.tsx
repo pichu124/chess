@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Quality } from '../lib/analysis'
 import { formatClock } from '../lib/clock'
 import { Buddy } from './Buddy'
+import { Bubble } from './Talk'
 import { useSport } from '../lib/sport'
 import { QUALITY } from '../lib/text'
 import { CaroPaper } from './CaroBoard'
@@ -31,11 +32,11 @@ export function EmptyBoard({ children }: { children?: ReactNode }) {
 }
 
 /** `active` marks the side to move. */
-export function PlayerBar({ name, note, clock, face, extra, active }: { name: string; note?: string; clock?: Ticking | null; face: ReactNode; extra: ReactNode; active: boolean }) {
+export function PlayerBar({ name, note, clock, face, extra, active, say }: { name: string; note?: string; clock?: Ticking | null; face: ReactNode; extra: ReactNode; active: boolean; say?: number }) {
   return (
     <div className={`player${active ? ' active' : ''}`}>
       {face}
-      <div className="player-mid"><div className="player-name"><strong title={name}>{name}</strong>{note && <span>{note}</span>}</div>{extra}</div>
+      <div className="player-mid"><div className="player-name"><strong title={name}>{name}</strong>{note && <span>{note}</span>}</div>{extra}<Bubble code={say} /></div>
       {clock && <ClockFace {...clock} />}
     </div>
   )

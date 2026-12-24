@@ -73,6 +73,14 @@ async function warned(page, uci) {
   await page.waitForTimeout(400)
   return page.getByText('Nước này hỏng').isVisible()
 }
+/** Where a cell of the caro paper is on screen; row 1 is at the bottom for everyone. */
+async function ink(page, cell) {
+  await page.locator('.ca.board-ground').scrollIntoViewIfNeeded()
+  const box = await page.locator('.ca.board-ground').boundingBox(), size = 158.4
+  return [box.x + ((6 + (cell.charCodeAt(0) - 97) * 10 + 5) / size) * box.width, box.y + ((2.4 + (15 - Number(cell.slice(1))) * 10 + 5) / size) * box.height]
+}
+const pen = async (page, cell) => page.mouse.click(...await ink(page, cell))
+const stone = (page, cell) => page.locator(`[data-stone="${cell}"]`).waitFor()
 const pickSport = async (page, name) => { await page.getByRole('button', { name: /^Đổi môn/ }).click(); await page.locator('#sport-list').getByRole('button', { name }).click() }
 const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
 const shot = (page, name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
@@ -165,6 +173,75 @@ const tests = {
     await ba.getByRole('button', { name: 'Rời phòng' }).click(); await ba.getByRole('button', { name: 'Chắc chắn rời phòng?' }).click()
     await saw(ba, 'Chơi 4 người với bạn bè'); await an.getByRole('button', { name: 'Bắt đầu luôn với 3 máy' }).waitFor()
     assert.deepEqual([...ba.problems, ...chi.problems], [])
+    return an
+  },
+  async 'caro with a friend: phrases, someone watching, five in a row, the record, a rematch to follow'() {
+    const [a, b, c] = await Promise.all([open(), open({ viewport: { width: 390, height: 844 }, hasTouch: true }), open()])
+    await a.goto(`${base}#/co-caro/ban-be`); await a.getByLabel('Tên của bạn').fill('An')
+    await a.getByRole('button', { name: 'X', exact: true }).click(); await a.getByRole('button', { name: 'Tạo phòng' }).click()
+    const link = await a.getByLabel('Link mời').inputValue(), id = link.split('/').pop()
+    // Someone with the link for watching never gets a seat, not even while one is free.
+    await c.goto(`${link}/xem`); await saw(c, 'Ván chưa bắt đầu'); assert.equal(await c.getByRole('button', { name: 'Vào chơi' }).count(), 0)
+    await b.goto(link); await saw(b, 'An mời bạn chơi cờ caro'); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Vào chơi' }).click()
+    await saw(a, 'Bình'); await saw(c, 'Bạn đang xem ván này')
+    await pen(a, 'h8'); await stone(b, 'h8'); await stone(c, 'h8')
+    // A finger pencils the mark in first, the button plays it.
+    await b.touchscreen.tap(...await ink(b, 'h9')); await b.locator('[data-draft="h9"]').waitFor(); assert.equal(await b.locator('[data-stone="h9"]').count(), 0)
+    await b.getByRole('button', { name: 'Đánh ô h9' }).click(); await stone(a, 'h9')
+    await a.getByRole('button', { name: 'Nói một câu' }).click(); await a.getByRole('button', { name: 'Nhanh lên nào!' }).click()
+    for (const page of [a, b, c]) await page.locator('.bubble').getByText('Nhanh lên nào!').waitFor()
+    assert.equal(await wide(b), false); await shot(b, 'caro-room-phone')
+    await b.getByRole('button', { name: 'Nói một câu' }).click(); await b.getByLabel('Ẩn câu nói của người khác').check(); await b.getByRole('button', { name: 'Mặt cười to' }).click()
+    await a.locator('.bubble.face').waitFor(); await b.locator('.bubble.face').waitFor(); await shot(a, 'caro-room')
+    await a.waitForFunction(() => !document.querySelector('.bubble'), null, { timeout: 9000 })
+    assert.equal(await c.getByRole('button', { name: 'Nói một câu' }).count(), 0)
+    await a.getByRole('button', { name: 'Mời người xem' }).click(); assert.equal(await a.locator('.link-box').inputValue(), `${link}/xem`)
+    for (const [x, o] of [['i8', 'i9'], ['j8', 'j9'], ['k8', 'k9']]) { await pen(a, x); await stone(b, x); await b.touchscreen.tap(...await ink(b, o)); await b.getByRole('button', { name: `Đánh ô ${o}` }).click(); await stone(a, o) }
+    await pen(a, 'l8'); await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await saw(c, 'X thắng'); await shot(c, 'caro-won')
+    await a.getByRole('button', { name: /^Đấu lại/ }).click(); await b.getByRole('button', { name: 'Nhận lời đấu lại' }).click()
+    for (const page of [a, b, c]) await page.waitForFunction((id) => !location.href.includes(id), id)
+    assert.match(c.url(), /\/xem$/); await saw(c, 'Bạn đang xem ván này')
+    await pen(b, 'h8'); await stone(a, 'h8'); await pen(a, 'a1'); await stone(b, 'a1')
+    await b.getByRole('button', { name: 'Đầu hàng' }).click(); await b.getByRole('button', { name: 'Chắc chắn đầu hàng?' }).click()
+    await saw(a, 'Bạn với Bình: 2 thắng, 0 thua')
+    await a.goto(`${base}#/ho-so`); await saw(a, 'Bạn với bạn bè'); await saw(a, '2 thắng, 0 thua'); await shot(a, 'friends-record')
+    await b.goto(`${base}#/co-caro/ban-be`); await saw(b, '0 thắng, 2 thua')
+    assert.deepEqual([...b.problems, ...c.problems], [])
+    return a
+  },
+  async 'walls for four: two against two in a room, choosing partners, one leaves, watching, looking back'() {
+    const [an, ba, chi, xem] = await Promise.all([open(), open({ viewport: { width: 390, height: 844 } }), open(), open({ viewport: { width: 390, height: 844 } })])
+    await an.goto(`${base}#/vuot-tuong/ban-be/4`); await an.getByLabel('Tên của bạn').fill('An'); await an.getByRole('button', { name: '2 đấu 2' }).click(); await saw(an, 'Đồng đội ngồi đối diện')
+    await an.getByRole('button', { name: 'Tạo phòng' }).click()
+    const link = await an.getByLabel('Link mời').inputValue(), id = link.split('/').pop()
+    await xem.goto(`${link}/xem`); await saw(xem, 'Ván chưa bắt đầu')
+    for (const [page, name] of [[ba, 'Ba'], [chi, 'Chi']]) { await page.goto(link); await page.getByLabel('Tên của bạn').fill(name); await page.getByRole('button', { name: 'Vào phòng' }).click(); await saw(page, 'Đang chờ An') }
+    // Ba sits across from An. An takes Chi for a partner by changing places with Ba.
+    await an.locator('.chairs .filled').nth(2).waitFor(); await an.evaluate(() => scrollTo(0, 0)); await shot(an, 'teams-lobby'); await shot(ba, 'teams-lobby-phone'); assert.equal(await wide(ba), false)
+    await chi.locator('[data-chair="3"]').getByRole('button', { name: 'Ngồi đây' }).click(); await saw(chi, 'bạn')
+    await an.locator('[data-chair="3"]').getByText('Chi').waitFor(); await an.locator('[data-chair="2"]').getByRole('button', { name: 'Đổi chỗ' }).click()
+    await an.locator('[data-chair="0"]').getByText('Ba').waitFor(); await an.locator('[data-chair="1"]').getByRole('button', { name: 'Ngồi đây' }).click()
+    await an.locator('[data-chair="1"]').getByText('An', { exact: true }).waitFor()
+    await an.getByRole('button', { name: 'Bắt đầu luôn với 1 máy' }).click()
+    await chi.locator('[data-place="1"]').getByText('đồng đội').waitFor(); await xem.locator('.places').waitFor(); assert.equal(await xem.getByText('đồng đội').count(), 0)
+    const put = async (moves, side, first = 0) => { await fake.admin(`update private.four_rooms set moves = $2, side = $3, first = $4, turn_at = now(), version = version + 5 where id = $1`, [id, moves, side, first]) }
+    await put(['e2', 'b5', 'e8', 'h5'], 0)
+    await an.getByRole('button', { name: 'Hồng: h5', exact: true }).waitFor()
+    // Ba leaves; a machine plays on in that seat and everybody stays in the game.
+    await ba.getByRole('button', { name: 'Rời ván', exact: true }).click(); await ba.getByRole('button', { name: 'Chắc chắn rời ván?' }).click()
+    await live(an); assert.equal(await an.locator('.wl-pawn, [data-pawn]').count() > 0, true); assert.equal(await an.locator('[data-pawn="w"]').count(), 1); await shot(an, 'teams-room')
+    await an.getByRole('button', { name: 'Nói một câu' }).click(); await an.getByRole('button', { name: 'Hay quá!' }).click(); await chi.locator('.bubble').waitFor(); await xem.locator('.bubble').waitFor()
+    // Chi, not An, steps home: both win.
+    await put(['e2', 'a6', 'e8', 'h5', 'e1', 'a7', 'e9', 'g5', 'e2', 'a6', 'e8', 'f5', 'e1', 'a7', 'e9', 'e5', 'e2', 'a6', 'e8', 'd5', 'e1', 'a7', 'e9', 'c5', 'e2', 'a6', 'e8', 'b5', 'e1', 'a7', 'e9'], 3)
+    await chi.locator('[data-step="a5"]').waitFor(); await step(chi, 'a5')
+    await saw(chi, 'Đội bạn thắng!'); await saw(an, 'Đội bạn thắng!'); await saw(xem, 'Chi và An thắng')
+    await an.getByRole('link', { name: 'Xem lại ván' }).click(); await saw(an, 'Ván 2 đấu 2 ngày')
+    await an.getByRole('button', { name: 'Tiến một nước' }).click(); await an.keyboard.press('ArrowRight'); assert.equal(await an.locator('.four-moves [aria-current]').innerText(), 'a6')
+    await an.getByRole('button', { name: 'Về cuối ván' }).click(); await shot(an, 'four-replay')
+    await an.goto(`${base}#/vuot-tuong/ho-so`); await an.locator('.games.fours a').click(); await saw(an, 'Đội bạn thắng!')
+    await chi.getByRole('button', { name: 'Chơi ván nữa' }).click(); await chi.locator('[data-chair="3"].filled').waitFor()
+    await xem.getByRole('link', { name: 'Xem ván tiếp theo' }).click(); await saw(xem, 'Ván chưa bắt đầu')
+    assert.deepEqual([...ba.problems, ...chi.problems, ...xem.problems], [])
     return an
   },
   async 'puzzle: wrong move, retry, solve, review queue'() {

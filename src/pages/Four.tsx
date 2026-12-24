@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Buddy } from '../components/Buddy'
 import { Choice, ConfirmButton } from '../components/bits'
-import { FourMoves, FourTable, SEAT_NAMES, TableSize } from '../components/FourTable'
+import { FourMoves, FourTable, SEAT_NAMES, Sides, TableSize } from '../components/FourTable'
 import { play } from '../lib/sound'
 import { useNav } from '../lib/sport'
-import { type FourOutcome, SEATS, type Seat, replayFour } from '../lib/walls4'
+import { wallsStore } from '../lib/store'
+import { type FourOutcome, SEATS, type Seat, partner, replayFour, wonBy } from '../lib/walls4'
 import { FOUR_LEVELS } from '../lib/walls4Bot'
 import { askFour } from '../lib/walls4Engine'
 
-interface Config { level: number; me: Seat; turnMs: number }
+interface Config { level: number; me: Seat; turnMs: number; teams?: boolean }
 interface Game extends Config { id: string; first: Seat; moves: string[] }
 
 export const TURN_TIMES = [{ value: 30, label: '30 giây' }, { value: 60, label: '1 phút' }, { value: 120, label: '2 phút' }]
 export const anySeat = () => Math.floor(Math.random() * 4) as Seat
-export const fourTitle = (o: FourOutcome, me: Seat | null, names: string[]) => (o.winner === null ? 'Ván hòa' : o.winner === me ? 'Bạn thắng!' : `${names[o.winner]} thắng`)
+export const fourTitle = (o: FourOutcome, me: Seat | null, names: string[], teams = false) => (o.winner === null ? 'Ván hòa'
+  : wonBy(o.winner, me, teams) ? (teams ? 'Đội bạn thắng!' : 'Bạn thắng!') : teams ? `${names[o.winner]} và ${names[partner(o.winner)]} thắng` : `${names[o.winner]} thắng`)
 export const fourReason = (o: FourOutcome) => ({ goal: 'Về đích trước.', last: 'Những người khác đã rời ván.', threefold: 'Cùng một thế lặp lại ba lần.' })[o.reason]
 
 const KEY = 'o-co:walls:four'
@@ -29,6 +31,10 @@ const begin = (c: Config): Game => ({ ...c, id: `${Date.now()}`, first: anySeat(
 /** One person against three machines. */
 export function FourBot() {
   const [game, setGame] = useState<Game | null>(load)
+  useEffect(() => {
+    const o = game && replayFour(game.moves, game.first).outcome()
+    if (game && o) wallsStore.recordFour({ ...o, id: game.id, at: new Date().toISOString(), kind: 'bot', moves: game.moves, first: game.first, me: game.me, names: SEATS.map((s) => (s === game.me ? 'Bạn' : `Máy ${SEAT_NAMES[s]}`)), teams: !!game.teams })
+  }, [game])
   useEffect(() => { save(game && replayFour(game.moves, game.first).isGameOver() ? null : game) }, [game])
   if (!game) return <Setup onStart={(c) => setGame(begin(c))} />
   return <Playing key={game.id} game={game} setGame={setGame} />
@@ -38,21 +44,23 @@ function Setup({ onStart }: { onStart: (c: Config) => void }) {
   const [level, setLevel] = useState(1)
   const [me, setMe] = useState<Seat | -1>(-1)
   const [time, setTime] = useState(0)
+  const [teams, setTeams] = useState(false)
   return (
     <div className="page narrow setup">
-      <h1>Đấu với ba máy</h1>
+      <h1>{teams ? 'Cùng một máy đấu hai máy' : 'Đấu với ba máy'}</h1>
       <TableSize four page="dau-may" />
       <p>Bốn quân, bốn phía. Ai chạm mép đối diện trước thì thắng. Mỗi người có 5 bức tường.</p>
+      <Sides value={teams} onChange={setTeams} />
       <Choice label="Sức của máy" value={level} onChange={setLevel} options={FOUR_LEVELS} />
       <Choice label="Bạn cầm quân" value={me} onChange={setMe} options={[...SEATS.map((s) => ({ value: s as Seat | -1, label: SEAT_NAMES[s] as string })), { value: -1, label: 'Ngẫu nhiên' }]} />
       <Choice label="Thời gian mỗi lượt" value={time} onChange={setTime} options={[{ value: 0, label: 'Không giới hạn' }, ...TURN_TIMES]} />
-      <button className="btn primary big" onClick={() => onStart({ level, me: me < 0 ? anySeat() : me as Seat, turnMs: time * 1000 })}>Bắt đầu ván</button>
+      <button className="btn primary big" onClick={() => onStart({ level, me: me < 0 ? anySeat() : me as Seat, turnMs: time * 1000, teams })}>Bắt đầu ván</button>
     </div>
   )
 }
 
 function Playing({ game, setGame }: { game: Game; setGame: (g: Game | null) => void }) {
-  const { moves, first, me, level, turnMs } = game
+  const { moves, first, me, level, turnMs, teams = false } = game
   const { href } = useNav()
   const [view, setView] = useState<number | null>(null)
   /** Turns in a row the person let run out; after two the game waits for them. */
@@ -73,7 +81,7 @@ function Playing({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
     if (o || myTurn || paused) return
     let alive = true
     const wait = new Promise((r) => setTimeout(r, 650 + Math.random() * 450))
-    void Promise.all([askFour(moves, first, level), wait]).then(([m]) => { if (alive) apply(m) })
+    void Promise.all([askFour(moves, first, level, teams), wait]).then(([m]) => { if (alive) apply(m) })
     return () => { alive = false }
   }, [moves, paused])
   useEffect(() => {
@@ -91,18 +99,19 @@ function Playing({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
 
   return (
     <div className="play">
-      <FourTable pos={shown} bottom={me} me={me} names={names} movable={live && !paused} lastMove={moves[ply - 1]} onMove={(m) => { setIdle(0); apply(m) }}
+      <FourTable pos={shown} bottom={me} me={me} teams={teams} names={names} movable={live && !paused} lastMove={moves[ply - 1]} onMove={(m) => { setIdle(0); apply(m) }}
         clock={turnMs && !paused && live && myTurn ? { ms: turnMs, since } : null} />
       <aside className="play-side">
         {o && (
           <div className="status solved" aria-live="polite">
-            <Buddy size={76} mood={o.winner === me ? 'joy' : o.winner === null ? 'happy' : 'oops'} />
+            <Buddy size={76} mood={wonBy(o.winner, me, teams) ? 'joy' : o.winner === null ? 'happy' : 'oops'} />
             <div>
-              <h2>{fourTitle(o, me, names)}</h2>
+              <h2>{fourTitle(o, me, names, teams)}</h2>
               <p>{fourReason(o)}</p>
               <div className="row">
                 <button className="btn primary" onClick={() => setGame(begin(game))}>Chơi ván nữa</button>
                 <button className="btn" onClick={() => setGame(null)}>Đổi mức hoặc quân</button>
+                <a className="btn" href={href(`/ho-so/4/${game.id}`)}>Xem lại ván</a>
                 <a className="btn" href={href('/ban-be/4')}>Rủ bạn bè</a>
               </div>
             </div>

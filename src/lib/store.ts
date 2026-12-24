@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Color, EndReason, Result } from './game'
 import type { Puzzle } from './puzzles'
+import type { FourOutcome, Seat } from './walls4'
 import { START_RATING, updateRating } from './rating'
 
 export const STORAGE_KEY = 'o-co:v1'
@@ -8,6 +9,7 @@ export const XQ_STORAGE_KEY = 'o-co:xq:v1'
 export const WALLS_STORAGE_KEY = 'o-co:walls:v1'
 export const CARO_STORAGE_KEY = 'o-co:caro:v1'
 const MAX_GAMES = 300
+const MAX_FOURS = 60
 const MAX_SEEN = 3000
 const MAX_POINTS = 400
 
@@ -24,6 +26,12 @@ export interface GameRecord {
   reason: EndReason
   rated: boolean
   accuracy?: { w: number; b: number }
+  /** The code shared with this friend, the same in every room. */
+  pair?: string
+}
+/** A finished game of Vượt Tường for four. */
+export interface FourRecord extends FourOutcome {
+  id: string; at: string; kind: 'bot' | 'friend'; moves: string[]; first: Seat; me: Seat; names: string[]; teams: boolean
 }
 export interface RatingPoint { at: string; r: number }
 export interface AppState {
@@ -36,12 +44,15 @@ export interface AppState {
   gameCount: number
   gameHistory: RatingPoint[]
   games: GameRecord[]
+  fours: FourRecord[]
   seen: string[]
   mistakes: Puzzle[]
   days: Record<string, number>
   daily: Record<string, 'solved' | 'failed'>
   rush: { three: number; five: number }
   sound: boolean
+  /** Phrases from others stay hidden. */
+  muted: boolean
   /** Friend game still open on this device: a path such as /phong/abcd2345. */
   room: string
   /** Shown on xiangqi pieces: Han characters, or Vietnamese names for beginners. */
@@ -52,8 +63,8 @@ export interface AppState {
 
 const fresh = (): AppState => ({
   name: '', puzzleRating: START_RATING, puzzleCount: 0, puzzleSolved: 0, puzzleHistory: [],
-  gameRating: START_RATING, gameCount: 0, gameHistory: [], games: [], seen: [], mistakes: [],
-  days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true, room: '', pieces: 'han', sport: 'chess',
+  gameRating: START_RATING, gameCount: 0, gameHistory: [], games: [], fours: [], seen: [], mistakes: [],
+  days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true, muted: false, room: '', pieces: 'han', sport: 'chess',
 })
 
 /** Keeps each saved field only when its type matches, so damaged data never stops the app. */
@@ -88,6 +99,13 @@ export function streak(days: Record<string, number>, today: Date): number {
     d.setDate(d.getDate() - 1)
   }
   return n
+}
+
+/** Keeps the newest. Games with friends go last, because the record against each friend is counted from them. */
+function trim(games: GameRecord[]): GameRecord[] {
+  if (games.length <= MAX_GAMES) return games
+  const old = games.findLastIndex((g) => g.kind === 'bot')
+  return games.filter((_, i) => i !== (old > 0 ? old : games.length - 1))
 }
 
 type Backend = Pick<Storage, 'getItem' | 'setItem'>
@@ -139,7 +157,7 @@ export function createStore(backend: Backend | null, storageKey: string = STORAG
     recordGame(g: GameRecord, now = new Date()) {
       update((s) => {
         if (s.games.some((x) => x.id === g.id)) return {}
-        const next: Partial<AppState> = { days: practised(s, now), games: [g, ...s.games].slice(0, MAX_GAMES) }
+        const next: Partial<AppState> = { days: practised(s, now), games: trim([g, ...s.games]) }
         if (!g.rated || !g.level) return next
         const score = g.result === '1/2-1/2' ? 0.5 : (g.result === '1-0') === (g.me === 'w') ? 1 : 0
         const r = updateRating(s.gameRating, g.level, score, s.gameCount)
@@ -149,6 +167,7 @@ export function createStore(backend: Backend | null, storageKey: string = STORAG
         }
       })
     },
+    recordFour: (g: FourRecord, now = new Date()) => update((s) => (s.fours.some((x) => x.id === g.id) ? {} : { days: practised(s, now), fours: [g, ...s.fours].slice(0, MAX_FOURS) })),
     addMistake: (p: Puzzle) => update((s) => ({ mistakes: [p, ...s.mistakes.filter((x) => x.id !== p.id)].slice(0, 200) })),
     clearMistake: (id: string) => update((s) => ({ mistakes: s.mistakes.filter((x) => x.id !== id) })),
   }
@@ -172,6 +191,9 @@ if (typeof window !== 'undefined') {
 export const useStoreOf = <T,>(from: Store, select: (s: AppState) => T): T => useSyncExternalStore(from.subscribe, () => select(from.get()))
 /** Shared settings. */
 export const useSettings = <T,>(select: (s: AppState) => T): T => useStoreOf(store, select)
+
+/** The games of every sport together. */
+export const useEveryGame = () => ALL.map(([, s]) => s).map((s) => useSyncExternalStore(s.subscribe, () => s.get().games))
 
 /** A day counts for the streak whichever game was practised. */
 export function mergeDays(...all: Record<string, number>[]): Record<string, number> {

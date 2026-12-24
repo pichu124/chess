@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { type Four, SEATS, type Seat, isGoal } from '../lib/walls4'
+import { type Four, SEATS, type Seat, isGoal, partner } from '../lib/walls4'
+import { Bubble } from './Talk'
 import { useSport } from '../lib/sport'
+import { Choice } from './bits'
 import { Garden, type Look, Runner } from './Garden'
 
 export const SEAT_NAMES = ['Xanh', 'Tím', 'Cam', 'Hồng'] as const
@@ -16,12 +18,14 @@ function Seconds({ ms, since }: TurnTime) {
   return <span className={`seconds${left <= 10 ? ' low' : ''}`} role="timer" aria-label={`Còn ${left} giây`}>{left}</span>
 }
 
-function Place({ pos, seat, name, you, over, clock }: { pos: Four; seat: Seat; name: string; you?: boolean; over: boolean; clock?: TurnTime | null }) {
+function Place({ pos, seat, name, you, mate, over, clock, say }: { pos: Four; seat: Seat; name: string; you?: boolean; mate?: boolean; say?: number; over: boolean; clock?: TurnTime | null }) {
   const gone = pos.gone(seat), left = pos.left(seat), steps = pos.distance(seat), turn = !over && pos.turn() === seat
   return (
     <div className={`place goal-line-${LOOKS[seat]}${turn ? ' active' : ''}${gone ? ' gone' : ''}`} data-place={seat}>
       <Face seat={seat} />
       <div><strong title={name}>{name}</strong><small>{gone ? 'đã rời ván' : <>{left ? `${left} tường` : 'hết tường'}{you && (steps ? `, còn ${steps} bước` : ', tới đích')}</>}</small></div>
+      {mate && <em>đồng đội</em>}
+      <Bubble code={say} />
       {turn && clock && <Seconds {...clock} />}
     </div>
   )
@@ -38,21 +42,25 @@ export interface FourTableProps {
   movable: boolean
   lastMove?: string
   clock?: TurnTime | null
+  /** Two against two: whoever sits across is one's partner. */
+  teams?: boolean
+  /** Phrases said just now, by seat. */
+  says?: Record<string, number>
   onMove?: (move: string) => void
 }
 /** The board with a place for everyone. The three others stand in the order they sit: left, across, right. */
-export function FourTable({ pos, over: ended, bottom, me, names, movable, lastMove, clock, onMove }: FourTableProps) {
+export function FourTable({ pos, over: ended, bottom, me, names, movable, lastMove, clock, teams = false, says = {}, onMove }: FourTableProps) {
   const over = ended || pos.isGameOver(), mine = movable && !over && pos.turn() === me
   const steps = mine ? pos.steps() : []
   return (
     <div className="play-board">
-      <div className="places">{[1, 2, 3].map((n) => { const s = ((bottom + n) % 4) as Seat; return <Place key={s} pos={pos} seat={s} name={names[s]!} over={over} clock={clock} /> })}</div>
+      <div className="places">{[1, 2, 3].map((n) => { const s = ((bottom + n) % 4) as Seat; return <Place key={s} pos={pos} seat={s} name={names[s]!} mate={teams && me !== null && s === partner(me)} over={over} clock={clock} say={says[s]} /> })}</div>
       <Garden id={`${pos.key()} ${pos.history().length}`} four quarter={bottom} label="Bàn cờ Vượt Tường 4 người" walls={pos.walls()} steps={steps} mine={mine} wallProblem={(w) => pos.wallProblem(w)} lastMove={lastMove} onMove={onMove}
         pawns={SEATS.filter((s) => !pos.gone(s)).map((s) => ({ look: LOOKS[s]!, cell: pos.cell(s), cheer: over && isGoal(s, pos.yard.cell[s]!) }))}>
         {mine && <p>{pos.history().length < 4 && <>Đích của bạn: hàng <strong className={`ink-${LOOKS[bottom]}`}>{SEAT_NAMES[bottom].toLowerCase()}</strong> trên cùng. </>}
           {pos.left(pos.turn()) ? 'Chạm ô sáng để đi, chạm khe giữa các ô để đặt tường.' : steps.length ? 'Bạn đã hết tường: chạm một ô sáng để đi.' : 'Bạn bị vây kín và hết tường, lượt này được bỏ qua.'}</p>}
       </Garden>
-      <Place pos={pos} seat={bottom} name={names[bottom]!} you={me !== null} over={over} clock={clock} />
+      <Place pos={pos} seat={bottom} name={names[bottom]!} you={me !== null} over={over} clock={clock} say={says[bottom]} />
     </div>
   )
 }
@@ -83,4 +91,12 @@ export function TableSize({ four = false, page }: { four?: boolean; page: 'dau-m
       </a>)}
     </nav>
   )
+}
+
+/** Everyone alone, or two against two. */
+export function Sides({ value, onChange }: { value: boolean; onChange: (teams: boolean) => void }) {
+  return <>
+    <Choice label="Kiểu chơi" value={value ? 'teams' : 'alone'} onChange={(v) => onChange(v === 'teams')} options={[{ value: 'alone', label: 'Ai chơi nấy' }, { value: 'teams', label: '2 đấu 2' }]} />
+    {value && <p className="quiet">Đồng đội ngồi đối diện nhau. Một trong hai người về đích là cả đội thắng.</p>}
+  </>
 }

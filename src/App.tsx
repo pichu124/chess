@@ -9,6 +9,7 @@ import { type Sport, SPORTS, SportProvider } from './lib/sport'
 import { store } from './lib/store'
 import { AnalysisPage } from './pages/Analysis'
 import { FourBot } from './pages/Four'
+import { FourReplay } from './pages/FourReplay'
 import { FourFriends, FourRoomPage } from './pages/FourRoom'
 import { Home } from './pages/Home'
 import { Learn } from './pages/Learn'
@@ -41,7 +42,7 @@ export function App() {
   const { raw, parts: all, query } = useRoute()
   const { sport: id, parts } = splitSport(all)
   const sport = SPORTS[id]
-  const [a, b] = parts
+  const [a, b, c] = parts, watch = c === 'xem'
   const section = SECTION[a ?? ''] ?? a
   const prepared = usePrepared(id === 'xiangqi' && (section === 'dau-may' || section === 'phan-tich'))
   useEffect(() => {
@@ -71,8 +72,8 @@ export function App() {
   else if (a === 'phan-tich') page = <AnalysisPage id={b} query={query} />
   else if (sport.lesson && a === 'hoc-choi') page = <Learn />
   else if (a === 'ban-be') page = sport.id === 'walls' && b === '4' ? <FourFriends /> : <Friends />
-  else if (a === 'phong' && b) page = isFourId(b.toLowerCase()) ? <FourRoomPage id={b.toLowerCase()} /> : <Room id={b.toLowerCase()} />
-  else if (a === 'ho-so') page = <Profile />
+  else if (a === 'phong' && b) page = isFourId(b.toLowerCase()) ? <FourRoomPage id={b.toLowerCase()} watch={watch} /> : <Room id={b.toLowerCase()} watch={watch} />
+  else if (a === 'ho-so') page = sport.id === 'walls' && b === '4' && c ? <FourReplay id={c} /> : <Profile />
 
   return (
     <SportProvider value={sport}>

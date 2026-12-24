@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { LineChart, type Point } from '../components/bits'
+import { Friendships } from '../components/Friendships'
 import { winFor } from '../lib/game'
 import { StreakFloor } from '../components/Tile'
 import { PieceFace } from '../components/XiangqiBoard'
 import { reasonText, titleOf, useNav, useSave, useSport } from '../lib/sport'
 import { type RatingPoint, dayKey, store, streak, useSettings } from '../lib/store'
+import { wonBy } from '../lib/walls4'
+import { fourTitle } from './Four'
 import { useDays } from './Home'
 
 const points = (h: RatingPoint[]): Point[] => h.map((p) => ({ label: new Date(p.at).toLocaleDateString('vi-VN'), value: p.r }))
@@ -24,11 +27,33 @@ const Results = () => {
   )
 }
 
+/** Finished games for four; each opens move by move. */
+const Fours = () => {
+  const { href } = useNav()
+  const list = useSave((x) => x.fours)
+  const [limit, setLimit] = useState(10)
+  if (!list.length) return null
+  return (
+    <section className="panel">
+      <h2>Bàn 4 người</h2>
+      <ul className="games fours">{list.slice(0, limit).map((g) => (
+        <li key={g.id}><a href={href(`/ho-so/4/${g.id}`)}>
+          <strong className={`r-${wonBy(g.winner, g.me, g.teams) ? 'win' : g.winner === null ? 'draw' : 'loss'}`}>{fourTitle(g, g.me, g.names, g.teams)}</strong>
+          <span className="quiet">{g.teams ? '2 đấu 2' : 'Ai chơi nấy'}, {g.moves.length} lượt</span>
+          <time className="quiet" dateTime={g.at}>{new Date(g.at).toLocaleDateString('vi-VN')}</time>
+        </a></li>
+      ))}</ul>
+      {list.length > limit && <button className="btn" onClick={() => setLimit(limit + 20)}>Xem thêm</button>}
+    </section>
+  )
+}
+
 export function Profile() {
   const sport = useSport()
   const { href } = useNav()
   const s = useSave((x) => x)
   const sound = useSettings((x) => x.sound)
+  const muted = useSettings((x) => x.muted)
   const pieces = useSettings((x) => x.pieces)
   const days = useDays()
   const [chart, setChart] = useState<'puzzle' | 'game'>('puzzle')
@@ -71,6 +96,8 @@ export function Profile() {
         </ul>
         {s.games.length > limit && <button className="btn" onClick={() => setLimit(limit + 20)}>Xem thêm</button>}
       </section>
+      <Fours />
+      <Friendships />
       <section className="panel">
         <h2>Cài đặt</h2>
         {sport.id === 'xiangqi' && (
@@ -86,6 +113,7 @@ export function Profile() {
           </fieldset>
         )}
         <label className="check"><input type="checkbox" checked={sound} onChange={(e) => store.update(() => ({ sound: e.target.checked }))} /> Bật âm thanh</label>
+        <label className="check"><input type="checkbox" checked={muted} onChange={(e) => store.update(() => ({ muted: e.target.checked }))} /> Ẩn câu nói của người khác trong phòng chơi</label>
         <p className="quiet">Điểm và ván cờ chỉ lưu trên trình duyệt này. Xóa dữ liệu trình duyệt là mất.</p>
       </section>
     </div>

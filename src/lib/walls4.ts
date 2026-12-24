@@ -16,6 +16,10 @@ const GOALS = SEATS.map((s) => Array.from({ length: 81 }, (_, c) => c).filter((c
 
 export interface FourOutcome { winner: Seat | null; reason: 'goal' | 'last' | 'threefold' }
 
+/** In two against two partners sit across, and a win is a win for both. */
+export const partner = (s: number) => ((s + 2) % 4) as Seat
+export const wonBy = (winner: Seat | null, s: Seat | null, teams = false) => winner !== null && s !== null && (winner === s || (teams && winner === partner(s)))
+
 const QUEUE = new Uint8Array(81), SCRATCH = new Uint8Array(81)
 
 /** The bare board the rules and the machine work on. */

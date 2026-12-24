@@ -248,14 +248,17 @@ cg-board square.q-inaccuracy { box-shadow: inset 0 0 0 5px #b97a08; }
 .place svg { flex: none; width: 2.1rem; height: 2.1rem; } .place > div { flex: 1; min-width: 0; display: grid; }
 .place strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; } .place small { color: var(--muted); font-size: .84rem; white-space: nowrap; }
 .place.active { border-color: var(--sun); box-shadow: 0 0 0 1px var(--sun); } .place.gone { opacity: .55; } .place.gone svg { filter: grayscale(1); }
+.place em { position: absolute; right: 2.1rem; top: -.55rem; padding: 0 .45rem; border-radius: 8px; background: var(--sun); color: #3b2a05; font: 700 .72rem/1.35 var(--body, inherit); font-style: normal; white-space: nowrap; }
+.four-replay { display: grid; gap: .8rem; min-width: 0; }
 .places .place .seconds { position: absolute; right: -.25rem; top: -.6rem; }
 .seconds { min-width: 2rem; padding: .2rem .4rem .1rem; border-radius: 10px; background: var(--sun); color: #3b2a00; font: 700 1.05rem/1.1 var(--display); font-variant-numeric: tabular-nums; text-align: center; } .seconds.low { background: var(--brick); color: #fff; }
 .four-moves { list-style: none; display: flex; flex-wrap: wrap; align-content: start; gap: .1rem; margin: 0; padding: .5rem; max-height: min(38vh, 22rem); overflow-y: auto; position: relative; background: var(--soft); border-radius: 16px; }
 .four-moves .mv { display: flex; align-items: center; gap: .35rem; } .four-moves .mv i { width: .7rem; height: .7rem; margin: 0; border-radius: 50%; background: var(--side); }
 .chairs { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; width: 100%; margin: 0; padding: 0; }
-.chairs li { display: grid; justify-items: center; padding: .7rem .3rem .6rem; border: 2px dashed var(--line); border-radius: 18px; text-align: center; } .chairs .filled { border-style: solid; background: var(--soft); }
-.chairs svg { width: 3.2rem; height: 3.2rem; } .chairs li:not(.filled) svg { opacity: .35; } .chairs strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chairs small { color: var(--muted); font-size: .84rem; }
-@media (max-width: 420px) { .chairs { grid-template-columns: 1fr 1fr; } }
+.chairs li { display: grid; justify-items: center; align-content: start; padding: .7rem .3rem .6rem; border: 2px dashed var(--line); border-radius: 18px; text-align: center; } .chairs .filled { border-style: solid; background: var(--soft); }
+.chairs svg { width: 3.2rem; height: 3.2rem; overflow: visible; } .chairs li:not(.filled) svg { opacity: .35; } .chairs strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chairs small { color: var(--muted); font-size: .84rem; }
+.chairs.teams { gap: .5rem 0; } .chairs.teams li:nth-child(odd) { border-radius: 18px 0 0 18px; border-right-width: 0; } .chairs.teams li:nth-child(even) { border-radius: 0 18px 18px 0; } .chairs.teams li:nth-child(2) { margin-right: .5rem; } .chairs.teams li:nth-child(3) { margin-left: .5rem; } .chairs .btn { min-height: 2.75rem; margin-top: .5rem; padding-inline: .7rem; }
+@media (max-width: 420px) { .chairs.teams li:nth-child(n) { margin: 0; } .chairs { grid-template-columns: 1fr 1fr; } }
 .sizes { display: flex; gap: .6rem; width: 100%; } .sizes a { flex: 1; display: grid; justify-items: center; padding: .5rem .4rem; border: 2px solid var(--line); border-radius: 18px; color: var(--ink); text-decoration: none; font-weight: 600; }
 .sizes [aria-current] { background: var(--tint); border-color: var(--accent); } .sizes svg { width: 2rem; height: 2rem; } .sizes svg + svg { margin-left: -.55rem; }
 .facts { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 0 0 .5rem; padding: 0; }
@@ -265,6 +268,15 @@ cg-board square.q-inaccuracy { box-shadow: inset 0 0 0 5px #b97a08; }
 .lesson { display: flex; gap: .5rem; list-style: none; margin: 0; padding: 0; }
 .lesson button { width: 2.75rem; height: 2.75rem; border: 2px solid var(--line); border-radius: 12px; background: none; font: 700 1.15rem/1 var(--display); cursor: pointer; }
 .lesson .done button { background: #cdf0dc; border-color: #7cc9a1; color: #0c3b2b; } .lesson [aria-current] button { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.player-mid { position: relative; } .say-spot { position: absolute; inset: 0 auto 0 0; z-index: 3; display: flex; align-items: center; max-width: 100%; pointer-events: none; }
+.bubble { position: relative; padding: .4rem .8rem; border-radius: 16px 16px 16px 4px; background: var(--ink); color: var(--surface); font: 700 1.05rem/1.2 var(--display); animation: say .28s cubic-bezier(.3, 1.6, .5, 1); } .bubble.face { padding: .1rem .5rem 0; background: var(--sun); }
+.place .say-spot { inset: 0 .2rem 0 2.4rem; } .place .bubble { padding: .25rem .5rem; font-size: .86rem; } .place .bubble .buddy { width: 32px; height: 36px; }
+@keyframes say { from { transform: scale(.6); opacity: 0; } }
+.talk { display: grid; gap: .6rem; justify-items: start; } .phrases { width: 100%; gap: .7rem; padding: .9rem; } .phrases > div { display: flex; flex-wrap: wrap; gap: .45rem; }
+.phrases button { min-height: 2.75rem; padding: .3rem .85rem; border: 0; border-radius: 14px; background: var(--soft); color: var(--ink); font: 700 1rem var(--display); cursor: pointer; } .phrases .faces button { padding: .2rem .55rem 0; } .phrases button:hover { background: var(--line); }
+.pals { list-style: none; margin: 0; padding: 0; display: grid; gap: .85rem; } .pals li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem 1rem; } .pals strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pals .share { grid-column: 1 / -1; display: flex; gap: 3px; height: .6rem; } .pals i { flex: 1 1 0; border-radius: 4px; } .pals .won { background: #2fa36b; } .pals .drawn { background: #b9b2a3; } .pals .lost { background: #e2604c; }
+.games.fours li > * { grid-template-columns: minmax(0, 1fr) 11rem auto; }
 .wins { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .6rem; }
 .wins li { display: grid; padding: .8rem 1rem; border-radius: 16px; background: var(--soft); } .wins strong { font: 800 2.2rem/1.1 var(--display); } .wins .won { background: #cdf0dc; color: #0c3b2b; } .wins small { opacity: .85; }
 
