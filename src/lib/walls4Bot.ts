@@ -83,7 +83,8 @@ class Look {
     const y = this.y, me = y.side, list: { m: M; now: number[] }[] = []
     const steps = y.steps(me)
     const home = steps.find((c) => isGoal(me, c))
-    if (home !== undefined) return [{ m: home, now: [0, 1, 2, 3].map((s) => (s === me ? 1 : 0)) }]
+    // Lost is clearly worse than hardly any chance, or the machine would now and then let the leader through.
+    if (home !== undefined) return [{ m: home, now: [0, 1, 2, 3].map((s) => (s === me ? 1 : this.teams && s === (me + 2) % 4 ? 0 : -1)) }]
     for (const m of [...steps, ...this.walls()]) {
       const undo = this.play(m), now = this.chances()
       undo()
@@ -117,7 +118,14 @@ class Look {
   }
   best(setup: FourSetup, random: () => number): M {
     const me = this.y.side
-    let list = this.ranked().map(({ m, now }) => ({ m, v: this.good(now, me) }))
+    let all = this.ranked()
+    if (this.teams) {
+      // Even a careless machine does not wall in its own partner.
+      const pal = (me + 2) % 4, way = () => (this.y.out[pal] ? 0 : this.y.fill(pal, this.maps[pal]!)[this.y.cell[pal]!]!), was = way()
+      const kind = all.filter(({ m }) => { if (m < 100) return true; const undo = this.play(m), ok = way() <= was; undo(); return ok })
+      if (kind.length) all = kind
+    }
+    let list = all.map(({ m, now }) => ({ m, v: this.good(now, me) }))
     if (list[0]!.v === 1 || list.length === 1) return list[0]!.m
     if (setup.depth > 1) {
       list = list.slice(0, setup.width * 2).map(({ m }) => { const undo = this.play(m), v = this.good(this.value(setup.depth - 1, setup.width), me); undo(); return { m, v } }).sort((a, b) => b.v - a.v)

@@ -194,7 +194,7 @@ export const CARO: Sport = {
   scale: 'Mới chơi thì chọn Dễ. Thắng vài ván rồi hãy lên mức.', saveKey: 'o-co:caro:bot', lesson: '/hoc-choi',
   study: {
     library: createLibrary('puzzles-caro'), themes: CARO_THEMES, groups: [['tactic', 'Đòn thắng'], ['mate', 'Độ dài'], ['ending', 'Phòng thủ']], book: () => Promise.resolve({}),
-    ask: 'Chỉ một ô đúng. Tìm ô đó.',
+    ask: 'Chỉ một ô đúng: thắng nhanh nhất, hoặc giữ được thế cờ.',
     score: ({ cp, mate }) => (mate !== null ? `${mate > 0 ? 'X' : 'O'} thắng` : `${cp! > 0 ? '+' : ''}${(cp! / 100).toFixed(1)}`),
     scoreNote: 'Điểm tính theo các hàng đang có thể thành năm. Dấu + là X đang hơn.',
     importHelp: {

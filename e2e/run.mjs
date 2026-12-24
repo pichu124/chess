@@ -104,6 +104,30 @@ const arrow = async (page) => {
 }
 
 const tests = {
+  async 'caro alone: a machine game taken up again, puzzles, analysis, every page on a small phone'() {
+    const page = await open()
+    await page.goto(base); await pickSport(page, /Cờ caro/)
+    await page.goto(`${base}#/co-caro/dau-may`); await page.getByRole('button', { name: 'X', exact: true }).click(); await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await pen(page, 'h8'); await page.waitForFunction(() => document.querySelectorAll('.moves .mv').length === 2)
+    await page.reload(); await stone(page, 'h8'); await shot(page, 'caro-bot')
+    await page.evaluate(() => localStorage.setItem('o-co:caro:v1', JSON.stringify({ games: [{ id: 'g1', at: new Date().toISOString(), kind: 'bot', moves: ['h8', 'h9', 'a1', 'i9', 'a3', 'j9', 'o15', 'k9', 'o13', 'l9'], white: 'Bạn', black: 'Máy (dễ)', me: 'w', result: '0-1', reason: 'five', rated: true, level: 1 }] })))
+    await page.goto(`${base}#/co-caro/ho-so`); await page.reload(); await shot(page, 'caro-profile'); await page.getByRole('link', { name: /Bạn thua/ }).click()
+    await page.locator('.wingraph').waitFor({ timeout: 40_000 }); await saw(page, 'Độ chính xác'); await page.locator('.moves .mv').nth(6).click()
+    await page.locator('.verdict').waitFor(); assert.match(await page.locator('.verdict').innerText(), /o15: (chưa chính xác|sai lầm|hỏng nặng)/); await page.locator('.lines li').first().waitFor(); await shot(page, 'caro-analysis')
+    await page.goto(`${base}#/co-caro/phan-tich`); await page.locator('textarea').fill('1. h8 h9 2. a1 i9'); await page.getByRole('button', { name: 'Phân tích', exact: true }).click()
+    await page.locator('.wingraph').waitFor({ timeout: 40_000 }); assert.equal(await page.locator('.moves .mv').count(), 4)
+    // The library is stood in for by one puzzle, so the answer is known.
+    const row = ['ca', 'f4,h4,f5,i5,e6,h8,j8,k10 g5,f6,h6,k6,i7,k7,k8,k9 w', 'k5 j7', 900, [0], 'l7 i6 l9 j6 l6 g6']
+    await page.route('**/puzzles-caro/*.json', (r) => r.fulfill({ json: r.request().url().includes('index') ? { themes: ['fourThree'], buckets: { 900: 1 }, daily: 1, total: 1 } : [row] }))
+    await page.evaluate(() => localStorage.removeItem('o-co:caro:v1')); await page.reload()
+    await page.goto(`${base}#/co-caro/the-co/luyen`); await saw(page, 'Chỉ một ô đúng'); await stone(page, 'k5'); await page.waitForTimeout(400)
+    await pen(page, 'a15'); await saw(page, 'Chưa đúng'); await page.getByRole('button', { name: 'Gợi ý' }).click(); await page.getByRole('button', { name: 'Gợi ý' }).click(); await shot(page, 'caro-puzzle')
+    await pen(page, 'j7'); await saw(page, 'Đúng rồi'); await page.getByRole('button', { name: 'Xem đoạn về đích' }).click(); await stone(page, 'g6')
+    await page.goto(`${base}#/co-caro/the-co/on-tap`); await saw(page, 'Còn 1 bài')
+    await page.setViewportSize({ width: 320, height: 568 })
+    for (const p of ['', '/hoc-choi', '/the-co', '/the-co/moi-ngay', '/tinh-gio/3', '/dau-may', '/ban-be', '/phan-tich', '/ho-so']) { await page.goto(`${base}#/co-caro${p}`); await page.waitForTimeout(150); assert.equal(await wide(page), false, p) }
+    return page
+  },
   async 'lessons: an opening shown then by heart, an endgame with a slip taken back'() {
     const page = await open()
     await page.goto(`${base}#/the-co`); await page.getByRole('link', { name: /Bài học/ }).click(); await page.getByRole('link', { name: /Chặn chiếu hết 4 nước/ }).click()
