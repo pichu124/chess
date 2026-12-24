@@ -15,7 +15,7 @@
 - Everyone sees their own pawn at the bottom, going up.
 - Against three machines: levels Dễ, Vừa, Khó, checked by self-play. Time per turn or no limit, take back a move.
 - With friends: one link, up to four people. The host starts whenever they like; machines take the empty seats.
-- 30, 60 or 120 seconds per turn. Out of time: the app takes one step along the shortest way. Twice in a row: out of the game.
+- 30, 60 or 120 seconds per turn. Out of time: the app takes one step along the shortest way. Twice in a row: out of the game. Against machines the game waits for the person instead.
 
 ## Approaches
 1. Own rules, machine, table and pages for four, sharing the drawing and touch handling of the board (chosen): chess and xiangqi rooms are not touched.
@@ -33,4 +33,4 @@
 - [x] Machine (`walls4Bot.ts`), three levels checked by self-play
 - [x] Board shared by two and four, rabbit and pig, against three machines
 - [x] Rooms: table, functions, tests; then the pages
-- [ ] Browser scenarios, phone screenshots, README, review
+- [x] Browser scenarios, phone screenshots, README, review
