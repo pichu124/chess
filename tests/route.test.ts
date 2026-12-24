@@ -22,3 +22,10 @@ describe('which game an address belongs to', () => {
     expect(splitSport(['co-tuong'])).toEqual({ sport: 'xiangqi', parts: [] })
   })
 })
+
+describe('the wall game', () => {
+  it('lives under its own prefix, however bare', () => {
+    expect(splitSport(['vuot-tuong', 'hoc-choi'])).toEqual({ sport: 'walls', parts: ['hoc-choi'] })
+    expect(splitSport(['vuot-tuong'])).toEqual({ sport: 'walls', parts: [] })
+  })
+})

@@ -2,46 +2,64 @@ import { type ComponentType, createContext, useContext } from 'react'
 import { Chess } from 'chess.js'
 import { type BoardProps, Board } from '../components/Board'
 import { XiangqiBoard } from '../components/XiangqiBoard'
+import { WallsBoard, WallsLeft } from '../components/WallsBoard'
 import { Engine } from './engine'
 import { fairyPort } from './fairy'
+import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
-import { xqEngineSetup } from './levels'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { XQ_PATH, go, replaceWith } from './route'
-import { type Rules, chessRules, xiangqiRules } from './rules'
-import { type AppState, type Store, store, useStoreOf, xqStore } from './store'
+import { WALLS_PATH, XQ_PATH, go, replaceWith } from './route'
+import { type Pos, type Rules, chessRules, wallsRules, xiangqiRules } from './rules'
+import { type AppState, type Store, store, useStoreOf, wallsStore, xqStore } from './store'
 import { REASON, THEMES, type Theme, XQ_THEMES, resultTitle } from './text'
+import { WallsEngine } from './wallsEngine'
+import { WALLS_LEVELS } from './wallsLevels'
 import { xqBook } from './xqOpenings'
 
 /** A game or position opened from pasted text. */
 export interface Imported { moves: string[]; fen?: string; white: string; black: string; me: Color | null; result?: string; title: string }
 
-/** Everything that differs between the two games. Screens ask for it instead of naming a game. */
-export interface Sport {
-  id: Rules['id']
-  name: string
-  path: string
-  rules: Rules
-  store: Store
+/** What puzzles and game analysis need. Vượt Tường has neither. */
+export interface Study {
   library: ReturnType<typeof createLibrary>
   themes: Theme[]
-  sides: Record<Color, string>
-  Board: ComponentType<BoardProps>
-  engine(): Engine
-  /** False when this browser cannot run the engine at all. */
-  engineReady: boolean
   book(): Promise<OpeningBook>
-  scale: string
   importHelp: { label: string; placeholder: string; error: string }
   read(text: string): Imported
   copyLabel: string
   write(g: { moves: string[]; white: string; black: string; result: string; date: string }): string
+}
+
+/** Everything that differs between the games. Screens ask for it instead of naming a game. */
+export interface Sport {
+  id: Rules['id']
+  name: string
+  /** The name inside a sentence. */
+  called: string
+  path: string
+  rules: Rules
+  store: Store
+  sides: Record<Color, string>
+  Board: ComponentType<BoardProps>
+  /** Shown beside each player's name, such as the walls they have left. */
+  Extra?: ComponentType<{ chess: Pos; color: Color }>
+  engine(): Pick<Engine, 'search' | 'play'>
+  /** False when this browser cannot run the engine at all. */
+  engineReady: boolean
+  /** Named levels, for a game without a rating scale. */
+  levels: { value: number; label: string }[] | null
+  scale: string
+  study: Study | null
+  /** The parts of a move to mark on the board: where it starts and where it ends. */
+  spots(move: string): [string, string]
   saveKey: string
 }
+const fromTo = (move: string): [string, string] => [move.slice(0, 2), move.slice(2, 4)]
 
 let chessEngine: Engine | null = null
 let xqEngine: Engine | null = null
+let wallsEngine: WallsEngine | null = null
 
 function readChess(raw: string): Imported {
   const chess = new Chess()
@@ -69,36 +87,56 @@ function readXiangqi(raw: string): Imported {
 const numbered = (names: string[]) => names.map((n, i) => (i % 2 ? n : `${i / 2 + 1}. ${n}`)).join(' ')
 
 export const CHESS: Sport = {
-  id: 'chess', name: 'Cờ vua', path: '', rules: chessRules, store, library: createLibrary('puzzles'), themes: THEMES,
-  sides: { w: 'Trắng', b: 'Đen' }, Board,
-  engine: () => (chessEngine ??= new Engine()), engineReady: true, book: loadBook,
+  id: 'chess', name: 'Cờ vua', called: 'cờ vua', path: '', rules: chessRules, store,
+  sides: { w: 'Trắng', b: 'Đen' }, Board, spots: fromTo,
+  engine: () => (chessEngine ??= new Engine()), engineReady: true, levels: null,
   scale: 'Ước lượng theo thang chess.com, có thể lệch so với điểm thật.',
-  importHelp: {
-    label: 'Dán PGN hoặc FEN. Trên chess.com, mở ván đấu rồi chọn Chia sẻ, PGN.', placeholder: '1. e4 e5 2. Nf3 Nc6 …',
-    error: 'Không đọc được. Dán nguyên phần PGN (danh sách nước đi) hoặc một dòng FEN hợp lệ.',
+  study: {
+    library: createLibrary('puzzles'), themes: THEMES, book: loadBook,
+    importHelp: {
+      label: 'Dán PGN hoặc FEN. Trên chess.com, mở ván đấu rồi chọn Chia sẻ, PGN.', placeholder: '1. e4 e5 2. Nf3 Nc6 …',
+      error: 'Không đọc được. Dán nguyên phần PGN (danh sách nước đi) hoặc một dòng FEN hợp lệ.',
+    },
+    read: readChess, copyLabel: 'PGN', write: toPgn,
   },
-  read: readChess, copyLabel: 'PGN', write: toPgn, saveKey: 'o-co:bot',
+  saveKey: 'o-co:bot',
 }
 
 export const XIANGQI: Sport = {
-  id: 'xiangqi', name: 'Cờ tướng', path: XQ_PATH, rules: xiangqiRules, store: xqStore, library: createLibrary('puzzles-xq'), themes: XQ_THEMES,
-  sides: { w: 'Đỏ', b: 'Đen' }, Board: XiangqiBoard,
+  id: 'xiangqi', name: 'Cờ tướng', called: 'cờ tướng', path: XQ_PATH, rules: xiangqiRules, store: xqStore,
+  sides: { w: 'Đỏ', b: 'Đen' }, Board: XiangqiBoard, spots: fromTo,
   engine: () => (xqEngine ??= new Engine(fairyPort, 45_000, xqEngineSetup, ['setoption name UCI_Variant value xiangqi'])),
-  engineReady: true, book: () => Promise.resolve(xqBook()),
+  engineReady: true, levels: null,
   scale: 'Ước lượng, vì cờ tướng chưa có thang điểm chung để so.',
-  importHelp: {
-    label: 'Dán một thế cờ dạng FEN. Ván bạn đã chơi trên app nằm trong Hồ sơ.', placeholder: xiangqiRules.startFen,
-    error: 'Không đọc được. Dán một dòng FEN cờ tướng hợp lệ.',
+  study: {
+    library: createLibrary('puzzles-xq'), themes: XQ_THEMES, book: () => Promise.resolve(xqBook()),
+    importHelp: {
+      label: 'Dán một thế cờ dạng FEN. Ván bạn đã chơi trên app nằm trong Hồ sơ.', placeholder: xiangqiRules.startFen,
+      error: 'Không đọc được. Dán một dòng FEN cờ tướng hợp lệ.',
+    },
+    read: readXiangqi, copyLabel: 'biên bản',
+    write: ({ moves, white, black, result }) => `Đỏ: ${white}\nĐen: ${black}\nKết quả: ${result}\n\n${numbered(xiangqiRules.replay(moves).history())}\n`,
   },
-  read: readXiangqi, copyLabel: 'biên bản',
-  write: ({ moves, white, black, result }) => `Đỏ: ${white}\nĐen: ${black}\nKết quả: ${result}\n\n${numbered(xiangqiRules.replay(moves).history())}\n`,
   saveKey: 'o-co:xq:bot',
 }
 
-export const SPORTS = { chess: CHESS, xiangqi: XIANGQI }
+export const WALLS: Sport = {
+  id: 'walls', name: 'Vượt Tường', called: 'Vượt Tường', path: WALLS_PATH, rules: wallsRules, store: wallsStore,
+  sides: { w: 'Xanh', b: 'Cam' }, Board: WallsBoard, Extra: WallsLeft, spots: (m) => [m, m],
+  engine: () => (wallsEngine ??= new WallsEngine()), engineReady: true, levels: WALLS_LEVELS,
+  scale: 'Mới chơi thì chọn Dễ. Thắng vài ván rồi hãy lên mức.', study: null, saveKey: 'o-co:walls:bot',
+}
+
+export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS }
 const Context = createContext<Sport>(CHESS)
 export const SportProvider = Context.Provider
 export const useSport = () => useContext(Context)
+
+/** For the puzzle and analysis pages, which only open for games that have them. */
+export const useStudy = () => useSport().study!
+/** Headwear for a bot of this level, 0 to 3. */
+export const rankIn = (sport: Sport, level: number) => (sport.levels ? [0, 0, 1, 2, 3][level - 1] ?? 0 : rankOf(level))
+export const botName = (sport: Sport, level: number) => `Máy ${sport.levels ? `(${sport.levels.find((l) => l.value === level)?.label.toLowerCase()})` : level}`
 
 /** This game's saved progress. */
 export function useSave<T>(select: (s: AppState) => T): T { return useStoreOf(useSport().store, select) }

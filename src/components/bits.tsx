@@ -23,15 +23,17 @@ function ClockFace({ ms, since, on }: Ticking) {
 
 /** Holds the board's place while there is no position to show. */
 export function EmptyBoard({ children }: { children?: ReactNode }) {
-  const xq = useSport().id === 'xiangqi'
+  const { id } = useSport()
+  const xq = id === 'xiangqi'
   return <div className={`board empty${xq ? ' xq' : ''}`}>{xq && <XqLines />}{children && <span>{children}</span>}</div>
 }
 
-export function PlayerBar({ name, note, clock, face }: { name: string; note?: string; clock?: Ticking | null; face?: ReactNode }) {
+export function PlayerBar({ name, note, clock, face, extra }: { name: string; note?: string; clock?: Ticking | null; face?: ReactNode; extra?: ReactNode }) {
   return (
     <div className="player">
       {face}
       <div className="player-name"><strong>{name}</strong>{note && <span>{note}</span>}</div>
+      {extra}
       {clock && <ClockFace {...clock} />}
     </div>
   )

@@ -24,20 +24,20 @@
 ### Task 1: Rules
 **Files:** Create `src/lib/walls.ts`; modify `src/lib/rules.ts`, `game.ts` (EndReason `goal`), `text.ts`. Test `tests/walls.test.ts`.
 **Produces:** `class Walls implements Pos { cell(c): string; left(c): number; walls(): string[]; steps(): string[]; wallProblem(w): null|'none-left'|'blocked'|'sealed'; moves(): string[]; distance(c): number; move(m): void; outcome(): Outcome|null }`, `WALLS_START`, `wallsRules`.
-- [ ] Tests: 3 steps and 128 walls at the start; overlap, cross, adjacency allowed; straight jump, diagonal with wall behind, no diagonal without it, edge behind; sealing refused; goal wins; threefold draws; random playouts agree with a naive legality check.
+- [x] Tests: 3 steps and 128 walls at the start; overlap, cross, adjacency allowed; straight jump, diagonal with wall behind, no diagonal without it, edge behind; sealing refused; goal wins; threefold draws; random playouts agree with a naive legality check.
 
 ### Task 2: Engine and levels
 **Files:** Create `src/lib/wallsSearch.ts`, `wallsWorker.ts`, `wallsEngine.ts`, `scripts/walls/calibrate.mjs`. Test `tests/wallsSearch.test.ts`.
 **Produces:** `think(pos, {nodes, depth}): {best, lines}`; `WallsEngine` with `search(pos, opts)` and `play(pos, level, signal)`; levels 1-5.
-- [ ] Tests: takes a win in one, blocks a win in one, wins a pure race, only legal moves. Calibration: each level scores at least 65% against the one below.
+- [x] Tests: takes a win in one, blocks a win in one, wins a pure race, only legal moves. Calibration: each level scores at least 65% against the one below.
 
 ### Task 3: Rooms
 **Files:** Create `supabase/migrations/20261224120000_rooms_walls.sql`; extend `tests/rooms.test.ts`.
-- [ ] Tests: wall moves accepted only in walls rooms; `goal` only there and only for the mover; chess and xiangqi unchanged; rematch keeps the game. Then apply to the live project.
+- [x] Tests: wall moves accepted only in walls rooms; `goal` only there and only for the mover; chess and xiangqi unchanged; rematch keeps the game. Then apply to the live project.
 
 ### Task 4: Screens
 **Files:** Create `src/components/WallsBoard.tsx`, `src/components/SportMenu.tsx`, `src/pages/Learn.tsx`; modify `sport.tsx`, `App.tsx`, `Buddy.tsx`, `Play.tsx`, `Online.tsx`, `Home.tsx`, `Profile.tsx`, `styles.css`, `route.ts`, `store.ts`.
-- [ ] `Sport` gains `puzzles: boolean`, `levels: {value, label}[] | null`, `Extra` for the player bar.
+- [x] `Sport` gains `puzzles: boolean`, `levels: {value, label}[] | null`, `Extra` for the player bar.
 
 ### Task 5: Whole
 - [ ] Browser scenarios: lesson, bot game with a wall, hint, undo, resume; room to the finish on a phone; stray addresses; no sideways scroll at 320px. All earlier scenarios pass. Fresh reviewer. README. Ask before publishing.

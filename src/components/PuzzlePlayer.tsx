@@ -3,7 +3,7 @@ import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { play } from '../lib/sound'
 import { type Puzzle, PuzzleSession } from '../lib/puzzles'
-import { useSport } from '../lib/sport'
+import { useSport, useStudy } from '../lib/sport'
 import { Buddy, Burst } from './Buddy'
 
 const REPLY_DELAY = 450
@@ -97,7 +97,8 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
 }
 
 export function PuzzleStatus({ view, puzzle, delta }: { view: PuzzleView; puzzle: Puzzle; delta?: number | null }) {
-  const { themes, sides } = useSport()
+  const { sides } = useSport()
+  const { themes } = useStudy()
   const names = puzzle.themes.flatMap((id) => themes.find((t) => t.id === id)?.name ?? [])
   const side = sides[view.side]
   return (

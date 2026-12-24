@@ -1,0 +1,39 @@
+import { useEffect, useRef, useState } from 'react'
+import { type Sport, SPORTS, useSport } from '../lib/sport'
+import { Runner } from './WallsBoard'
+import { PieceFace } from './XiangqiBoard'
+
+function SportIcon({ id }: { id: Sport['id'] }) {
+  if (id === 'chess') return <span className="sport-icon cg-wrap"><piece className="knight white" /></span>
+  if (id === 'xiangqi') return <span className="sport-icon red"><PieceFace type="k" color="w" viet={false} /></span>
+  return <span className="sport-icon"><svg viewBox="-4.6 -4.8 9.2 9.2" aria-hidden="true"><Runner color="w" /></svg></span>
+}
+const ABOUT: Record<Sport['id'], string> = { chess: 'Thế cờ, đấu máy, phân tích', xiangqi: 'Thế cờ, đấu máy, phân tích', walls: 'Đi quân, đặt tường, học trong 1 phút' }
+
+/** The list of games in the header. */
+export function SportMenu({ onChoose }: { onChoose: (s: Sport) => void }) {
+  const now = useSport()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); box.current?.querySelector('button')?.focus() } }
+    document.addEventListener('pointerdown', away); document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key) }
+  }, [open])
+  return (
+    <div className="sports" ref={box} onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
+      <button className="sport-now" aria-expanded={open} aria-controls="sport-list" aria-label={`Đổi môn, đang chơi ${now.name}`} onClick={() => setOpen(!open)}>
+        <SportIcon id={now.id} />{now.name}<svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <ul id="sport-list">
+          {Object.values(SPORTS).map((s) => (
+            <li key={s.id}><button aria-current={s.id === now.id || undefined} onClick={() => { setOpen(false); onChoose(s) }}><SportIcon id={s.id} /><span><strong>{s.name}</strong><small>{ABOUT[s.id]}</small></span></button></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

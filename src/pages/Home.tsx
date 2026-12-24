@@ -1,19 +1,74 @@
 import { EmptyBoard } from '../components/bits'
-import { Buddy, Icon, rankOf } from '../components/Buddy'
+import { Buddy, Icon } from '../components/Buddy'
 import { PuzzleStatus } from '../components/PuzzlePlayer'
 import { StreakFloor } from '../components/Tile'
-import { nearestLevel } from '../lib/levels'
+import { WallsBoard } from '../components/WallsBoard'
+import { nearestLevel, rankOf } from '../lib/levels'
 import { useNav, useSave, useSport } from '../lib/sport'
-import { dayKey, mergeDays, store, streak, useSettings, useStoreOf, xqStore } from '../lib/store'
+import { dayKey, mergeDays, store, streak, useSettings, useStoreOf, wallsStore, xqStore } from '../lib/store'
+import { replayWalls } from '../lib/walls'
 import { usePuzzleFlow } from './Puzzles'
 
-export const useDays = () => mergeDays(useStoreOf(store, (s) => s.days), useStoreOf(xqStore, (s) => s.days))
+export const useDays = () => mergeDays(useStoreOf(store, (s) => s.days), useStoreOf(xqStore, (s) => s.days), useStoreOf(wallsStore, (s) => s.days))
 
-export function Home() {
+function Hello({ run, invite }: { run: number; invite: string }) {
+  const name = useSettings((x) => x.name).trim()
+  return (
+    <div className="hello">
+      <h1>{name ? `Chào ${name}!` : 'Chào bạn!'}</h1>
+      <p>{run ? <><Icon id="flame" /> <strong>{run} ngày</strong> luyện liên tiếp</> : invite}</p>
+    </div>
+  )
+}
+function Streak({ run, days }: { run: number; days: Record<string, number> }) {
+  return (
+    <section className="streak panel">
+      <div>
+        <h2>{run ? `${run} ngày liên tiếp` : 'Lát viên gạch đầu tiên'}</h2>
+        <p>Mỗi ngày luyện, sàn nhà có thêm một viên gạch bông.</p>
+      </div>
+      <StreakFloor days={days} dayKey={dayKey} />
+    </section>
+  )
+}
+
+export const Home = () => (useSport().study ? <PuzzleHome /> : <WallsHome />)
+
+/** A position from the middle of a game, to show what the game looks like. */
+const SCENE = replayWalls([], 'd5 f6 6 6 w c5h,e5h,d6v,f4v,b3h,g6h,e7v,h3v')
+
+function WallsHome() {
+  const { href } = useNav()
+  const played = useSave((x) => x.games.length > 0)
+  const days = useDays()
+  const run = streak(days, new Date())
+  return (
+    <div className="home">
+      <div className="play">
+        <div className="play-board"><WallsBoard chess={SCENE} orientation="w" movable={null} label="Một thế đang chơi" /></div>
+        <aside className="play-side">
+          <Hello run={run} invite="Học luật trong một phút rồi chơi luôn nhé." />
+          <div className="panel">
+            <h2>Về đích trước là thắng</h2>
+            <p>Mỗi lượt bạn chọn một việc: đi một ô, hoặc đặt một bức tường bắt đối thủ đi vòng. Mỗi bên có 10 bức.</p>
+            {played ? <a className="btn primary big" href={href('/dau-may')}>Đấu với máy</a> : <a className="btn primary big" href={href('/hoc-choi')}>Học chơi</a>}
+          </div>
+          <Streak run={run} days={days} />
+        </aside>
+      </div>
+      <nav className="doors" aria-label="Bắt đầu">
+        <a className="door a" href={href('/hoc-choi')}><span><strong>Học chơi</strong><small>4 bước, khoảng một phút</small></span><Buddy size={104} rank={2} mood="think" /></a>
+        <a className="door b" href={href('/dau-may')}><span><strong>Đấu với máy</strong><small>5 mức, từ Dễ đến Rất khó</small></span><Buddy size={104} rank={1} rival /></a>
+        <a className="door c" href={href('/ban-be')}><span><strong>Mời bạn bè</strong><small>Gửi link là chơi được ngay</small></span><span className="pair"><Buddy size={84} mood="joy" /><Buddy size={84} rival /></span></a>
+      </nav>
+    </div>
+  )
+}
+
+function PuzzleHome() {
   const sport = useSport()
   const { href } = useNav()
   const s = useSave((x) => x)
-  const name = useSettings((x) => x.name).trim()
   const days = useDays()
   const { board, view, puzzle, error, load } = usePuzzleFlow('daily')
   const done = view?.status === 'solved' || view?.status === 'shown'
@@ -25,10 +80,7 @@ export function Home() {
       <div className="play">
         <div className="play-board">{board ?? <EmptyBoard>{!error && 'Đang tải bài hôm nay…'}</EmptyBoard>}</div>
         <aside className="play-side">
-          <div className="hello">
-            <h1>{name ? `Chào ${name}!` : 'Chào bạn!'}</h1>
-            <p>{run ? <><Icon id="flame" /> <strong>{run} ngày</strong> luyện liên tiếp</> : `Khởi động bằng một thế ${sport.name.toLowerCase()} nhé.`}</p>
-          </div>
+          <Hello run={run} invite={`Khởi động bằng một thế ${sport.called} nhé.`} />
           <div className="panel">
             <h2>Bài hôm nay</h2>
             {earlier && !view?.settled && <p className="quiet">{earlier === 'solved' ? 'Bạn đã giải đúng bài này hôm nay.' : 'Hôm nay bạn đã thử bài này. Giải lại để nhớ lâu hơn.'}</p>}
@@ -38,13 +90,7 @@ export function Home() {
               ? <a className="btn primary big" href={href('/the-co/luyen')}>Giải thêm bài khác</a>
               : <div className="row"><button className="btn" onClick={view.hint}>Gợi ý</button><button className="btn" onClick={view.show}>Xem lời giải</button></div>)}
           </div>
-          <section className="streak panel">
-            <div>
-              <h2>{run ? `${run} ngày liên tiếp` : 'Lát viên gạch đầu tiên'}</h2>
-              <p>Mỗi ngày luyện, sàn nhà có thêm một viên gạch bông.</p>
-            </div>
-            <StreakFloor days={days} dayKey={dayKey} />
-          </section>
+          <Streak run={run} days={days} />
         </aside>
       </div>
       <nav className="doors" aria-label="Bắt đầu">

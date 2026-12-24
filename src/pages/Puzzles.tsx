@@ -6,14 +6,14 @@ import { ThemeTile } from '../components/Tile'
 import { formatClock } from '../lib/clock'
 import type { Puzzle } from '../lib/puzzles'
 import { play } from '../lib/sound'
-import { useNav, useSave, useSport } from '../lib/sport'
+import { useNav, useSave, useSport, useStudy } from '../lib/sport'
 import { dayKey } from '../lib/store'
 
 const GROUPS = [['tactic', 'Đòn phối hợp'], ['mate', 'Chiếu hết'], ['ending', 'Tàn cuộc']] as const
 
 export function PuzzleHub() {
   const s = useSave((x) => x)
-  const { themes } = useSport()
+  const { themes } = useStudy()
   const { href } = useNav()
   return (
     <div className="page">
@@ -49,7 +49,8 @@ type Mode = 'train' | 'daily' | 'review'
 
 /** Loads and scores puzzles for one mode; shared by the training page and Home. */
 export function usePuzzleFlow(mode: Mode, theme?: string) {
-  const { store, library } = useSport()
+  const { store } = useSport()
+  const { library } = useStudy()
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null)
   const [error, setError] = useState('')
   const [delta, setDelta] = useState<number | null>(null)
@@ -90,7 +91,7 @@ export function usePuzzleFlow(mode: Mode, theme?: string) {
 export function PuzzleTrain({ mode, theme }: { mode: Mode; theme?: string }) {
   const rating = useSave((s) => s.puzzleRating)
   const left = useSave((s) => s.mistakes.length)
-  const { themes } = useSport()
+  const { themes } = useStudy()
   const { href } = useNav()
   const { board, view, puzzle, error, delta, load, empty } = usePuzzleFlow(mode, theme)
   const title = mode === 'daily' ? 'Bài hôm nay' : mode === 'review' ? 'Ôn bài đã sai' : theme ? (themes.find((t) => t.id === theme)?.name ?? 'Theo chủ đề') : 'Luyện thế cờ'
@@ -134,7 +135,8 @@ export function PuzzleTrain({ mode, theme }: { mode: Mode; theme?: string }) {
 const START = 600
 export function Rush({ minutes }: { minutes: 3 | 5 }) {
   const field = minutes === 3 ? 'three' : 'five'
-  const { store, library, sides } = useSport()
+  const { store, sides } = useSport()
+  const { library } = useStudy()
   const { go } = useNav()
   const best = useSave((s) => s.rush[field])
   const [run, setRun] = useState<{ ends: number; before: number } | null>(null)

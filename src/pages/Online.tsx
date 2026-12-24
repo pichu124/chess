@@ -43,11 +43,11 @@ export function Friends() {
       go(`/phong/${(await createRoom(settings.get().name.trim(), tc.base, tc.inc, color, sport.id)).id}`)
     } catch (e) { setError(message(e)); setBusy(false) }
   }
-  const enter = () => { const id = /([a-z0-9]{8})\/?$/i.exec(code.trim())?.[1]; if (id) goTo(`${/co-tuong/.test(code) ? '/co-tuong' : sport.path}/phong/${id.toLowerCase()}`); else setError('Mã phòng gồm 8 chữ và số.') }
+  const enter = () => { const id = /([a-z0-9]{8})\/?$/i.exec(code.trim())?.[1]; if (id) goTo(`${(Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? sport).path}/phong/${id.toLowerCase()}`); else setError('Mã phòng gồm 8 chữ và số.') }
   return (
     <div className="page narrow setup">
       <div className="pair"><Buddy size={104} mood="happy" /><Buddy size={104} mood="joy" rival /></div>
-      <h1>Chơi {sport.name.toLowerCase()} với bạn bè</h1>
+      <h1>Chơi {sport.called} với bạn bè</h1>
       {open && <div className="notice"><p>Bạn có một ván chưa xong.</p><a className="btn primary" href={`#${open.startsWith('/') ? open : `/phong/${open}`}`}>Quay lại ván đang chơi</a></div>}
       <p>Tạo phòng rồi gửi link. Bạn của bạn mở link là chơi được, không cần tài khoản.</p>
       <NameField />
@@ -129,7 +129,7 @@ export function Room({ id }: { id: string }) {
 
 function RoomView({ id }: { id: string }) {
   const sport = useSport()
-  const { rules, store, sides, Board } = sport
+  const { rules, store, sides, Board, Extra } = sport
   const { go, href, replace } = useNav()
   const { room, fatal, offline, pending, setPending, accept, act } = useRoom(id, rules)
   const [view, setView] = useState<number | null>(null)
@@ -194,7 +194,7 @@ function RoomView({ id }: { id: string }) {
   if (s.status === 'waiting' && s.seat) {
     const link = roomLink(`${sport.path}/phong/${id}`)
     const share = () => {
-      if (navigator.share) void navigator.share({ title: 'Ô Cờ', text: `Vào đánh với mình một ván ${sport.name.toLowerCase()}`, url: link }).catch(() => {})
+      if (navigator.share) void navigator.share({ title: 'Ô Cờ', text: `Vào đánh với mình một ván ${sport.called}`, url: link }).catch(() => {})
       else void navigator.clipboard?.writeText(link).then(() => setCopied(true))
     }
     return (
@@ -218,7 +218,7 @@ function RoomView({ id }: { id: string }) {
     return (
       <div className="page narrow setup">
         <Buddy size={112} mood="joy" />
-        <h1>{s.white || s.black || 'Một người bạn'} mời bạn chơi {sport.name.toLowerCase()}</h1>
+        <h1>{s.white || s.black || 'Một người bạn'} mời bạn chơi {sport.called}</h1>
         <p>Bạn cầm quân {sides[s.free ?? 'w']}, {clockText}.</p>
         <NameField />
         {joinError && <p className="notice bad" role="alert">{joinError}</p>}
@@ -234,13 +234,14 @@ function RoomView({ id }: { id: string }) {
   const over = s.status === 'over'
   const ply = view ?? moves.length
   const live = ply === moves.length
-  const bar = (c: Color) => <PlayerBar face={<Buddy size={40} rival={c !== bottom} />} name={nameOf(c)} note={c === me ? 'bạn' : undefined} clock={time(c)} />
+  const shown = live ? chess : rules.replay(moves.slice(0, ply))
+  const bar = (c: Color) => <PlayerBar extra={Extra && <Extra chess={shown} color={c} />} face={<Buddy size={40} rival={c !== bottom} />} name={nameOf(c)} note={c === me ? 'bạn' : undefined} clock={time(c)} />
 
   return (
     <div className="play">
       <div className="play-board">
         {bar(top)}
-        <Board chess={live ? chess : rules.replay(moves.slice(0, ply))} orientation={bottom} lastMove={moves[ply - 1]}
+        <Board chess={shown} orientation={bottom} lastMove={moves[ply - 1]}
           movable={me && !over && live && !pending && !broken && turn === me ? me : null} onMove={(m) => { setView(null); setPending({ ply: moves.length, move: m }) }} />
         {bar(bottom)}
       </div>
@@ -259,7 +260,7 @@ function RoomView({ id }: { id: string }) {
                 <button className="btn primary" disabled={s.rematchOffer === me} onClick={() => void act('rematch')}>
                   {s.rematchOffer === me ? 'Đang chờ người kia…' : s.rematchOffer ? 'Nhận lời đấu lại' : 'Đấu lại, đổi màu'}
                 </button>
-                {s.reason !== 'aborted' && <button className="btn" onClick={() => go(`/phan-tich/${s.id}`)}>Phân tích ván này</button>}
+                {sport.study && s.reason !== 'aborted' && <button className="btn" onClick={() => go(`/phan-tich/${s.id}`)}>Phân tích ván này</button>}
               </div>
             )}
             </div>

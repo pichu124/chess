@@ -61,3 +61,6 @@ export function chooseHumanMove(lines: Scored[], temperature: number, random: ()
   }
   return lines[0]!.pv[0]!
 }
+
+/** Rank shows as headwear, from a beginner's bare head to a crown. */
+export const rankOf = (level: number) => (level < 1500 ? 0 : level < 1900 ? 1 : level < 2300 ? 2 : 3)

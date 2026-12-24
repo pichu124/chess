@@ -5,6 +5,7 @@ import { START_RATING, updateRating } from './rating'
 
 export const STORAGE_KEY = 'o-co:v1'
 export const XQ_STORAGE_KEY = 'o-co:xq:v1'
+export const WALLS_STORAGE_KEY = 'o-co:walls:v1'
 const MAX_GAMES = 300
 const MAX_SEEN = 3000
 const MAX_POINTS = 400
@@ -160,17 +161,18 @@ export type Store = ReturnType<typeof createStore>
 export const store = createStore(browserStorage())
 /** Xiangqi progress. */
 export const xqStore = createStore(browserStorage(), XQ_STORAGE_KEY)
+export const wallsStore = createStore(browserStorage(), WALLS_STORAGE_KEY)
 if (typeof window !== 'undefined') {
   // Another tab saved something: pick it up instead of overwriting it later.
-  window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) store.reload(); else if (e.key === XQ_STORAGE_KEY) xqStore.reload() })
+  window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) store.reload(); else if (e.key === XQ_STORAGE_KEY) xqStore.reload(); else if (e.key === WALLS_STORAGE_KEY) wallsStore.reload() })
 }
 export const useStoreOf = <T,>(from: Store, select: (s: AppState) => T): T => useSyncExternalStore(from.subscribe, () => select(from.get()))
 /** Shared settings. */
 export const useSettings = <T,>(select: (s: AppState) => T): T => useStoreOf(store, select)
 
 /** A day counts for the streak whichever game was practised. */
-export function mergeDays(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
-  const out = { ...a }
-  for (const [day, n] of Object.entries(b)) out[day] = (out[day] ?? 0) + n
+export function mergeDays(...all: Record<string, number>[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const days of all) for (const [day, n] of Object.entries(days)) out[day] = (out[day] ?? 0) + n
   return out
 }

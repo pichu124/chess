@@ -41,14 +41,14 @@ function Import({ missing, onOpen }: { missing: boolean; onOpen: (s: Subject) =>
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const open = () => {
-    try { onOpen(sport.read(text.trim())) } catch { setError(sport.importHelp.error) }
+    try { onOpen(sport.study!.read(text.trim())) } catch { setError(sport.study!.importHelp.error) }
   }
   return (
     <div className="page narrow">
       <h1>Phân tích</h1>
       {missing && <p className="notice bad">Không mở được ván này. Ván chỉ được lưu trên trình duyệt đã chơi, và link có thể đã hỏng.</p>}
-      <label htmlFor="pgn">{sport.importHelp.label}</label>
-      <textarea id="pgn" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={sport.importHelp.placeholder} />
+      <label htmlFor="pgn">{sport.study!.importHelp.label}</label>
+      <textarea id="pgn" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={sport.study!.importHelp.placeholder} />
       {error && <p className="notice bad" role="alert">{error}</p>}
       <div className="row">
         <button className="btn primary" disabled={!text.trim()} onClick={open}>Phân tích</button>
@@ -79,7 +79,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
   useEffect(() => {
     if (report || !whole) return
     const ctl = new AbortController()
-    sport.book().then((book) => analyseGame(moves, sport.engine(), { book, rules, signal: ctl.signal, onProgress: setProgress })).then((r) => {
+    sport.study!.book().then((book) => analyseGame(moves, sport.engine(), { book, rules, signal: ctl.signal, onProgress: setProgress })).then((r) => {
       reports.set(key, r)
       setReport(r)
       const { w, b } = r.accuracy
@@ -127,7 +127,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
   const shapes: DrawShape[] = []
   if (list[0]) shapes.push({ orig: list[0].pv[0]!.slice(0, 2) as Key, dest: list[0].pv[0]!.slice(2, 4) as Key, brush: 'paleBlue' })
   const score = list[0] ? evalText(list[0]) : at ? evalText(at.evalAfter) : ''
-  const pgn = () => sport.write({ moves, white: subject.white, black: subject.black, result: subject.result ?? '*', date: subject.date ?? new Date().toISOString() })
+  const pgn = () => sport.study!.write({ moves, white: subject.white, black: subject.black, result: subject.result ?? '*', date: subject.date ?? new Date().toISOString() })
   const sanLine = (pv: string[]) => { try { return rules.replay(pv.slice(0, 8), position).history().join(' ') } catch { return '' } }
 
   return (
@@ -180,7 +180,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
           </table>
         )}
         <div className="row">
-          {whole && <button className="btn" onClick={() => void navigator.clipboard?.writeText(pgn()).then(() => setCopied(true))}>{copied ? `Đã chép ${sport.copyLabel}` : `Chép ${sport.copyLabel}`}</button>}
+          {whole && <button className="btn" onClick={() => void navigator.clipboard?.writeText(pgn()).then(() => setCopied(true))}>{copied ? `Đã chép ${sport.study!.copyLabel}` : `Chép ${sport.study!.copyLabel}`}</button>}
           <button className="btn" onClick={onClose}>Phân tích ván khác</button>
         </div>
       </aside>

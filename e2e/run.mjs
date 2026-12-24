@@ -42,6 +42,25 @@ async function move(page, uci) {
   await page.mouse.click(...at(uci.slice(0, 2)))
   await page.mouse.click(...at(uci.slice(2, 4)))
 }
+/** Where a cell or a wall of the wall game is on screen. */
+async function spot(page, name) {
+  await page.locator('.wl').scrollIntoViewIfNeeded()
+  const box = await page.locator('.wl').boundingBox()
+  const black = await page.locator('.wl.orientation-black').count() > 0
+  const size = 9 * 10 + 8 * 2.6 + 4.8, wall = name.length === 3
+  let x = 2.4 + (name.charCodeAt(0) - 97) * 12.6 + (wall ? 11.3 : 5), y = size - (2.4 + (Number(name[1]) - 1) * 12.6 + (wall ? 11.3 : 5))
+  if (black) { x = size - x; y = size - y }
+  return [box.x + (x / size) * box.width, box.y + (y / size) * box.height]
+}
+/** Aims at one half of a wall, as a finger would. */
+async function tapGap(page, wall) {
+  const [x, y] = await spot(page, wall), off = (await page.locator('.wl').boundingBox()).width * .035
+  await page.mouse.click(wall[2] === 'h' ? x + off : x, wall[2] === 'h' ? y : y + off)
+}
+const step = async (page, cell) => page.mouse.click(...await spot(page, cell))
+async function build(page, wall) { await tapGap(page, wall); await page.getByRole('button', { name: 'Đặt tường', exact: true }).click() }
+const pickSport = async (page, name) => { await page.getByRole('button', { name: /^Đổi môn/ }).click(); await page.locator('#sport-list').getByRole('button', { name }).click() }
+const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
 const shot = (page, name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
 const saw = (page, text) => page.getByText(text).first().waitFor()
 
@@ -204,12 +223,12 @@ const tests = {
     await move(page, 'a8a9'); await saw(page, 'Chưa đúng'); await page.waitForTimeout(300)
     await move(page, 'b6b9'); await saw(page, 'Đúng rồi'); await shot(page, 'xq-puzzle')
     await page.goto(`${base}#/the-co`); await saw(page, 'Chưa có bài nào')
-    await page.getByRole('button', { name: 'Cờ tướng' }).click(); await saw(page, 'Còn 1 bài')
+    await pickSport(page, 'Cờ tướng'); await saw(page, 'Còn 1 bài')
     return page
   },
   async 'xiangqi bot: loads after isolating, plays, hints, warns, undoes, resumes, analyses'() {
     const page = await open()
-    await page.goto(base); await page.getByRole('button', { name: 'Cờ tướng' }).click()
+    await page.goto(base); await pickSport(page, 'Cờ tướng')
     await page.getByRole('link', { name: 'Đấu máy' }).click()
     await page.getByRole('button', { name: 'Đỏ', exact: true }).click()
     await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
@@ -246,7 +265,7 @@ const tests = {
     const page = await open({ viewport: { width: 320, height: 640 } })
     await page.goto(`${base}#/`); await saw(page, 'Bài hôm nay')
     const game = (p, id) => p.waitForFunction((id) => document.documentElement.dataset.sport === id, id)
-    await page.getByRole('button', { name: 'Cờ tướng' }).click(); await game(page, 'xiangqi')
+    await pickSport(page, 'Cờ tướng'); await game(page, 'xiangqi')
     await page.goBack(); await game(page, 'chess')
     const other = await page.context().newPage(); await other.goto(`${base}#/co-tuong/the-co`); await game(other, 'xiangqi')
     await page.waitForTimeout(500); assert.equal(await page.evaluate(() => document.documentElement.dataset.sport), 'chess', 'another tab must not switch this one')
@@ -281,6 +300,103 @@ const tests = {
     await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await shot(a, 'xq-room')
     await a.getByRole('button', { name: 'Đấu lại, đổi màu' }).click(); await b.getByRole('button', { name: 'Nhận lời đấu lại' }).click()
     await a.waitForFunction((old) => location.href !== old && document.querySelector('.xq .orientation-black'), link)
+    assert.deepEqual(b.problems, [])
+    return a
+  },
+  async 'walls lesson: four steps on a small phone, wrong tries explained'() {
+    const page = await open({ viewport: { width: 320, height: 640 }, hasTouch: true })
+    await page.goto(base); await pickSport(page, 'Vượt Tường')
+    await page.locator('.play-side').getByRole('link', { name: 'Học chơi' }).click()
+    await step(page, 'e2'); await saw(page, 'Đúng rồi'); await page.getByRole('button', { name: 'Bước tiếp theo' }).click()
+    await build(page, 'f7h'); await saw(page, 'chưa cản được Cam')
+    await build(page, 'c2h'); await saw(page, 'Hay lắm'); await shot(page, 'walls-lesson'); await page.getByRole('button', { name: 'Bước tiếp theo' }).click()
+    await step(page, 'd4'); await saw(page, 'nhảy qua đầu lợi hơn')
+    await step(page, 'e6'); await saw(page, 'Lợi hẳn một bước'); await page.getByRole('button', { name: 'Bước tiếp theo' }).click()
+    await tapGap(page, 'a7h'); await saw(page, 'không bao giờ được bịt kín'); await shot(page, 'walls-sealed')
+    assert.equal(await wide(page), false)
+    await page.getByRole('link', { name: 'Đấu ván đầu với máy' }).click(); await saw(page, 'Sức của máy')
+    for (const p of ['', '/dau-may', '/ban-be', '/ho-so']) { await page.goto(`${base}#/vuot-tuong${p}`); await page.waitForTimeout(250); assert.equal(await wide(page), false, p) }
+    return page
+  },
+  async 'walls bot: step, place, turn and slide a wall, hint, undo, resume, resign'() {
+    const page = await open({ viewport: { width: 390, height: 780 }, hasTouch: true })
+    await page.goto(`${base}#/vuot-tuong/dau-may`)
+    await page.getByRole('button', { name: 'Xanh', exact: true }).click(); await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    const count = (n) => page.waitForFunction((n) => document.querySelectorAll('.moves .mv').length === n && document.querySelector('.wl.live'), n)
+    await step(page, 'e2'); await count(2)
+    // A wall being placed never goes up by itself, and a tap on a lit cell only puts it away.
+    await tapGap(page, 'b4h'); await tapGap(page, 'b4h'); await page.locator('.wl-wall.draft').waitFor()
+    assert.match(await page.locator('.wl-wall.draft').getAttribute('transform'), /rotate/)
+    await step(page, 'e3'); assert.equal(await page.locator('.wl-wall.draft').count(), 0); await count(2)
+    const [x, y] = await spot(page, 'b4h'), [x2, y2] = await spot(page, 'g3h')
+    await page.mouse.move(x + 8, y); await page.mouse.down(); await page.mouse.move((x + x2) / 2, y, { steps: 5 }); await page.mouse.move(x2, y2, { steps: 5 }); await page.mouse.up()
+    await shot(page, 'walls-draft')
+    await page.getByRole('button', { name: 'Đặt tường' }).click()
+    await page.locator('[data-wall=g3h]').waitFor(); await count(4)
+    await page.getByLabel('Xanh còn 9 tường').waitFor()
+    // Crossing it is refused with the reason, and the button stays off.
+    await tapGap(page, 'g3h'); await page.getByRole('button', { name: 'Xoay' }).click(); await saw(page, 'vướng bức tường khác')
+    assert.equal(await page.getByRole('button', { name: 'Đặt tường' }).isDisabled(), true)
+    await page.getByRole('button', { name: 'Bỏ', exact: true }).click()
+    await page.getByRole('button', { name: 'Gợi ý' }).click(); await page.locator('.wl-mark.hint, .wl-wall.hint').first().waitFor(); await shot(page, 'walls-hint')
+    await page.getByRole('button', { name: 'Đi lại' }).click(); await count(2); assert.equal(await page.locator('[data-wall=g3h]').count(), 0)
+    await page.reload(); await count(2)
+    await page.getByRole('button', { name: 'Đầu hàng' }).click(); await page.getByRole('button', { name: 'Chắc chắn đầu hàng?' }).click(); await saw(page, 'Bạn thua')
+    assert.equal(await page.getByRole('button', { name: 'Phân tích ván này' }).count(), 0)
+    await page.goto(`${base}#/vuot-tuong/ho-so`); await saw(page, 'Máy (dễ)'); await shot(page, 'walls-profile')
+    // The other games keep their own record.
+    await page.goto(`${base}#/ho-so`); await saw(page, 'Chưa có ván nào')
+    return page
+  },
+  async 'walls: a win against the machine is counted, strongest level stays responsive'() {
+    const page = await open()
+    // One step from the line, saved as an unfinished game.
+    await page.addInitScript(() => { if (!localStorage.getItem('o-co:walls:bot') && !localStorage.getItem('o-co:walls:v1')) localStorage.setItem('o-co:walls:bot', JSON.stringify({ level: 5, me: 'w', base: 0, inc: 0, training: false, id: 'x1', outcome: null, clock: null, moves: ['e2', 'd9', 'e3', 'c9', 'e4', 'b9', 'e5', 'a9', 'e6', 'b9', 'e7'] })) })
+    await page.goto(`${base}#/vuot-tuong/dau-may`)
+    const t = Date.now(); await page.locator('.wl.live').waitFor(); assert.ok(Date.now() - t < 9000)
+    await page.locator('.moves .mv').nth(11).waitFor(); await shot(page, 'walls-bot')
+    // The same again with the line one step away.
+    const other = await open()
+    await other.addInitScript(() => { if (!localStorage.getItem('o-co:walls:v1')) localStorage.setItem('o-co:walls:bot', JSON.stringify({ level: 5, me: 'w', base: 0, inc: 0, training: false, id: 'x2', outcome: null, clock: null, moves: ['e2', 'd9', 'e3', 'c9', 'e4', 'b9', 'e5', 'a9', 'e6', 'b9', 'e7', 'a9', 'e8', 'b9'] })) })
+    await other.goto(`${base}#/vuot-tuong/dau-may`); await other.locator('.wl.live').waitFor(); await step(other, 'e9'); await saw(other, 'Bạn thắng')
+    await other.goto(`${base}#/vuot-tuong/ho-so`); assert.equal(await other.locator('.wins .won').innerText().then((t) => t.replace(/\s+/g, ' ')), 'Rất khó 1 trên 1 ván')
+    assert.deepEqual(other.problems, [])
+    return page
+  },
+  async 'walls: addresses of pages it does not have, menu, last game, Back'() {
+    const page = await open()
+    for (const p of ['the-co', 'the-co/luyen', 'phan-tich', 'phan-tich/abc', 'tinh-gio/3', 'gi-do']) { await page.goto(`${base}#/vuot-tuong/${p}`); await saw(page, 'Về đích trước là thắng') }
+    await page.goto(`${base}#/the-co`); await pickSport(page, 'Vượt Tường'); await saw(page, 'Về đích trước là thắng')
+    await page.goto(`${base}#/vuot-tuong/dau-may`); await pickSport(page, 'Cờ vua'); await saw(page, 'Sức cờ của máy')
+    await page.goBack(); await saw(page, 'Sức của máy')
+    await page.goto('about:blank'); await page.goto(base); await saw(page, 'Về đích trước là thắng')
+    await page.getByRole('button', { name: /^Đổi môn/ }).click(); await page.keyboard.press('Escape'); assert.equal(await page.locator('#sport-list').count(), 0)
+    await page.goto(`${base}#/hoc-choi`); await saw(page, 'Bài hôm nay')
+    // The xiangqi pages isolate the site; this game's worker must still start afterwards.
+    await page.goto(`${base}#/co-tuong/dau-may`); await saw(page, 'Sức cờ của máy'); await page.waitForFunction(() => crossOriginIsolated)
+    await page.goto(`${base}#/vuot-tuong/dau-may`); await page.getByRole('button', { name: 'Cam', exact: true }).click(); await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await page.locator('.moves .mv').first().waitFor(); assert.equal(await page.evaluate(() => crossOriginIsolated), true)
+    return page
+  },
+  async 'walls online: phone sees its own side below, walls travel, win, rematch'() {
+    const a = await open(), b = await open({ viewport: { width: 375, height: 740 }, hasTouch: true })
+    await a.goto(`${base}#/vuot-tuong/ban-be`)
+    await a.getByRole('button', { name: 'Xanh', exact: true }).click(); await a.getByRole('button', { name: 'Tạo phòng' }).click()
+    const link = await a.locator('.link-box').inputValue()
+    assert.match(link, /#\/vuot-tuong\/phong\//)
+    // Typing the link on another game's page still finds the room.
+    await b.goto(`${base}#/ban-be`); await b.getByLabel('Có mã phòng hoặc link').fill(link); await b.getByRole('button', { name: 'Vào phòng' }).click()
+    await saw(b, /cầm quân Cam/); await b.getByRole('button', { name: 'Vào chơi' }).click(); await b.locator('.wl.orientation-black').waitFor()
+    const count = (p, n) => p.waitForFunction((n) => document.querySelectorAll('.moves .mv').length === n, n)
+    const game = ['e2', 'a5h', 'e3', 'd9', 'g6v', 'c9', 'e4', 'b9', 'e5', 'a9', 'e6', 'b9', 'e7', 'a9', 'e8', 'b9', 'e9']
+    for (const [i, m] of game.entries()) {
+      const me = i % 2 ? b : a
+      await me.locator('.wl.live').waitFor(); await (m.length === 3 ? build : step)(me, m); await count(me === a ? b : a, i + 1)
+      if (i === 5) { await shot(b, 'walls-room-phone'); assert.equal(await a.locator('[data-wall=a5h]').count(), 1); assert.equal(await b.locator('[data-wall=g6v]').count(), 1) }
+    }
+    await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await saw(b, 'sang tới bờ bên kia'); await shot(a, 'walls-room')
+    await a.getByRole('button', { name: 'Đấu lại, đổi màu' }).click(); await b.getByRole('button', { name: 'Nhận lời đấu lại' }).click()
+    await a.waitForFunction((old) => location.href !== old && document.querySelector('.wl.orientation-black'), link)
     assert.deepEqual(b.problems, [])
     return a
   },

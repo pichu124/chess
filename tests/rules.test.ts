@@ -41,11 +41,11 @@ describe('xiangqi on the shared screens', () => {
   })
   it('every opening line is legal', () => { expect(Object.keys(xqBook()).length).toBeGreaterThan(30) })
   it('reads pasted positions and refuses nonsense', () => {
-    expect(XIANGQI.read('rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR r').fen).toBe(XQ_START)
-    expect(() => XIANGQI.read('xin chào')).toThrow()
-    expect(() => XIANGQI.read('4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1')).toThrow()
+    expect(XIANGQI.study!.read('rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR r').fen).toBe(XQ_START)
+    expect(() => XIANGQI.study!.read('xin chào')).toThrow()
+    expect(() => XIANGQI.study!.read('4k4/9/9/9/9/9/9/9/9/4K4 w - - 0 1')).toThrow()
   })
   it('writes the game down in Vietnamese notation', () => {
-    expect(XIANGQI.write({ moves: ['h2e2', 'h9g7'], white: 'An', black: 'Bình', result: '*', date: '' })).toContain('1. P2-5 M8.7')
+    expect(XIANGQI.study!.write({ moves: ['h2e2', 'h9g7'], white: 'An', black: 'Bình', result: '*', date: '' })).toContain('1. P2-5 M8.7')
   })
 })

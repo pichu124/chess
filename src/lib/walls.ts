@@ -151,7 +151,8 @@ export class Walls {
     return this.repeated ? { result: '1/2-1/2', reason: 'threefold' } : null
   }
   private arrived(c: Color) { const row = Math.floor(this.field.cell[sideOf(c)]! / 9); return c === 'w' ? row === 8 : row === 0 }
-  history() { return [...this.names] }
+  /** Moves as people read them. */
+  history() { return this.names.map((n) => (WALL.test(n) ? `Tường ${n.slice(0, 2)}` : n)) }
   last() { return this.names.at(-1) ?? null }
   inCheck() { return false }
   isCheckmate() { return this.arrived(opposite(this.turn())) }

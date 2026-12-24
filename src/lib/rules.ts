@@ -1,7 +1,7 @@
 import type { Chess, Move } from 'chess.js'
 import { timeoutOutcome } from './clock.ts'
 import { type Color, type Outcome, START_FEN, isPlayableFen, opposite, outcomeOf, playUci, replay, winFor } from './game.ts'
-import { WALLS_START, Walls, replayWalls } from './walls.ts'
+import { WALLS_START, Walls, isWall, replayWalls } from './walls.ts'
 import { XQ_START, Xiangqi, type XqType, replayXq } from './xiangqi.ts'
 
 /** What every screen needs from a position, whichever game it belongs to. */
@@ -103,6 +103,7 @@ export const wallsRules: Rules = {
   legalCount: (p) => (p as Walls).moves().length,
   lastMove(p) {
     const m = (p as Walls).last()
-    return m ? { name: m, to: m, captured: false, sacrifice: false, unguarded: false } : null
+    // A wall going up sounds heavier than a step.
+    return m ? { name: m, to: m, captured: isWall(m), sacrifice: false, unguarded: false } : null
   },
 }
