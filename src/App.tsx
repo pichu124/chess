@@ -14,9 +14,7 @@ import { PlayBot } from './pages/Play'
 import { Profile } from './pages/Profile'
 import { PuzzleHub, PuzzleTrain, Rush } from './pages/Puzzles'
 
-const BOT = ['dau-may', 'Đấu máy'], FRIENDS = ['ban-be', 'Bạn bè'], PROFILE = ['ho-so', 'Hồ sơ']
-const STUDY_NAV = [['the-co', 'Thế cờ'], BOT, FRIENDS, ['phan-tich', 'Phân tích'], PROFILE] as [string, string][]
-const LEARN_NAV = [['hoc-choi', 'Học chơi'], BOT, FRIENDS, PROFILE] as [string, string][]
+const NAV: [string, string][] = [['the-co', 'Thế cờ'], ['dau-may', 'Đấu máy'], ['ban-be', 'Bạn bè'], ['phan-tich', 'Phân tích'], ['ho-so', 'Hồ sơ']]
 const SECTION: Record<string, string> = { 'tinh-gio': 'the-co', phong: 'ban-be' }
 
 /** Pages that run the xiangqi engine need preparing, with one quick reload the first time. */
@@ -42,11 +40,10 @@ export function App() {
   const sport = SPORTS[id]
   const [a, b] = parts
   const section = SECTION[a ?? ''] ?? a
-  const nav = sport.study ? STUDY_NAV : LEARN_NAV
   const prepared = usePrepared(id === 'xiangqi' && (section === 'dau-may' || section === 'phan-tich'))
   useEffect(() => {
     window.scrollTo(0, 0)
-    document.title = `${nav.find(([n]) => n === section)?.[1] ?? 'Chơi cờ mỗi ngày'} | ${sport.name} | Ô Cờ`
+    document.title = `${section === 'hoc-choi' ? 'Học chơi' : NAV.find(([n]) => n === section)?.[1] ?? 'Chơi cờ mỗi ngày'} | ${sport.name} | Ô Cờ`
   }, [raw, section, sport])
   useEffect(() => {
     document.documentElement.dataset.sport = sport.id
@@ -55,21 +52,21 @@ export function App() {
   const choose = (s: Sport) => {
     store.update(() => ({ sport: s.id }))
     // Stay on the same kind of page, except where the address belongs to one game.
-    const exists = (s.study ? STUDY_NAV : LEARN_NAV).some(([n]) => n === section)
+    const exists = NAV.some(([n]) => n === section)
     const keep = !a || !exists ? '/' : a === 'phong' ? '/ban-be' : a === 'phan-tich' ? '/phan-tich' : `/${parts.join('/')}`
     window.location.hash = s.path && keep === '/' ? s.path : s.path + keep
   }
 
   let page = <Home />
-  if (sport.study && a === 'the-co') {
+  if (a === 'the-co') {
     if (b === 'luyen') page = <PuzzleTrain mode="train" theme={query.get('chu-de') ?? undefined} />
     else if (b === 'moi-ngay') page = <PuzzleTrain mode="daily" />
     else if (b === 'on-tap') page = <PuzzleTrain mode="review" />
     else page = <PuzzleHub />
-  } else if (sport.study && a === 'tinh-gio') page = <Rush minutes={b === '5' ? 5 : 3} />
+  } else if (a === 'tinh-gio') page = <Rush minutes={b === '5' ? 5 : 3} />
   else if (a === 'dau-may') page = <PlayBot />
-  else if (sport.study && a === 'phan-tich') page = <AnalysisPage id={b} query={query} />
-  else if (!sport.study && a === 'hoc-choi') page = <Learn />
+  else if (a === 'phan-tich') page = <AnalysisPage id={b} query={query} />
+  else if (sport.lesson && a === 'hoc-choi') page = <Learn />
   else if (a === 'ban-be') page = <Friends />
   else if (a === 'phong' && b) page = <Room id={b.toLowerCase()} />
   else if (a === 'ho-so') page = <Profile />
@@ -79,7 +76,7 @@ export function App() {
       <header className="top">
         <a className="logo" href={`#${sport.path || '/'}`}><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="34" height="34" />Ô Cờ</a>
         <nav aria-label="Chính">
-          {nav.map(([n, label]) => <a key={n} href={`#${sport.path}/${n}`} aria-current={section === n ? 'page' : undefined}><Icon id={n} /><span>{label}</span></a>)}
+          {NAV.map(([n, label]) => <a key={n} href={`#${sport.path}/${n}`} aria-current={section === n ? 'page' : undefined}><Icon id={n} /><span>{label}</span></a>)}
         </nav>
         <SportMenu onChoose={choose} />
       </header>

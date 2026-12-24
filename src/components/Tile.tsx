@@ -13,6 +13,9 @@ const GLYPH: Record<string, string> = {
   openGeneral: 'M13 8h14v6H13zM13 26h14v6H13zM20 17v6', twoRooks: 'M8 13h24M8 27h24M12 9v8M12 23v8',
   pawnEnding: 'M16 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0M20 17l-6 14h12z', rookEnding: 'M12 9v7h16V9M20 9v7M14 16v15h12V16', horseEnding: 'M12 9v14h16v8',
   cannonEnding: 'M10 20h12M22 14v12M27 20h5',
+  decider: 'M8 15h24v10H8zM16 15v10M24 15v10', patience: 'M13 8h14M13 32h14M15 8c0 7 10 17 10 24M25 8c0 7-10 17-10 24', way: 'M20 32V21L10 11M20 21l10-10M10 17v-6h6M30 17v-6h-6',
+  behind: 'M9 28l8-8 5 5 10-13M25 12h7v7', lastStand: 'M9 9h22M20 32V17M15 22l5-5 5 5', jump: 'M8 28c2-16 22-16 24 0M27 24l5 4 3-5M20 25v6',
+  win3: 'M12 32V8l15 6-15 6', win5: 'M10 32V8l12 5-12 5M24 32V18l8 3-8 3', win9: 'M8 32V12l7 3-7 3M18 32V12l7 3-7 3M28 32V12l5 3-5 3',
 }
 
 export function ThemeTile({ id }: { id: string }) {

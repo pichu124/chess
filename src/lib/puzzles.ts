@@ -1,13 +1,14 @@
-import type { Color } from './game'
+import { type Color, opposite } from './game'
 import { type Rules, chessRules } from './rules'
 
-export interface Puzzle { id: string; fen: string; moves: string[]; rating: number; themes: string[] }
-/** id, FEN, moves, rating, indexes into the theme list. */
-export type PuzzleRow = [string, string, string, number, number[]]
+/** `rest`: how the game ends from there with best play, for games where the last move found is not the last one played. */
+export interface Puzzle { id: string; fen: string; moves: string[]; rating: number; themes: string[]; rest?: string[] }
+/** id, FEN, moves, rating, indexes into the theme list, and sometimes the rest of the game. */
+export type PuzzleRow = [string, string, string, number, number[], string?]
 export interface PuzzleIndex { themes: string[]; buckets: Record<string, number>; daily: number; total: number }
 
-export const decodePuzzle = ([id, fen, moves, rating, themes]: PuzzleRow, names: string[]): Puzzle =>
-  ({ id, fen, moves: moves.split(' '), rating, themes: themes.map((i) => names[i]!).filter(Boolean) })
+export const decodePuzzle = ([id, fen, moves, rating, themes, rest]: PuzzleRow, names: string[]): Puzzle =>
+  ({ id, fen, moves: moves.split(' '), rating, themes: themes.map((i) => names[i]!).filter(Boolean), ...(rest ? { rest: rest.split(' ') } : {}) })
 
 /** One attempt. The first move belongs to the opponent; the solver then finds every other move. */
 export class PuzzleSession {
@@ -16,10 +17,11 @@ export class PuzzleSession {
   solved = false
   readonly side: Color
   constructor(readonly puzzle: Puzzle, private readonly rules: Rules = chessRules) {
-    this.side = puzzle.fen.split(' ')[1] === 'w' ? 'b' : 'w'
+    this.side = opposite(rules.replay([], puzzle.fen).turn())
   }
   get expected(): string | undefined { return this.puzzle.moves[this.moves.length] }
-  position() { return this.rules.replay(this.moves, this.puzzle.fen) }
+  /** `more`: moves of the rest of the game to show after the solution. */
+  position(more = 0) { return this.rules.replay([...this.moves, ...(this.puzzle.rest ?? []).slice(0, more)], this.puzzle.fen) }
 
   start() { if (this.moves.length === 0) this.reply() }
   reply() { this.moves = this.puzzle.moves.slice(0, this.moves.length + 1) }

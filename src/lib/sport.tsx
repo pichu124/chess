@@ -2,7 +2,7 @@ import { type ComponentType, createContext, useContext } from 'react'
 import { Chess } from 'chess.js'
 import { type BoardProps, Board } from '../components/Board'
 import { XiangqiBoard } from '../components/XiangqiBoard'
-import { WallsBoard, WallsLeft } from '../components/WallsBoard'
+import { WallsBoard, WallsFacts, WallsLeft } from '../components/WallsBoard'
 import { ChessTaken, XqTaken } from '../components/Taken'
 import { Engine } from './engine'
 import { fairyPort } from './fairy'
@@ -13,7 +13,8 @@ import { createLibrary } from './puzzles'
 import { WALLS_PATH, XQ_PATH, go, replaceWith } from './route'
 import { type Pos, type Rules, chessRules, wallsRules, xiangqiRules } from './rules'
 import { type AppState, type Store, store, useStoreOf, wallsStore, xqStore } from './store'
-import { REASON, THEMES, type Theme, XQ_THEMES, resultTitle } from './text'
+import { REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
+import { isWall } from './walls'
 import { WallsEngine } from './wallsEngine'
 import { WALLS_LEVELS } from './wallsLevels'
 import { xqBook } from './xqOpenings'
@@ -21,14 +22,23 @@ import { xqBook } from './xqOpenings'
 /** A game or position opened from pasted text. */
 export interface Imported { moves: string[]; fen?: string; white: string; black: string; me: Color | null; result?: string; title: string }
 
-/** What puzzles and game analysis need. Vượt Tường has neither. */
+/** What puzzles and game analysis need. */
 export interface Study {
   library: ReturnType<typeof createLibrary>
   themes: Theme[]
+  groups: ThemeGroups
+  /** The question put to the solver, where "the best move" says too little. */
+  ask?: string
+  /** A first hint in words. */
+  nudge?(move: string): string
   book(): Promise<OpeningBook>
   importHelp: { label: string; placeholder: string; error: string }
   read(text: string): Imported
   copyLabel: string
+  /** A score for people to read, from the first side's point of view. */
+  score?(l: { cp: number | null; mate: number | null }): string
+  /** How to read the scores. */
+  scoreNote?: string
   write(g: { moves: string[]; white: string; black: string; result: string; date: string }): string
 }
 
@@ -45,13 +55,17 @@ export interface Sport {
   Board: ComponentType<BoardProps>
   /** Shown beside each player's name, such as the pieces they took or the walls they have left. */
   Extra: ComponentType<{ chess: Pos; color: Color }>
+  /** What each side still needs, where the board alone does not show it. */
+  Facts?: ComponentType<{ chess: Pos; me: Color }>
   engine(): Pick<Engine, 'search' | 'play'>
   /** False when this browser cannot run the engine at all. */
   engineReady: boolean
   /** Named levels, for a game without a rating scale. */
   levels: { value: number; label: string }[] | null
   scale: string
-  study: Study | null
+  study: Study
+  /** The page that teaches the rules, if there is one. */
+  lesson?: string
   /** The parts of a move to mark on the board: where it starts and where it ends. */
   spots(move: string): [string, string]
   saveKey: string
@@ -85,6 +99,22 @@ function readXiangqi(raw: string): Imported {
   return { moves: [], fen: pos.fen(), white: 'Đỏ', black: 'Đen', me: pos.turn(), title: 'Phân tích thế cờ' }
 }
 
+/** A move list as the app writes it, or a bare position. */
+export function readWalls(raw: string): Imported {
+  const names = { white: 'Xanh', black: 'Cam' }
+  if (/^[a-i][1-9] [a-i][1-9] \d+ \d+ [wb] /.test(raw)) {
+    if (!wallsRules.isPlayableFen(raw)) throw new Error('unplayable')
+    return { ...names, moves: [], fen: wallsRules.replay([], raw).fen(), me: wallsRules.replay([], raw).turn(), title: 'Phân tích thế cờ' }
+  }
+  const lines = raw.split('\n'), field = (name: string) => lines.find((l) => l.startsWith(`${name}:`))?.slice(name.length + 1).trim()
+  const text = lines.filter((l) => !/^\s*(Xanh|Cam|Kết quả)\s*:/.test(l)).join(' ')
+  const moves = [...text.replace(/\d+\./g, ' ').normalize('NFC').toLowerCase().matchAll(/(ngang|dọc)\s*([a-h][1-8])|(\S+)/g)].map((m) => (m[2] ? m[2] + (m[1] === 'ngang' ? 'h' : 'v') : m[3]!))
+  if (!moves.length) throw new Error('empty')
+  wallsRules.replay(moves)
+  const result = field('Kết quả')
+  return { white: field('Xanh') || names.white, black: field('Cam') || names.black, moves, me: null, result: result && result !== '*' ? result : undefined, title: 'Ván đã nhập' }
+}
+
 const numbered = (names: string[]) => names.map((n, i) => (i % 2 ? n : `${i / 2 + 1}. ${n}`)).join(' ')
 
 export const CHESS: Sport = {
@@ -93,7 +123,7 @@ export const CHESS: Sport = {
   engine: () => (chessEngine ??= new Engine()), engineReady: true, levels: null,
   scale: 'Ước lượng theo thang chess.com, có thể lệch so với điểm thật.',
   study: {
-    library: createLibrary('puzzles'), themes: THEMES, book: loadBook,
+    library: createLibrary('puzzles'), themes: THEMES, groups: THEME_GROUPS, book: loadBook,
     importHelp: {
       label: 'Dán PGN hoặc FEN. Trên chess.com, mở ván đấu rồi chọn Chia sẻ, PGN.', placeholder: '1. e4 e5 2. Nf3 Nc6 …',
       error: 'Không đọc được. Dán nguyên phần PGN (danh sách nước đi) hoặc một dòng FEN hợp lệ.',
@@ -110,7 +140,7 @@ export const XIANGQI: Sport = {
   engineReady: true, levels: null,
   scale: 'Ước lượng, vì cờ tướng chưa có thang điểm chung để so.',
   study: {
-    library: createLibrary('puzzles-xq'), themes: XQ_THEMES, book: () => Promise.resolve(xqBook()),
+    library: createLibrary('puzzles-xq'), themes: XQ_THEMES, groups: THEME_GROUPS, book: () => Promise.resolve(xqBook()),
     importHelp: {
       label: 'Dán một thế cờ dạng FEN. Ván bạn đã chơi trên app nằm trong Hồ sơ.', placeholder: xiangqiRules.startFen,
       error: 'Không đọc được. Dán một dòng FEN cờ tướng hợp lệ.',
@@ -123,9 +153,22 @@ export const XIANGQI: Sport = {
 
 export const WALLS: Sport = {
   id: 'walls', name: 'Vượt Tường', called: 'Vượt Tường', path: WALLS_PATH, rules: wallsRules, store: wallsStore,
-  sides: { w: 'Xanh', b: 'Cam' }, Board: WallsBoard, Extra: WallsLeft, spots: (m) => [m, m],
+  sides: { w: 'Xanh', b: 'Cam' }, Board: WallsBoard, Extra: WallsLeft, Facts: WallsFacts, spots: (m) => [m, m],
   engine: () => (wallsEngine ??= new WallsEngine()), engineReady: true, levels: WALLS_LEVELS,
-  scale: 'Mới chơi thì chọn Dễ. Thắng vài ván rồi hãy lên mức.', study: null, saveKey: 'o-co:walls:bot',
+  scale: 'Mới chơi thì chọn Dễ. Thắng vài ván rồi hãy lên mức.', saveKey: 'o-co:walls:bot', lesson: '/hoc-choi',
+  study: {
+    library: createLibrary('puzzles-walls'), themes: WALLS_THEMES, groups: [['tactic', 'Ý tưởng'], ['mate', 'Đường về đích']], book: () => Promise.resolve({}),
+    ask: 'Chỉ một nước giữ chắc phần thắng: đi một ô hoặc đặt tường.',
+    nudge: (m) => (isWall(m) ? 'Gợi ý: lượt này hãy đặt tường.' : 'Gợi ý: lượt này hãy đi một ô.'),
+    score: ({ cp, mate }) => (mate !== null ? `${mate > 0 ? 'Xanh' : 'Cam'} thắng` : `${cp! > 0 ? '+' : ''}${(cp! / 100).toFixed(1)}`),
+    scoreNote: 'Điểm tính bằng bước: +1.0 nghĩa là Xanh đang hơn một bước.',
+    importHelp: {
+      label: 'Dán biên bản một ván Vượt Tường, đúng như app đã chép ra. Ván bạn đã chơi trên app nằm trong Hồ sơ.', placeholder: '1. e2 e8 2. e3 Ngang d3 …',
+      error: 'Không đọc được. Dán nguyên biên bản, ví dụ: 1. e2 e8 2. e3 Ngang d3.',
+    },
+    read: readWalls, copyLabel: 'biên bản',
+    write: ({ moves, white, black, result }) => `Xanh: ${white}\nCam: ${black}\nKết quả: ${result}\n\n${numbered(wallsRules.replay(moves).history())}\n`,
+  },
 }
 
 export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS }
@@ -133,8 +176,7 @@ const Context = createContext<Sport>(CHESS)
 export const SportProvider = Context.Provider
 export const useSport = () => useContext(Context)
 
-/** For the puzzle and analysis pages, which only open for games that have them. */
-export const useStudy = () => useSport().study!
+export const useStudy = () => useSport().study
 /** Headwear for a bot of this level, 0 to 3. */
 export const rankIn = (sport: Sport, level: number) => (sport.levels ? [0, 0, 1, 2, 3][level - 1] ?? 0 : rankOf(level))
 export const botName = (sport: Sport, level: number) => `Máy ${sport.levels ? `(${sport.levels.find((l) => l.value === level)?.label.toLowerCase()})` : level}`

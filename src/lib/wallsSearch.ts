@@ -23,6 +23,8 @@ export interface Limits {
   depth: number
   /** Score every sensible move, not just the best one. */
   all?: boolean
+  /** Score this many of the best moves, and call a position lost only after a look at every legal move. */
+  top?: number
 }
 export interface Thought { best: string; lines: Line[]; nodes: number }
 
@@ -36,7 +38,7 @@ class Search {
   private readonly good = new Int32Array(300)
   private lo = 0
   private hi = 0
-  private readonly limit: number
+  private limit: number
   private readonly past: Set<string>
   private readonly fen: () => string
   constructor(f: Field, limit: number, past: Set<string>, fen: () => string) {
@@ -175,6 +177,8 @@ class Search {
   run(limits: Limits): { lines: { m: M; score: number; pv: M[]; depth: number }[] } {
     let found: { m: M; score: number; pv: M[]; depth: number }[] = []
     let list = this.order(this.moves(0, limits.all), -1, 0)
+    const want = limits.top ?? 1
+    let every = limits.all || !limits.top, lost: typeof found | null = null, lostAt = 0
     for (let depth = 1; depth <= limits.depth; depth++) {
       const now: typeof found = []
       let low = -Infinity
@@ -189,17 +193,37 @@ class Search {
         this.undo(m, 0)
         if (this.out) break
         if (limits.all || s > low) now.push({ m, score: s, pv: [m, ...this.pv[1]!], depth })
-        if (s > low) low = s
+        if (limits.all || s <= low) continue
+        now.sort((a, b) => b.score - a.score)
+        if (now.length > want) now.length = want
+        // A move has to beat the last one on the list to join it.
+        if (now.length === want) low = now[want - 1]!.score
       }
       now.sort((a, b) => b.score - a.score)
       // A half-finished depth still counts when it began with the old best move and found something better.
-      if (this.out) { if (!limits.all && now.length && now[0]!.m !== found[0]?.m) found = [now[0]!, ...found]; break }
-      found = limits.all ? now : [now[0]!]
+      if (this.out) { if (!limits.all && now.length && now[0]!.m !== found[0]?.m) found = [now[0]!, ...found.filter((x) => x.m !== now[0]!.m)].slice(0, want); break }
+      found = now
       list = [...now.map((x) => x.m), ...list.filter((m) => !now.some((x) => x.m === m))]
+      if (!every && found[0]!.score < 300 - WON) {
+        // Lost, as far as the likely moves go. An unlikely wall may still save the day: start over with all of them.
+        every = true; lost = found; lostAt = depth
+        list = [...list, ...this.moves(0, true).filter((m) => !list.includes(m))]
+        this.limit += limits.nodes; depth = 0
+        continue
+      }
       if (Math.abs(found[0]!.score) > WON - 100) break
     }
-    return { lines: found }
+    // No win among them, and not all could be followed as far: the first answer stands.
+    return { lines: lost && found[0]!.depth < lostAt && found[0]!.score < WON - 300 ? lost : found }
   }
+}
+
+/** The winner's own moves to the goal, or null while the game is open. */
+function movesLeft(score: number, line: number): number | null {
+  const s = Math.abs(score), mine = score > 0 ? Math.ceil(line / 2) : Math.floor(line / 2)
+  if (s <= WON - 300) return null
+  // Either the line ends in the goal, or it ends in a race whose steps the score holds.
+  return Math.max(1, s > WON - 150 ? Math.ceil((WON - s) / 2) : mine + Math.round((WON - 200 - s) / 2))
 }
 
 /** Finds the best move after `moves` from `fen`. */
@@ -215,10 +239,9 @@ export function think(moves: readonly string[], limits: Limits, fen?: string): T
   if (!lines.length) throw new Error('No moves')
   return {
     best: nameOf(lines[0]!.m), nodes: search.nodes,
-    lines: lines.map((l, i) => ({
-      depth: l.depth, multipv: i + 1, pv: l.pv.map(nameOf),
-      cp: Math.abs(l.score) > WON - 300 ? null : l.score,
-      mate: l.score > WON - 300 ? Math.max(1, Math.ceil((WON - l.score) / 2)) : l.score < 300 - WON ? -Math.max(1, Math.ceil((WON + l.score) / 2)) : null,
-    })),
+    lines: lines.map((l, i) => {
+      const left = movesLeft(l.score, l.pv.length)
+      return { depth: l.depth, multipv: i + 1, pv: l.pv.map(nameOf), cp: left ? null : l.score, mate: left && left * Math.sign(l.score) }
+    }),
   }
 }

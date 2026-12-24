@@ -69,6 +69,20 @@ export const XQ_THEMES: Theme[] = [
   { id: 'cannonEnding', name: 'Tàn cuộc Pháo', tip: 'Tìm ngòi để Pháo còn sức', group: 'ending' },
 ]
 
+export const WALLS_THEMES: Theme[] = [
+  { id: 'decider', name: 'Bức tường quyết định', tip: 'Đặt đúng một chỗ là đối thủ phải đi vòng', group: 'tactic' },
+  { id: 'patience', name: 'Khoan đặt tường', tip: 'Còn tường trong tay, nhưng đi một ô mới thắng', group: 'tactic' },
+  { id: 'way', name: 'Chọn đúng lối', tip: 'Nhiều lối đi, chỉ một lối về đích trước', group: 'tactic' },
+  { id: 'behind', name: 'Lội ngược dòng', tip: 'Đang xa đích hơn mà vẫn thắng', group: 'tactic' },
+  { id: 'lastStand', name: 'Cản phút chót', tip: 'Đối thủ sắp chạm đích, phải chặn ngay', group: 'tactic' },
+  { id: 'jump', name: 'Nhảy qua đầu', tip: 'Mượn đối thủ để đi lợi một bước', group: 'tactic' },
+  { id: 'win3', name: 'Thắng trong 2–3 nước', tip: 'Đích ngay trước mặt', group: 'mate' },
+  { id: 'win5', name: 'Thắng trong 4–5 nước', tip: 'Tính trước vài nhịp', group: 'mate' },
+  { id: 'win9', name: 'Thắng từ xa', tip: 'Còn 6 nước trở lên mà đã chắc thắng', group: 'mate' },
+]
+export type ThemeGroups = [id: Theme['group'], title: string][]
+export const THEME_GROUPS: ThemeGroups = [['tactic', 'Đòn phối hợp'], ['mate', 'Chiếu hết'], ['ending', 'Tàn cuộc']]
+
 export const TIME_CONTROLS = [
   { base: 60, inc: 0, label: '1 phút' }, { base: 180, inc: 2, label: '3 phút + 2 giây' }, { base: 300, inc: 0, label: '5 phút' },
   { base: 600, inc: 0, label: '10 phút' }, { base: 900, inc: 10, label: '15 phút + 10 giây' }, { base: 1800, inc: 0, label: '30 phút' },

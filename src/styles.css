@@ -130,7 +130,7 @@ input:not([type]), textarea { width: 100%; min-height: 2.9rem; padding: .55rem .
 .play:not(.home .play) > .play-side { background: var(--surface); border-radius: 24px; padding: 1.35rem; }
 .side-head { display: grid; gap: .2rem; }
 .side-head h1 { font-size: 1.9rem; }
-.stage { position: relative; }
+.stage { position: relative; scroll-margin: .5rem; }
 .board { -webkit-tap-highlight-color: transparent; position: relative; width: 100%; aspect-ratio: 1; }
 .board:not(.xq) { background: var(--frame); border-radius: 9px; box-shadow: 0 0 0 7px var(--frame), 0 5px 0 7px var(--frame-lip); width: calc(100% - 14px); margin: 7px 7px 12px; }
 .board-ground { width: 100%; height: 100%; }
@@ -208,13 +208,17 @@ cg-board square.q-inaccuracy { box-shadow: inset 0 0 0 5px #b97a08; }
 .wl.live { cursor: pointer; touch-action: pan-y; } .wl.placing { touch-action: none; }
 .wl-cell { fill: #e6f3d3; } .wl-cell.goal-w { fill: #b5d6f8; } .wl-cell.goal-b { fill: #ffd3a1; }
 .wl-last { fill: #ffe27a; } .wl-step rect { fill: #fff6c4; stroke: #e0a90c; stroke-width: .5; } .wl-step circle { fill: #14785a; } .wl-step.idle { opacity: .45; }
-.wl-mark { fill: none; stroke: #14785a; stroke-width: 1; } .wl-mark.bad { stroke: #c02a3c; }
+.wl-mark { fill: none; stroke: #14785a; stroke-width: 1; } .wl-mark.bad, .wl-mark.q-blunder, .wl-mark.q-mistake { stroke: #c02a3c; } .wl-mark.q-inaccuracy { stroke: #b97a08; } .wl-mark.q-excellent, .wl-mark.q-good, .wl-mark.q-forced { stroke: none; }
+.wl-mark.idea { stroke: #1c5fa8; stroke-dasharray: 2 1.2; }
 .wl-wall rect { fill: #cf5836; stroke: #6f2411; stroke-width: .45; }
 .wl-wall.last rect { fill: #e8713f; stroke: #fff3a6; stroke-width: .7; animation: brick .24s ease-in backwards; } .wl-wall.last .v rect { animation-name: brick-v; }
 .bricks rect:nth-child(2) { animation-delay: .045s !important; } .bricks rect:nth-child(3) { animation-delay: .09s !important; } .bricks rect:nth-child(4) { animation-delay: .135s !important; }
 .wl-wall.draft rect { fill: #ffc93c; stroke: #7a5300; stroke-width: .5; }
 .wl-wall.draft.no rect { fill: #e8334a; stroke: #7c0f1e; } .wl-wall.draft.no .bricks { animation: shake-wall .3s linear; }
 .wl-wall.mark rect { fill: rgb(20 120 90 / .55); stroke: #0c4d39; stroke-width: .5; } .wl-wall.mark.bad rect { fill: rgb(192 42 60 / .5); stroke: #c02a3c; stroke-width: .9; }
+/* A played wall keeps its bricks; only its rim tells how good it was. */
+.wl-wall[class*=' q-'] rect { fill: none; } .wl-wall.q-excellent rect, .wl-wall.q-good rect, .wl-wall.q-forced rect { stroke: none; } .wl-wall.mark.q-blunder rect, .wl-wall.mark.q-mistake rect { stroke: #8f0f22; stroke-width: 1; } .wl-wall.mark.q-inaccuracy rect { stroke: #8a5a00; stroke-width: 1; }
+.wl-wall.mark.idea rect { fill: rgb(28 95 168 / .5); stroke: #1c5fa8; }
 .wl-seat { transition: transform .22s ease-out; } .wl-seat.jump { transition-duration: .33s; }
 .wl-seat .body { transform-box: fill-box; transform-origin: 50% 92%; }
 .wl-seat.hop .body { animation: hop .22s ease-in-out; } .wl-seat.jump .body { animation: fly .33s ease-in-out; } .wl-seat.duck .body { animation: duck .33s ease-in-out; }
@@ -226,7 +230,10 @@ cg-board square.q-inaccuracy { box-shadow: inset 0 0 0 5px #b97a08; }
 .tray p { flex: 1 1 12rem; text-align: center; font-size: .95rem; line-height: 1.35; } .tray:has(.btn) p { color: var(--brick); font-weight: 600; }
 .home .tray, .play:has(.lesson) .tray p:only-child { display: none; }
 .ink-w { --side: #3f8ee8; } .ink-b { --side: #ff8a2b; } strong.ink-w { color: #1c62b5; } strong.ink-b { color: #a94c00; }
+@media (max-width: 480px) { .facts li { font-size: .86rem; } .facts svg { width: 1.6rem; height: 1.6rem; } }
 @media (prefers-color-scheme: dark) { strong.ink-w { color: #8dc1fb; } strong.ink-b { color: #ffb173; } .tray:has(.btn) p { color: #ff9a94; } }
+.facts { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 0 0 .5rem; padding: 0; }
+.facts li { display: flex; align-items: center; gap: .4rem; padding: .3rem .5rem; border: 2px solid transparent; border-radius: 14px; background: var(--surface); font-size: .92rem; line-height: 1.25; } .facts .turn { border-color: #ffc93c; } .facts svg { flex: none; width: 1.8rem; height: 1.8rem; } .facts strong { display: block; }
 .walls-left { display: flex; align-items: center; gap: .35rem; } .walls-left svg { width: 1.7rem; height: 1.7rem; } .walls-left b { min-width: 1.3rem; font: 700 1.25rem/1 var(--display); text-align: right; }
 .walls-left i { display: flex; gap: 2px; } .walls-left u { width: 5px; height: 1.1rem; border-radius: 2px; background: var(--line); } .walls-left .on { background: #b8482a; }
 .lesson { display: flex; gap: .5rem; list-style: none; margin: 0; padding: 0; }
@@ -315,6 +322,9 @@ cg-board square.q-inaccuracy { box-shadow: inset 0 0 0 5px #b97a08; }
 .evalbar { background: #15363a; border-radius: 3px; overflow: hidden; display: flex; align-items: flex-end; box-shadow: 0 0 0 1px var(--line); }
 .evalbar.flip { align-items: flex-start; }
 .evalbar div { width: 100%; background: #f4f6fa; transition: height .25s; }
+/* The wall game: Xanh against Cam, and a bar as tall as the garden without the tray below it. */
+:root[data-sport=walls] .evalbar { background: #f58a3c; } :root[data-sport=walls] .evalbar div { background: #3f8fe8; } .with-eval:has(.walls) .evalbar { height: calc(100% - 4.15rem); }
+:root[data-sport=walls] .wingraph .black { fill: #f7a565; } :root[data-sport=walls] .wingraph .white { fill: #6aa8ee; }
 .steps { justify-content: center; }
 .progress { position: relative; height: 2.75rem; border-radius: 6px; background: var(--tile); overflow: hidden; }
 .progress div { height: 100%; background: var(--sun); opacity: .55; transition: width .2s; }

@@ -16,17 +16,25 @@ export interface PuzzleView {
   settled: boolean
   hint: () => void
   show: () => void
+  /** Plays the rest of the game out; null when there is none, or it has been shown. */
+  playOn: (() => void) | null
+  /** What kind of move comes next, once a hint was asked for. */
+  nudge: string
 }
 
 /** Runs one puzzle on a board. `onFinish` fires once, with the result that counts. */
 export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish) => void, opts: { stopOnWrong?: boolean; paused?: boolean } = {}) {
-  const { rules, Board, sides } = useSport()
+  const { rules, Board, Facts, sides, spots, study } = useSport()
   const session = useMemo(() => (puzzle ? new PuzzleSession(puzzle, rules) : null), [puzzle, rules])
   const [status, setStatus] = useState<PuzzleView['status']>('playing')
   const [hints, setHints] = useState(0)
   const [busy, setBusy] = useState(true)
+  const [more, setMore] = useState(0)
   const [, redraw] = useState(0)
   const settled = useRef<string | null>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  /** On a phone the buttons sit below the board: bring it back into view before moves are shown on it. */
+  const look = () => stage.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   const finish = useRef(onFinish)
   finish.current = onFinish
@@ -39,7 +47,7 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
   }
 
   useEffect(() => {
-    setStatus('playing'); setHints(0); setBusy(true)
+    setStatus('playing'); setHints(0); setMore(0); setBusy(true)
     settled.current = null
     if (session) {
       session.moves = []; session.failed = false; session.solved = false
@@ -69,25 +77,35 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
     status, side: session.side, settled: settled.current === session.puzzle.id,
     hint: () => { session.failed = true; settle(false); setHints((h) => Math.min(2, h + 1)) },
     show: () => {
-      session.failed = true; settle(false); setStatus('shown'); setHints(0); setBusy(true)
+      session.failed = true; settle(false); setStatus('shown'); setHints(0); setBusy(true); look()
       const step = () => {
         if (session.moves.length >= session.puzzle.moves.length) return
         session.reply(); play('move'); redraw((n) => n + 1); later(700, step)
       }
       later(200, step)
     },
+    nudge: hints && session.expected ? study.nudge?.(session.expected) ?? '' : '',
+    playOn: session.puzzle.rest && !more && session.moves.length >= session.puzzle.moves.length ? () => {
+      const step = (n: number) => { setMore(n); play('move'); if (n < session.puzzle.rest!.length) later(420, () => step(n + 1)) }
+      look(); later(350, () => step(1))
+    } : null,
   }
 
   let board = null
   if (session) {
     const next = session.expected
-    const shapes: DrawShape[] = hints === 2 && next ? [{ orig: next.slice(0, 2) as Key, dest: next.slice(2, 4) as Key, brush: 'green' }] : []
-    const last = session.moves.at(-1)
+    const [from, to] = spots(next ?? '')
+    // Where a move is a single place, marking it tells all: the first hint is given in words instead.
+    const whole = from === to
+    const shapes: DrawShape[] = hints === 2 && next ? [{ orig: from as Key, dest: to as Key, brush: 'green' }] : []
+    const last = more ? session.puzzle.rest![more - 1] : session.moves.at(-1)
+    const chess = session.position(more)
     const locked = busy || opts.paused || status === 'solved' || status === 'shown' || (opts.stopOnWrong && status === 'wrong')
     board = (
-      <div className="stage">
-      <Board chess={session.position()} orientation={session.side} movable={locked ? null : session.side} lastMove={last} onMove={onMove} shapes={shapes}
-        marks={hints && next ? { [next.slice(0, 2)]: 'hint' } : status === 'solved' && last ? { [last.slice(2, 4)]: 'good' } : undefined}
+      <div className="stage" ref={stage}>
+      {Facts && <Facts chess={chess} me={session.side} />}
+      <Board chess={chess} orientation={session.side} movable={locked ? null : session.side} lastMove={last} onMove={onMove} shapes={shapes}
+        marks={hints && next && !whole ? { [from]: 'hint' } : status === 'solved' && last && !more ? { [spots(last)[1]]: 'good' } : undefined}
         label={`Thế cờ, ${sides[session.side]} đi`} />
       {status === 'solved' && !session.failed && <Burst />}
       </div>
@@ -98,17 +116,18 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
 
 export function PuzzleStatus({ view, puzzle, delta }: { view: PuzzleView; puzzle: Puzzle; delta?: number | null }) {
   const { sides } = useSport()
-  const { themes } = useStudy()
+  const { themes, ask } = useStudy()
   const names = puzzle.themes.flatMap((id) => themes.find((t) => t.id === id)?.name ?? [])
   const side = sides[view.side]
   return (
     <div className={`status ${view.status}`} aria-live="polite">
       <Buddy size={76} mood={({ playing: 'think', wrong: 'oops', solved: 'joy', shown: 'happy' } as const)[view.status]} />
       <div>
-      {view.status === 'playing' && <><h2>{side} đi</h2><p>Tìm nước tốt nhất cho {side}.</p></>}
+      {view.status === 'playing' && <><h2>{side} đi</h2><p>{view.nudge || (ask ?? `Tìm nước tốt nhất cho ${side}.`)}</p></>}
       {view.status === 'wrong' && <><h2>Chưa đúng</h2><p>Thử nước khác, hoặc xem lời giải.</p></>}
       {view.status === 'solved' && <><h2>Đúng rồi</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
       {view.status === 'shown' && <><h2>Lời giải</h2><p>Bài {puzzle.rating} điểm{names.length ? `: ${names.join(', ').toLowerCase()}` : ''}.</p></>}
+      {view.playOn && <button className="link" onClick={view.playOn}>Xem đoạn về đích</button>}
       {delta != null && delta !== 0 && <p className="delta">Điểm thế cờ {delta > 0 ? `+${delta}` : delta}</p>}
       </div>
     </div>

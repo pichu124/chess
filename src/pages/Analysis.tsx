@@ -4,7 +4,7 @@ import type { Key } from 'chessground/types'
 import { MoveList, NoEngine } from '../components/bits'
 import { type GameReport, type Quality, analyseGame, winPercent } from '../lib/analysis'
 import { type Line, isAbort } from '../lib/engine'
-import type { Color } from '../lib/game'
+import { type Color, opposite } from '../lib/game'
 import { reasonText, titleOf, useNav, useSport } from '../lib/sport'
 import { QUALITY } from '../lib/text'
 
@@ -27,7 +27,7 @@ export function AnalysisPage({ id, query }: { id?: string; query: URLSearchParam
     try {
       const moves = query.get('nuoc')?.split('_').filter(Boolean) ?? []
       rules.replay(moves, fen)
-      return { moves, fen, white: sides.w, black: sides.b, me: fen.split(' ')[1] === 'w' ? 'b' : 'w', title: 'Phân tích thế cờ' }
+      return { moves, fen, white: sides.w, black: sides.b, me: opposite(rules.replay([], fen).turn()), title: 'Phân tích thế cờ' }
     } catch { return null }
   }, [id, fen, query.get('nuoc')])
   const current = subject ?? pasted
@@ -41,14 +41,14 @@ function Import({ missing, onOpen }: { missing: boolean; onOpen: (s: Subject) =>
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const open = () => {
-    try { onOpen(sport.study!.read(text.trim())) } catch { setError(sport.study!.importHelp.error) }
+    try { onOpen(sport.study.read(text.trim())) } catch { setError(sport.study.importHelp.error) }
   }
   return (
     <div className="page narrow">
       <h1>Phân tích</h1>
       {missing && <p className="notice bad">Không mở được ván này. Ván chỉ được lưu trên trình duyệt đã chơi, và link có thể đã hỏng.</p>}
-      <label htmlFor="pgn">{sport.study!.importHelp.label}</label>
-      <textarea id="pgn" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={sport.study!.importHelp.placeholder} />
+      <label htmlFor="pgn">{sport.study.importHelp.label}</label>
+      <textarea id="pgn" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={sport.study.importHelp.placeholder} />
       {error && <p className="notice bad" role="alert">{error}</p>}
       <div className="row">
         <button className="btn primary" disabled={!text.trim()} onClick={open}>Phân tích</button>
@@ -64,7 +64,8 @@ const evalText = (l: { cp: number | null; mate: number | null }) =>
 function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void }) {
   const { moves, fen } = subject
   const sport = useSport()
-  const { rules, store, sides, Board } = sport
+  const { rules, store, sides, Board, Facts, spots, study } = sport
+  const scoreText = study.score ?? evalText
   const key = `${sport.id}:${subject.id ?? moves.join()}`
   const [report, setReport] = useState<GameReport | null>(reports.get(key) ?? null)
   const [progress, setProgress] = useState(0)
@@ -79,7 +80,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
   useEffect(() => {
     if (report || !whole) return
     const ctl = new AbortController()
-    sport.study!.book().then((book) => analyseGame(moves, sport.engine(), { book, rules, signal: ctl.signal, onProgress: setProgress })).then((r) => {
+    sport.study.book().then((book) => analyseGame(moves, sport.engine(), { book, rules, signal: ctl.signal, onProgress: setProgress })).then((r) => {
       reports.set(key, r)
       setReport(r)
       const { w, b } = r.accuracy
@@ -100,7 +101,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
     sport.engine().search({ fen, moves: path }, { depth: 18, multipv: 3, signal: ctl.signal, onLine: (l) => {
       found[l.multipv - 1] = l
       if (l.depth >= 8) setLines({ fen: position, list: found.filter(Boolean) })
-    } }).catch((e) => { if (!isAbort(e)) setError('Máy phân tích không khởi động được. Kiểm tra mạng rồi tải lại trang.') })
+    } }).then(({ lines }) => setLines({ fen: position, list: lines })).catch((e) => { if (!isAbort(e)) setError('Máy phân tích không khởi động được. Kiểm tra mạng rồi tải lại trang.') })
     return () => ctl.abort()
   }, [position, ready])
 
@@ -125,18 +126,19 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
   const over = end && (end.result === '1-0' ? 100 : end.result === '0-1' ? 0 : 50)
   const win = over ?? (list[0] ? winPercent(list[0]) : (at?.winWhite ?? 50))
   const shapes: DrawShape[] = []
-  if (list[0]) shapes.push({ orig: list[0].pv[0]!.slice(0, 2) as Key, dest: list[0].pv[0]!.slice(2, 4) as Key, brush: 'paleBlue' })
-  const score = list[0] ? evalText(list[0]) : at ? evalText(at.evalAfter) : ''
-  const pgn = () => sport.study!.write({ moves, white: subject.white, black: subject.black, result: subject.result ?? '*', date: subject.date ?? new Date().toISOString() })
+  if (list[0]) { const [orig, dest] = spots(list[0].pv[0]!) as [Key, Key]; shapes.push({ orig, dest, brush: 'paleBlue' }) }
+  const score = list[0] ? scoreText(list[0]) : at ? scoreText(at.evalAfter) : ''
+  const pgn = () => sport.study.write({ moves, white: subject.white, black: subject.black, result: subject.result ?? '*', date: subject.date ?? new Date().toISOString() })
   const sanLine = (pv: string[]) => { try { return rules.replay(pv.slice(0, 8), position).history().join(' ') } catch { return '' } }
 
   return (
     <div className="play">
       <div className="play-board">
+        {Facts && <Facts chess={chess} me={flip ? 'b' : 'w'} />}
         <div className="with-eval">
           <div className={`evalbar${flip ? ' flip' : ''}`} role="img" aria-label={`${sides.w} có ${Math.round(win)}% cơ hội`}><div style={{ height: `${win}%` }} /></div>
           <Board chess={chess} orientation={flip ? 'b' : 'w'} movable="both" lastMove={path.at(-1)} onMove={(m) => (!side.length && moves[ply] === m ? step(ply + 1) : setSide([...side, m]))}
-            shapes={shapes} marks={at ? { [at.uci.slice(2, 4)]: `q-${at.quality}` } : undefined} />
+            shapes={shapes} marks={at ? { [spots(at.uci)[1]]: `q-${at.quality}` } : undefined} />
         </div>
         <div className="row steps">
           <button className="btn" onClick={() => step(0)} disabled={!ply && !side.length} aria-label="Về đầu ván">⏮</button>
@@ -163,8 +165,9 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
         {side.length > 0 && moves.length > 0 && <p className="quiet">Bạn đang thử nhánh khác. <button className="link" onClick={() => setSide([])}>Về ván chính</button></p>}
         <div className="lines">
           <strong className="score">{end ? (end.result === '1/2-1/2' ? 'Hòa' : reasonText(sport, end.reason).replace(/^./, (c) => c.toUpperCase())) : score || '…'}</strong>
-          <ol>{list.map((l) => <li key={l.multipv}><b>{evalText(l)}</b> {sanLine(l.pv)}</li>)}</ol>
+          <ol>{list.map((l) => <li key={l.multipv}><b>{scoreText(l)}</b> {sanLine(l.pv)}</li>)}</ol>
         </div>
+        {study.scoreNote && !end && <p className="quiet">{study.scoreNote}</p>}
         {moves.length > 0 && <MoveList sans={rules.replay(moves, fen).history()} ply={side.length ? -1 : ply} onSelect={step} qualities={report?.moves.map((m) => m.quality)} />}
         {side.length > 0 && !moves.length && <MoveList sans={chess.history()} ply={side.length} onSelect={(n) => setSide(side.slice(0, n))} />}
         {report && (
@@ -180,7 +183,7 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
           </table>
         )}
         <div className="row">
-          {whole && <button className="btn" onClick={() => void navigator.clipboard?.writeText(pgn()).then(() => setCopied(true))}>{copied ? `Đã chép ${sport.study!.copyLabel}` : `Chép ${sport.study!.copyLabel}`}</button>}
+          {whole && <button className="btn" onClick={() => void navigator.clipboard?.writeText(pgn()).then(() => setCopied(true))}>{copied ? `Đã chép ${sport.study.copyLabel}` : `Chép ${sport.study.copyLabel}`}</button>}
           <button className="btn" onClick={onClose}>Phân tích ván khác</button>
         </div>
       </aside>

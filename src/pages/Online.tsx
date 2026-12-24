@@ -260,7 +260,7 @@ function RoomView({ id }: { id: string }) {
                 <button className="btn primary" disabled={s.rematchOffer === me} onClick={() => void act('rematch')}>
                   {s.rematchOffer === me ? 'Đang chờ người kia…' : s.rematchOffer ? 'Nhận lời đấu lại' : 'Đấu lại, đổi màu'}
                 </button>
-                {sport.study && s.reason !== 'aborted' && <button className="btn" onClick={() => go(`/phan-tich/${s.id}`)}>Phân tích ván này</button>}
+                {s.reason !== 'aborted' && <button className="btn" onClick={() => go(`/phan-tich/${s.id}`)}>Phân tích ván này</button>}
               </div>
             )}
             </div>

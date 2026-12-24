@@ -201,7 +201,7 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
     const at = moves.length
     try {
       const best = known?.ply === at ? known.best : (await sport.engine().search({ moves }, { depth: 12 })).best
-      setHint({ ply: at, move: best, full: !sport.study })
+      setHint({ ply: at, move: best, full: sport.spots(best)[0] === sport.spots(best)[1] })
     } catch { setError('Chưa lấy được gợi ý. Thử lại sau giây lát.') }
   }
 
@@ -227,8 +227,8 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
             <h2>{titleOf(sport, outcome.result, outcome.reason, me)}</h2>
             <p>Kết thúc do {reasonText(sport, outcome.reason)}.</p>
             <div className="row">
-              {sport.study && <button className="btn primary" onClick={() => go(`/phan-tich/${game.id}`)}>Phân tích ván này</button>}
-              <button className={sport.study ? 'btn' : 'btn primary'} onClick={() => setGame({ ...game, id: `${game.id}+`, me: them, moves: [], outcome: null, clock: game.base ? newClock(game, Date.now()) : null })}>Đấu lại, đổi màu</button>
+              <button className="btn primary" onClick={() => go(`/phan-tich/${game.id}`)}>Phân tích ván này</button>
+              <button className="btn" onClick={() => setGame({ ...game, id: `${game.id}+`, me: them, moves: [], outcome: null, clock: game.base ? newClock(game, Date.now()) : null })}>Đấu lại, đổi màu</button>
               <button className="btn" onClick={() => setGame(null)}>Ván mới</button>
             </div>
             </div>

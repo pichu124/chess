@@ -38,17 +38,18 @@ export function Profile() {
   return (
     <div className="page profile">
       <h1>Hồ sơ {sport.called}</h1>
-      {!sport.study ? <Results /> : <section className="panel">
+      {sport.levels && <Results />}
+      <section className="panel">
         <div className="row tabs">
           <button aria-pressed={chart === 'puzzle'} onClick={() => setChart('puzzle')}><strong>{s.puzzleRating}</strong> Điểm thế cờ</button>
-          <button aria-pressed={chart === 'game'} onClick={() => setChart('game')}><strong>{s.gameRating}</strong> Điểm đấu máy</button>
+          {!sport.levels && <button aria-pressed={chart === 'game'} onClick={() => setChart('game')}><strong>{s.gameRating}</strong> Điểm đấu máy</button>}
         </div>
         <LineChart key={chart} name={chart === 'puzzle' ? 'Điểm thế cờ' : 'Điểm đấu máy'} points={points(chart === 'puzzle' ? s.puzzleHistory : s.gameHistory)} />
         <p className="quiet">
           {chart === 'puzzle' ? (rate === null ? 'Giải bài đầu tiên để có điểm.' : `Đã giải đúng ${s.puzzleSolved} trên ${s.puzzleCount} bài tính điểm (${rate}%).`)
             : 'Chỉ tính các ván kiểu "Đấu tính điểm". Hai loại điểm này là thang riêng của app.'}
         </p>
-      </section>}
+      </section>
       <section className="panel">
         <h2>{run ? `${run} ngày luyện liên tiếp` : 'Chuỗi ngày luyện'}</h2>
         <StreakFloor days={days} dayKey={dayKey} />
@@ -62,10 +63,10 @@ export function Profile() {
               <strong className={`r-${titleOf(sport, g.result, g.reason, g.me) === 'Bạn thắng' ? 'win' : g.result === '1/2-1/2' ? 'draw' : 'loss'}`}>{titleOf(sport, g.result, g.reason, g.me)}</strong>
               <span>{g.me === 'w' ? g.black : g.white}</span>
               <span className="quiet">{reasonText(sport, g.reason)}, {Math.ceil(g.moves.length / 2)} nước</span>
-              {sport.study && <span className="quiet">{g.accuracy ? `Chính xác ${g.accuracy[g.me]}%` : 'Chưa phân tích'}</span>}
+              <span className="quiet">{g.accuracy ? `Chính xác ${g.accuracy[g.me]}%` : 'Chưa phân tích'}</span>
               <time className="quiet" dateTime={g.at}>{new Date(g.at).toLocaleDateString('vi-VN')}</time>
             </>
-            return <li key={g.id}>{sport.study ? <a href={href(`/phan-tich/${encodeURIComponent(g.id)}`)}>{row}</a> : <div>{row}</div>}</li>
+            return <li key={g.id}><a href={href(`/phan-tich/${encodeURIComponent(g.id)}`)}>{row}</a></li>
           })}
         </ul>
         {s.games.length > limit && <button className="btn" onClick={() => setLimit(limit + 20)}>Xem thêm</button>}

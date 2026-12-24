@@ -66,8 +66,10 @@ export interface WallsBoardProps extends BoardProps {
   onRefuse?: (wall: string, why: WallProblem) => void
 }
 
-export function WallsBoard({ chess, orientation, movable, lastMove, onMove, marks, label, onRefuse }: WallsBoardProps) {
+export function WallsBoard({ chess, orientation, movable, lastMove, onMove, marks: given, shapes, label, onRefuse }: WallsBoardProps) {
   const pos = chess as unknown as Walls
+  // A move is a single place here, so what the other boards draw as an arrow is a mark.
+  const marks = { ...Object.fromEntries((shapes ?? []).map((s) => [s.orig, s.brush === 'green' ? 'hint' : 'idea'])), ...given }
   const host = useRef<SVGSVGElement>(null)
   const fen = pos.fen()
   const [draft, setDraft] = useState<{ fen: string; wall: string } | null>(null)
@@ -152,7 +154,7 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
   const cancel = () => { if (press.current?.fresh) setDraft(null); press.current = null }
 
   const standing = pos.walls(), latest = lastMove && isWall(lastMove) ? lastMove : null
-  const cells = Object.entries(marks ?? {}).filter(([m]) => !isWall(m)), wallMarks = Object.entries(marks ?? {}).filter(([m]) => isWall(m))
+  const cells = Object.entries(marks).filter(([m]) => !isWall(m)), wallMarks = Object.entries(marks).filter(([m]) => isWall(m))
   const from = lastMove && !isWall(lastMove) ? lastMove : null
   return (
     <div className="walls" role="group" aria-label={label ?? 'Bàn cờ Vượt Tường'}>
@@ -177,9 +179,20 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
           <button className="btn" onClick={() => put(spin(wall))}>Xoay</button>
           <button className="btn" onClick={() => setDraft(null)}>Bỏ</button>
           <button className="btn primary" disabled={!!why} onClick={() => { setDraft(null); onMove?.(wall) }}>Đặt tường</button>
-        </> : mine && <p>{start ? <>Đích của bạn: hàng <strong className={`ink-${turn}`}>{turn === 'w' ? 'xanh' : 'cam'}</strong> phía {(turn === 'w') === !flip ? 'trên' : 'dưới'}. </> : null}Chạm ô sáng để đi, chạm khe giữa các ô để đặt tường.</p>}
+        </> : mine && <p>{start ? <>Đích của bạn: hàng <strong className={`ink-${turn}`}>{turn === 'w' ? 'xanh' : 'cam'}</strong> phía {(turn === 'w') === !flip ? 'trên' : 'dưới'}. </> : null}{pos.left(turn) ? 'Chạm ô sáng để đi, chạm khe giữa các ô để đặt tường.' : 'Bạn đã hết tường: chạm một ô sáng để đi.'}</p>}
       </div>
     </div>
+  )
+}
+
+/** Steps to go and walls left for both sides, the reader's own side first. */
+export function WallsFacts({ chess, me }: { chess: Pos; me: Color }) {
+  const pos = chess as unknown as Walls
+  return (
+    <ul className="facts" aria-label="Số bước tới đích và số tường còn lại">{[me, me === 'w' ? 'b' : 'w' as const].map((c) => {
+      const steps = pos.distance(c as Color), walls = pos.left(c as Color)
+      return <li key={c} className={!pos.isGameOver() && pos.turn() === c ? 'turn' : ''}><svg viewBox="-6 -6.4 12 12" aria-hidden="true"><Runner color={c as Color} /></svg><span><strong>{c === 'w' ? 'Xanh' : 'Cam'}</strong> {steps ? `${steps} bước` : 'tới đích'}, {walls ? `${walls} tường` : 'hết tường'}</span></li>
+    })}</ul>
   )
 }
 

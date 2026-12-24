@@ -9,11 +9,10 @@ import { play } from '../lib/sound'
 import { useNav, useSave, useSport, useStudy } from '../lib/sport'
 import { dayKey } from '../lib/store'
 
-const GROUPS = [['tactic', 'Đòn phối hợp'], ['mate', 'Chiếu hết'], ['ending', 'Tàn cuộc']] as const
-
 export function PuzzleHub() {
   const s = useSave((x) => x)
-  const { themes } = useStudy()
+  const { lesson } = useSport()
+  const { themes, groups } = useStudy()
   const { href } = useNav()
   return (
     <div className="page">
@@ -31,7 +30,7 @@ export function PuzzleHub() {
         <li><a href={href('/tinh-gio/5')}><Icon id="clock" /><span><strong>Tính giờ 5 phút</strong><small>{s.rush.five > 0 ? `Kỷ lục ${s.rush.five} bài` : 'Sai 3 lần là dừng'}</small></span></a></li>
         <li><a href={href('/the-co/on-tap')}><Icon id="repeat" /><span><strong>Ôn bài đã sai</strong><small>{s.mistakes.length ? `Còn ${s.mistakes.length} bài` : 'Chưa có bài nào'}</small></span></a></li>
       </ul>
-      {GROUPS.map(([id, title]) => (
+      {groups.map(([id, title]) => (
         <section key={id}>
           <h2>{title}</h2>
           <ul className="themes">
@@ -41,6 +40,7 @@ export function PuzzleHub() {
           </ul>
         </section>
       ))}
+      {lesson && <p className="quiet">Quên luật? <a href={href(lesson)}>Xem lại bài học chơi</a>.</p>}
     </div>
   )
 }

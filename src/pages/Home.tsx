@@ -32,14 +32,18 @@ function Streak({ run, days }: { run: number; days: Record<string, number> }) {
   )
 }
 
-export const Home = () => (useSport().study ? <PuzzleHome /> : <WallsHome />)
+/** A game with a lesson greets newcomers with it; after the first game or puzzle it opens like the others. */
+export function Home() {
+  const { lesson } = useSport()
+  const started = useSave((x) => x.games.length > 0 || x.seen.length > 0)
+  return lesson && !started ? <LessonHome /> : <PuzzleHome />
+}
 
 /** A position from the middle of a game, to show what the game looks like. */
 const SCENE = replayWalls([], 'd5 f6 6 6 w c5h,e5h,d6v,f4v,b3h,g6h,e7v,h3v')
 
-function WallsHome() {
+function LessonHome() {
   const { href } = useNav()
-  const played = useSave((x) => x.games.length > 0)
   const days = useDays()
   const run = streak(days, new Date())
   return (
@@ -51,13 +55,13 @@ function WallsHome() {
           <div className="panel">
             <h2>Về đích trước là thắng</h2>
             <p>Mỗi lượt bạn chọn một việc: đi một ô, hoặc đặt một bức tường bắt đối thủ đi vòng. Mỗi bên có 10 bức.</p>
-            {played ? <a className="btn primary big" href={href('/dau-may')}>Đấu với máy</a> : <a className="btn primary big" href={href('/hoc-choi')}>Học chơi</a>}
+            <a className="btn primary big" href={href('/hoc-choi')}>Học chơi</a>
           </div>
           <Streak run={run} days={days} />
         </aside>
       </div>
       <nav className="doors" aria-label="Bắt đầu">
-        <a className="door a" href={href('/hoc-choi')}><span><strong>Học chơi</strong><small>4 bước, khoảng một phút</small></span><Buddy size={104} rank={2} mood="think" /></a>
+        <a className="door a" href={href('/the-co')}><span><strong>Giải thế cờ</strong><small>Mỗi bài chỉ có một nước thắng</small></span><Buddy size={104} rank={2} mood="think" /></a>
         <a className="door b" href={href('/dau-may')}><span><strong>Đấu với máy</strong><small>5 mức, từ Dễ đến Rất khó</small></span><Buddy size={104} rank={1} rival /></a>
         <a className="door c" href={href('/ban-be')}><span><strong>Mời bạn bè</strong><small>Gửi link là chơi được ngay</small></span><span className="pair"><Buddy size={84} mood="joy" /><Buddy size={84} rival /></span></a>
       </nav>
@@ -95,7 +99,7 @@ function PuzzleHome() {
       </div>
       <nav className="doors" aria-label="Bắt đầu">
         <a className="door a" href={href('/the-co')}><span><strong>Luyện thế cờ</strong><small>Điểm của bạn: {s.puzzleRating}</small></span><Buddy size={104} rank={2} mood="think" /></a>
-        <a className="door b" href={href('/dau-may')}><span><strong>Đấu với máy</strong><small>Vừa sức bạn: mức {level}</small></span><Buddy size={104} rank={rankOf(level) || 1} rival /></a>
+        <a className="door b" href={href('/dau-may')}><span><strong>Đấu với máy</strong><small>{sport.levels ? '5 mức, từ Dễ đến Rất khó' : `Vừa sức bạn: mức ${level}`}</small></span><Buddy size={104} rank={sport.levels ? 1 : rankOf(level) || 1} rival /></a>
         <a className="door c" href={href('/ban-be')}><span><strong>Mời bạn bè</strong><small>Gửi link là chơi được ngay</small></span><span className="pair"><Buddy size={84} mood="joy" /><Buddy size={84} rival /></span></a>
       </nav>
     </div>

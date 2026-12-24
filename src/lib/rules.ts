@@ -116,6 +116,6 @@ export const wallsRules: Rules = {
   lastMove(p) {
     const m = (p as Walls).last()
     // A wall going up sounds heavier than a step.
-    return m ? { name: m, to: m, captured: isWall(m), sacrifice: false, unguarded: false } : null
+    return m ? { name: p.history().at(-1)!, to: m, captured: isWall(m), sacrifice: false, unguarded: false } : null
   },
 }
