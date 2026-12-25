@@ -82,6 +82,7 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - Texas Hold'em không giới hạn cho 2 đến 8 người bạn, không có máy chơi. Chip chỉ là điểm: không mua, không đổi ra tiền.
 - Bàn tự do: vào, nghỉ, rời lúc nào cũng được, hết chip thì xin thêm. Hết giờ thì app tự xem hoặc bỏ bài; hai lần liền thì người đó nghỉ cho tới khi quay lại.
 - Toàn bộ luật nằm trong cơ sở dữ liệu (`supabase/migrations/20261226000000_poker.sql`): xáo và chia bài bằng nguồn ngẫu nhiên an toàn, kiểm tra từng lần cược, chia hũ chính và hũ phụ. Mỗi trình duyệt chỉ nhận hai lá của người đó; bài của người khác chỉ được gửi đi khi so bài.
+- Nhật ký: ai được chia bài thì xem lại được ván đó, từng vòng cược một. Bài của người khác chỉ có khi họ mở bài lúc so bài; người bỏ bài hay thắng mà không phải mở thì không ai biết, kể cả sau này. Máy chủ lọc theo từng người (`supabase/migrations/20261229000000_poker_journal.sql`) rồi mới gửi, trình duyệt giữ 400 ván gần nhất.
 - `tests/poker.test.ts` chấm bài bằng ba chương trình viết riêng rồi so với nhau, và chơi ngẫu nhiên để chắc chip không tự sinh ra hay mất đi. Chơi lâu hơn: `POKER_SECONDS=50 npx vitest run tests/poker`.
 
 ## Cá ngựa

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Buddy } from '../components/Buddy'
 import { Die, Horse, HorseBoard, type Plate } from '../components/HorseBoard'
-import { Choice, ConfirmButton } from '../components/bits'
+import { Choice, ConfirmButton, PaceChoice } from '../components/bits'
 import { RACE_LEVELS, Race, SIDES, SIDE_NAMES, type Side, type Turn, chooseStep, replayRace, rollDie, turnOf } from '../lib/horses'
 import { HORSE_PATH } from '../lib/route'
 import { play } from '../lib/sound'
 import { useNav } from '../lib/sport'
 import { type RaceRecord, horseStore, useSettings, useStoreOf } from '../lib/store'
-import { useRace } from '../lib/useRace'
+import { type Show, useRace } from '../lib/useRace'
 import { SettingsPanel } from './Profile'
 
 export const LENGTHS = [{ value: 2, label: '2 ngựa, khoảng 10 phút' }, { value: 3, label: '3 ngựa, khoảng 20 phút' }, { value: 4, label: '4 ngựa, hơn 30 phút' }]
@@ -91,7 +91,7 @@ function Playing({ game, setGame }: { game: Local; setGame: (g: Local | null) =>
   const pick = (horse: number) => setGame({ ...game, turns: [...game.turns, `${game.die}${horse}`], die: null })
   useEffect(() => {
     if (!show.idle || over || mine) return
-    const t = setTimeout(roll, 380)
+    const t = setTimeout(roll, 300)
     return () => clearTimeout(t)
   }, [show.idle, show.n, over])
   const places = over ? replayRace(game.turns, rules).places() : undefined
@@ -107,13 +107,14 @@ function Playing({ game, setGame }: { game: Local; setGame: (g: Local | null) =>
         <HorseBoard show={show} plays={rules.plays} horses={game.horses} bottom={one ?? 0} me={one} running places={places}
           plates={SIDES.map((s): Plate | null => (game.kinds[s] === 'off' ? null : { name: game.kinds[s] === 'bot' ? 'Máy' : name(s), bot: game.kinds[s] === 'bot' }))}
           options={options} onPick={pick} onRoll={ready ? roll : undefined} />
-        <div className="bar"><Prompt over={over} ready={ready} choosing={options.length > 0} die={game.die} who={one !== null && mine ? null : name(show.side)} mine={mine} side={show.side} onRoll={roll} again={!over && game.turns.length > 0 && show.idle && /^[16]/.test(game.turns.at(-1)!)} /></div>
+        <div className="bar"><Prompt roll={show.roll} over={over} ready={ready} choosing={options.length > 0} die={game.die} who={one !== null && mine ? null : name(show.side)} mine={mine} side={show.side} onRoll={roll} again={!over && game.turns.length > 0 && show.idle && /^[16]/.test(game.turns.at(-1)!)} /></div>
       </div>
       <aside className="play-side">
         {over && <Finish order={places!.map(name)} won={places![0] === one} side={places![0]!}>
           <button className="btn primary" onClick={() => setGame(begin(game))}>Chơi ván nữa</button><button className="btn" onClick={() => setGame(null)}>Đổi người chơi</button><a className="btn" href={href('/ban-be')}>Rủ bạn bè</a>
         </Finish>}
         <HowTo horses={game.horses} />
+        <PaceChoice />
         {!over && <div className="row"><ConfirmButton confirm="Chắc chắn bỏ ván?" onConfirm={() => setGame(null)}>Bỏ ván</ConfirmButton></div>}
       </aside>
     </div>
@@ -121,10 +122,11 @@ function Playing({ game, setGame }: { game: Local; setGame: (g: Local | null) =>
 }
 
 /** What to do now, under the board. `who` is null when it is simply "you". */
-export function Prompt({ over, ready, choosing, die, who, mine, side, onRoll, again, busy }: { over: boolean; ready: boolean; choosing: boolean; die: number | null; who: string | null; mine: boolean; side: Side; onRoll: () => void; again: boolean; busy?: boolean }) {
+export function Prompt({ over, ready, choosing, die, who, mine, side, onRoll, again, busy, roll }: { roll: Show['roll']; over: boolean; ready: boolean; choosing: boolean; die: number | null; who: string | null; mine: boolean; side: Side; onRoll: () => void; again: boolean; busy?: boolean }) {
   if (over) return null
   if (ready || busy) return <button className={`btn primary big roll s${side}`} disabled={busy} onClick={onRoll}>{who ? `${who} gieo${again ? ' lần nữa' : ''}` : again ? 'Gieo lần nữa' : 'Gieo xúc xắc'}</button>
   if (choosing) return <p role="status"><strong>{who ? `${who} được ${die}.` : `Được ${die}.`}</strong> Chạm vào ngựa muốn đi.</p>
+  if (roll) return <p className="rolled" role="status"><strong>{who ?? 'Bạn'} được {roll.die}</strong>{roll.stuck && ', chưa ngựa nào đi được'}</p>
   return <p className="quiet">{mine ? '\u00a0' : `Đến lượt ${who}`}</p>
 }
 export function Finish({ order, won, side, children }: { order: string[]; won: boolean; side: Side; children: React.ReactNode }) {
@@ -187,7 +189,7 @@ export function HorseProfile() {
         </>}
         {list.length > limit && <button className="btn" onClick={() => setLimit(limit + 20)}>Xem thêm</button>}
       </section>
-      <SettingsPanel note="Các ván chỉ lưu trên trình duyệt này. Xóa dữ liệu trình duyệt là mất." />
+      <SettingsPanel note="Các ván chỉ lưu trên trình duyệt này. Xóa dữ liệu trình duyệt là mất."><PaceChoice /></SettingsPanel>
     </div>
   )
 }

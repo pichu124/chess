@@ -3,7 +3,7 @@ import { Buddy } from '../components/Buddy'
 import { TableSize } from '../components/FourTable'
 import { Friendships } from '../components/Friendships'
 import { Talk, useTalk } from '../components/Talk'
-import { Choice, ConfirmButton, MoveList, PlayerBar } from '../components/bits'
+import { Choice, ConfirmButton, MoveList, PaceChoice, PlayerBar } from '../components/bits'
 import { type Color, opposite, winFor } from '../lib/game'
 import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legalPrefix, onlineReady, roomAction, roomLink, roomState, sayIn, sendMove, watchPath } from '../lib/online'
 import { friendsOf, tally } from '../lib/friends'
@@ -16,7 +16,7 @@ import { play } from '../lib/sound'
 import { SPORTS, isSport, reasonText, titleOf, useGame, useNav, useSport } from '../lib/sport'
 import { store as settings, useEveryGame, useSettings } from '../lib/store'
 import { TIME_CONTROLS } from '../lib/text'
-import { useLate } from '../lib/useSowing'
+import { sown, useLate } from '../lib/useSowing'
 import { useSync } from '../lib/useSync'
 
 export const message = (e: unknown) => (e instanceof RoomError ? (e.retry ? 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.' : e.message) : 'Có lỗi xảy ra. Thử lại.')
@@ -194,7 +194,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   useEffect(() => {
     if (s?.status !== 'over' || (s.sport ?? 'chess') !== sport.id || !s.seat || !s.result || !s.reason || s.reason === 'aborted') return
     if (store.get().games.some((g) => g.id === s.id)) return
-    setTimeout(() => play('end'), landed ? lag : 0)
+    void sown(landed ? lag : 0).then(() => play('end'))
     store.recordGame({ id: s.id, at: new Date().toISOString(), kind: 'friend', moves: received, white: s.white || sides.w, black: s.black || sides.b, me: s.seat, result: s.result, reason: s.reason, rated: false, ...(s.pair ? { pair: s.pair } : {}) })
   }, [s?.status])
   useEffect(() => { if (s?.nextId) replace(`/phong/${s.nextId}${s.seat ? '' : '/xem'}`) }, [s?.nextId])
@@ -312,6 +312,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
               : <ConfirmButton confirm="Chắc chắn đầu hàng?" onConfirm={() => void act('resign')}>Đầu hàng</ConfirmButton>}
           </div>
         )}
+        {sport.id === 'quan' && <PaceChoice />}
         {!over && me && <WatchLink path={`${sport.path}/phong/${id}`} called={sport.called} />}
       </aside>
     </div>

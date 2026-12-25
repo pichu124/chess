@@ -22,13 +22,13 @@ import { OwnTrain } from './pages/Own'
 import { LessonPage } from './pages/Lessons'
 import { COURSES } from './lib/courses'
 import { PlayBot } from './pages/Play'
-import { PokerFriends, PokerGuide, PokerHome, PokerProfile, PokerRoomPage } from './pages/Poker'
+import { PokerFriends, PokerGuide, PokerHome, PokerJournal, PokerProfile, PokerRoomPage } from './pages/Poker'
 import { Profile } from './pages/Profile'
 import { PuzzleHub, PuzzleTrain, Rush } from './pages/Puzzles'
 
 const NAV: [string, string][] = [['the-co', 'Thế cờ'], ['dau-may', 'Đấu máy'], ['ban-be', 'Bạn bè'], ['phan-tich', 'Phân tích'], ['ho-so', 'Hồ sơ']]
-const POKER_NAV: [string, string][] = [['ban-be', 'Bạn bè'], ['huong-dan', 'Hướng dẫn'], ['ho-so', 'Hồ sơ']]
-const HORSE_NAV: [string, string][] = [['dau-may', 'Chơi luôn'], ...POKER_NAV]
+const POKER_NAV: [string, string][] = [['ban-be', 'Bạn bè'], ['nhat-ky', 'Nhật ký'], ['huong-dan', 'Hướng dẫn'], ['ho-so', 'Hồ sơ']]
+const HORSE_NAV: [string, string][] = [['dau-may', 'Chơi luôn'], ['ban-be', 'Bạn bè'], ['huong-dan', 'Hướng dẫn'], ['ho-so', 'Hồ sơ']]
 const navOf = (game: Game) => (game.id === 'poker' ? POKER_NAV : game.id === 'horses' ? HORSE_NAV : NAV)
 const SECTION: Record<string, string> = { 'bai-hoc': 'the-co', 'tinh-gio': 'the-co', phong: 'ban-be' }
 
@@ -90,6 +90,7 @@ export function App() {
     else if (a === 'ho-so') page = <HorseProfile />
   } else if (sport.id === 'poker') {
     if (a === 'ban-be') page = <PokerFriends />
+    else if (a === 'nhat-ky') page = <PokerJournal />
     else if (a === 'huong-dan') page = <PokerGuide />
     else if (a === 'ho-so') page = <PokerProfile />
   } else if (a === 'the-co') {

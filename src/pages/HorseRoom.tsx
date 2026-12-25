@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Buddy } from '../components/Buddy'
 import { HorseBoard, type Plate } from '../components/HorseBoard'
 import { Talk, useTalk } from '../components/Talk'
-import { Choice, ConfirmButton } from '../components/bits'
+import { Choice, ConfirmButton, PaceChoice } from '../components/bits'
 import { RACE_LEVELS, Race, SIDES, SIDE_NAMES, type Side, replayRace } from '../lib/horses'
 import { RoomError, onlineReady, sayIn } from '../lib/online'
 import { type HorseRoom, createHorses, horseState, joinHorses, leaveHorses, moveHorse, rollHorses, seatBot, startHorses, tickHorses } from '../lib/onlineHorses'
@@ -155,7 +155,7 @@ function Table({ s, at, watch, offline, accept, fail, latest }: { s: HorseRoom; 
           options={options} onPick={(h) => void send((step) => moveHorse(id, step, h), s.step)} onRoll={ready && !sending ? roll : undefined} spinning={sending && s.die === null}
           clock={playing && show.idle && held && !held.bot && !held.away ? { ms: s.turnMs - s.elapsedMs, since: at } : null} inside={inside} />
         <div className="bar">
-          {playing && <Prompt over={false} ready={ready} busy={sending && s.die === null} choosing={options.length > 0} die={s.die} who={me === show.side ? null : name(show.side)} mine={me === show.side} side={show.side} onRoll={roll} again={s.turns.length > 0 && /^[16]/.test(s.turns.at(-1)!)} />}
+          {playing && <Prompt roll={show.roll} over={false} ready={ready} busy={sending && s.die === null} choosing={options.length > 0} die={s.die} who={me === show.side ? null : name(show.side)} mine={me === show.side} side={show.side} onRoll={roll} again={s.turns.length > 0 && /^[16]/.test(s.turns.at(-1)!)} />}
           {own?.away && playing && <><p>Bạn vắng hai lượt nên máy đang đi hộ.</p><button className="btn primary" disabled={busy} onClick={() => void attempt(() => joinHorses(id, ''))}>Chơi tiếp</button></>}
           {own && !own.away && own.lapses > 0 && myTurn && <p className="quiet" role="alert">Lượt trước bạn hết giờ nên app đã đi hộ.</p>}
           {free && me !== null && <div className="sit">
@@ -180,6 +180,7 @@ function Table({ s, at, watch, offline, accept, fail, latest }: { s: HorseRoom; 
         {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số lần về nhất</h2><ul className="book">{SIDES.filter((x) => s.seats[x]).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{name(x)}</span><small>{SIDE_NAMES[x]}</small><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}
         {waiting && <p className="quiet">{s.horses} ngựa mỗi người, {s.turnMs / 1000} giây mỗi lượt. Mã phòng: <strong>{id}</strong>.</p>}
         <HowTo horses={s.horses} />
+        <PaceChoice />
         {me !== null && <div className="row"><ConfirmButton confirm="Chắc chắn rời phòng?" disabled={busy} onConfirm={() => void attempt(() => leaveHorses(id))}>Rời phòng</ConfirmButton></div>}
         {me !== null && !waiting && people < 4 && (asking ? <div className="panel watch"><p>Ai mở link này vào chơi thay máy được ngay, hoặc ngồi chuồng trống ở ván sau.</p>{invite}</div> : <div className="row"><button className="btn" onClick={() => setAsking(true)}>Mời thêm người chơi</button></div>)}
         {me !== null && <WatchLink path={path} called="cá ngựa" about="Ai mở link này cũng xem được ván, nhưng không gieo và không đi ngựa được." />}

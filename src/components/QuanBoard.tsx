@@ -61,7 +61,7 @@ function Stones({ cell, n, quan }: { cell: number; n: number; quan: boolean }) {
   const shown = Math.min(n, isQuan(cell) ? 24 : 19), many = n > 9
   return <>
     {quan && <g transform={`translate(0 ${isQuan(cell) && n ? -2.6 : 0}) scale(.92)`}><QuanStone tone={cell === 5 ? 0 : 1} /></g>}
-    <g transform={quan ? 'translate(0 4.4)' : undefined}>{Array.from({ length: shown }, (_, k) => { const [x, y] = quan ? [((k % 5) - 2) * 1.7 + (k % 2) * .3, Math.floor(k / 5) * 1.5 - .4] : spot(cell, k, many, isQuan(cell)); return <g key={k} className="qu-stone"><Pebble x={x} y={y} r={many || quan ? 1.05 : 1.32} tint={cell * 3 + k} turn={(k * 47 + cell * 20) % 60 - 30} /></g> })}</g>
+    <g transform={quan ? 'translate(0 4.4)' : undefined}>{Array.from({ length: shown }, (_, k) => { const [x, y] = quan ? [[0, -1, 1, -2, 2][k % 5]! * 1.7 + (k % 2) * .3, Math.floor(k / 5) * 1.5 - .4] : spot(cell, k, many, isQuan(cell)); return <g key={k} className="qu-lie" style={{ transform: `translate(${x}px, ${y}px)` }}><g className="qu-stone"><Pebble x={0} y={0} r={many || quan ? 1.05 : 1.32} tint={cell * 3 + k} turn={(k * 47 + cell * 20) % 60 - 30} /></g></g> })}</g>
   </>
 }
 
@@ -79,16 +79,17 @@ export function QuanBoard({ chess, orientation, movable, lastMove, onMove, marks
   const pct = ([x, y]: Point) => ({ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` })
   /** The two ways out of the chosen cell, the one that lies left on the screen first. */
   const ways = cell === null ? [] : ([-1, 1] as const).map((way) => ({ way, name: nameOf(moveOf(cell, way)).split('→')[1]! })).sort((a) => (((a.way === -1) === (cell < 5)) !== flip ? -1 : 1))
-  const said = show.note || (show.idle ? tell(pos.last()) : '')
+  const said = tell(pos.last()), moving = pos.last()
   return (
     <div className="quan" role="group" aria-label={label ?? 'Bàn ô ăn quan'}>
       <div className={`board qu board-ground${mine ? ' live' : ''}`} data-idle={show.idle || undefined}>
         <QuanYard bottom={orientation} />
-        <svg className="qu-top" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <svg className="qu-top" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" style={{ '--beat': `${show.beat}ms`, '--fly': `${show.fly}ms`, '--from': show.idle ? '-1.6px' : '-4.6px' } as React.CSSProperties}>
           <defs><marker id="qu-head" viewBox="0 0 6 6" refX="3.4" refY="3" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M.6.6L5 3 .6 5.4z" fill="context-stroke" /></marker></defs>
           {lastMove && show.idle && !arrows.length && <path className="qu-arrow last" d={curve(lastMove)} markerEnd="url(#qu-head)" />}
           {marked.map(([c, k], i) => { const [x, y] = at(c, orientation); return <rect key={i} data-mark={labelOf(c)} className={`qu-mark ${k}`} x={x - 4.5} y={y - 4.5} width="9" height="9" rx="1.8" /> })}
           {cell !== null && <rect className="qu-mark chosen" x={at(cell, orientation)[0] - 4.6} y={at(cell, orientation)[1] - 4.6} width="9.2" height="9.2" rx="1.8" />}
+          {show.lit !== null && <rect key={show.lit} className="qu-lit" x={at(show.lit, orientation)[0] - 4.7} y={at(show.lit, orientation)[1] - (isQuan(show.lit) ? 8.5 : 4.7)} width="9.4" height={isQuan(show.lit) ? 17 : 9.4} rx={isQuan(show.lit) ? 4.7 : 1.8} />}
           {show.n.map((n, c) => { const [x, y] = at(c, orientation), quan = c === 5 ? show.big[0] : c === 11 && show.big[1], below = y > MID; return (
             <g key={c} data-cell={labelOf(c)} data-n={n} transform={`translate(${x} ${y})`}>
               <g transform={isQuan(c) ? undefined : `translate(0 ${below ? -.5 : .5})`}><Stones cell={c} n={n} quan={quan} /></g>
@@ -98,12 +99,12 @@ export function QuanBoard({ chess, orientation, movable, lastMove, onMove, marks
           {([0, 1] as const).map((s) => { const [x, y] = pile(s, orientation), c = s ? 'b' : 'w', v = show.score[s], me = turn === c && !pos.isGameOver() && show.idle; return (
             <g key={s} className={`qu-pile ${c}${me ? ' on' : ''}`} transform={`translate(${x} ${y})`}><rect x="-12.5" y="-3.4" width="25" height="6.8" rx="3.4" /><g transform="translate(-8.8 .1) scale(.62)"><SideSign side={c} /></g><text className="name" x="-5.2" y="1.05">{c === 'w' ? 'Tre' : 'Sen'}</text><text className="won" x="10.4" y="1.5" textAnchor="end" data-score={c}>{v < 0 ? `nợ ${-v}` : v}</text></g>) })}
           {show.prey && (() => { const [x, y] = at(show.prey.cell, orientation), [px, py] = pile(show.prey.side, orientation); return <g className="qu-prey" style={{ '--x': `${px - x}px`, '--y': `${py - y}px` } as React.CSSProperties}><g transform={`translate(${x} ${y})`}><Stones cell={show.prey.cell} n={show.prey.n} quan={show.prey.quan} /></g></g> })()}
-          {show.hand && (() => { const [x, y] = at(show.hand.cell, orientation); return <g className="qu-hand" style={{ transform: `translate(${x}px, ${y - 3.4}px)` }}><ellipse rx="3.3" ry="2.5" /><text y="1" textAnchor="middle">{show.hand.n}</text></g> })()}
+          {show.hand && (() => { const [x, y] = at(show.hand.cell, orientation); return <g className="qu-hand" style={{ transform: `translate(${x}px, ${y - 4.2}px)` }}><g className="qu-held"><ellipse className="shade" cy="5.6" rx="3" ry=".8" />{Array.from({ length: Math.min(show.hand.n, 12) }, (_, k) => { const [sx, sy] = spot(0, k, true, false); return <Pebble key={k} x={sx} y={sy} r={1.1} tint={k} turn={k * 47 % 60 - 30} /> })}<circle cx="3.6" cy="-2.2" r="2" /><text x="3.6" y="-1.2" textAnchor="middle">{show.hand.n}</text></g></g> })()}
         </svg>
         {own.map((c) => <button key={c} className="qu-cell" style={pct(at(c, orientation))} aria-pressed={cell === c} aria-label={`Ô ${labelOf(c)}, ${pos.yard.n[c]} dân`} onClick={() => setPicked(cell === c ? null : { id, cell: c })} />)}
         {cell !== null && ways.map(({ way, name }, i) => { const [x, y] = at(cell, orientation); return <button key={way} className={`qu-way${i ? ' right' : ''}`} style={pct([x + (i ? 8.6 : -8.6), y])} aria-label={`Rải về phía ${name === 'quan' ? 'ô quan' : `ô ${name}`}`} onClick={() => send(cell, way)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={i ? 'M5 12h13M12 5.5l6.5 6.5-6.5 6.5' : 'M19 12H6M12 5.5L5.5 12l6.5 6.5'} /></svg></button> })}
       </div>
-      <div className="tray" aria-live="polite">{show.note ? <p><strong>{show.note}</strong></p>
+      <div className="tray" aria-live="polite">{!show.idle ? <p>{show.note ? <strong>{show.note}</strong> : moving && `${moving.before.side ? 'Sen' : 'Tre'} rải ô ${nameOf(moving.move).replace('→', ' về phía ')}`} <button className="qu-skip" onClick={show.skip}>Bỏ qua</button></p>
         : mine ? <p>{cell === null ? <>Bạn bên <strong>{turn === 'w' ? 'Tre' : 'Sen'}</strong>. Chạm một ô có dân ở hàng của bạn.</> : <>Ô {labelOf(cell)} có <strong>{pos.yard.n[cell]} dân</strong>. Chạm mũi tên để chọn hướng rải.</>}</p>
           : <p className="visually-hidden">{said}</p>}</div>
     </div>

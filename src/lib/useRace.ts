@@ -1,27 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
 import { DOOR, RING, Race, type Rules, STABLE, type Side, type Spot, type Turn, square } from './horses'
+import { pace, wait } from './pace'
 import { play } from './sound'
 
 export interface Show {
   /** Rolls already played out on the board. */
   n: number
   at: Spot[][]; side: Side; winner: Side | null
-  /** The horse on its way, and one flying back to its stable. */
-  walking: { side: Side; horse: number } | null
+  /** The horse on its way with the time of this hop, and one flying back to its stable. */
+  walking: { side: Side; horse: number; ms: number } | null
   flung: { side: Side; horse: number } | null
   /** The number on top, and how often the die has been thrown. */
   face: number; throws: number
+  /** What was just rolled, once the die lies still. */
+  roll: { die: number; stuck: boolean } | null
+  /** How long everything takes, as set by the person. */
+  pace: number
   /** Nothing left to show: the next roll or choice may come. */
   idle: boolean
 }
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-export const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+/** In thousandths of a second: the die tumbling, lying still to be read, a hop, a leap out of the stable, a kick, a rest before the next one. */
+const TOSS = 950, READ = 350, HOP = 230, LEAP = 520, KICK = 950, REST = 250, STUCK = 650, PASS = 420
 /** Playing out more than this one after another would only keep people waiting. */
 const BEHIND = 6
 
 /** Plays out what has happened since: the die, each step of the horse, the kick. `die` is one still waiting for a choice. */
 export function useRace(turns: readonly Turn[], rules: Rules, die: number | null): Show {
-  const make = (n: number): [Race, Omit<Show, 'walking' | 'flung' | 'throws' | 'idle'>] => {
+  const make = (n: number): [Race, Pick<Show, 'n' | 'at' | 'side' | 'winner' | 'face'>] => {
     const race = new Race(rules.plays, rules.horses, rules.first)
     for (const t of turns.slice(0, n)) race.play(t)
     return [race, { n, at: race.at.map((x) => [...x]), side: race.side, winner: race.winner, face: die ?? Number(turns[n - 1]?.[0] ?? 6) }]
@@ -32,16 +37,18 @@ export function useRace(turns: readonly Turn[], rules: Rules, die: number | null
   const [show, setShow] = useState<Show>(() => {
     const [r, s] = make(turns.length)
     race.current = r
-    return { ...s, walking: null, flung: null, throws: 0, idle: true }
+    return { ...s, walking: null, flung: null, throws: 0, roll: null, pace: pace(), idle: true }
   })
   const put = (s: Partial<Show>) => { if (alive.current) setShow((x) => ({ ...x, ...s })) }
   const shot = () => ({ at: race.current.at.map((x) => [...x]), side: race.current.side, winner: race.current.winner })
-  const toss = async (n: number, face: number, quick: boolean) => {
+  const toss = async (n: number, face: number, stuck: boolean, k: number) => {
     if (thrown.current === n) return
     thrown.current = n
     play('dice')
-    if (alive.current) setShow((x) => ({ ...x, face, throws: x.throws + 1 }))
-    await wait(calm() ? 250 : quick ? 350 : 700)
+    if (alive.current) setShow((x) => ({ ...x, face, throws: x.throws + 1, roll: null, pace: k }))
+    await wait(TOSS * k)
+    put({ roll: { die: face, stuck } })
+    await wait(READ * k)
   }
   const pump = async () => {
     if (running.current) return
@@ -54,25 +61,27 @@ export function useRace(turns: readonly Turn[], rules: Rules, die: number | null
       if (now.turns.length > n) {
         const left = now.turns.length - n
         if (left > BEHIND) { while (n < now.turns.length - 1) race.current.play(now.turns[n++]!); put({ ...shot(), n }); continue }
-        const turn = now.turns[n]!, side = race.current.side, quick = left > 2, pace = quick ? 70 : 135
-        await toss(n, Number(turn[0]), quick)
+        // Somebody who fell behind catches up faster.
+        const turn = now.turns[n]!, side = race.current.side, k = pace() * (left > 2 ? .4 : 1)
+        await toss(n, Number(turn[0]), turn[1] === '-', k)
         const step = turn[1] === '-' ? null : race.current.step(Number(turn[1]), Number(turn[0]))
-        if (step && !calm()) {
-          const before = shot().at
-          for (let x = step.from + 1; x < step.to; x++) {
-            if (step.from === STABLE) break
+        if (step) {
+          const before = shot().at, path = step.from === STABLE ? [step.to] : Array.from({ length: step.to - step.from }, (_, i) => step.from + 1 + i), ms = (step.from === STABLE ? LEAP : HOP) * k
+          for (const x of path) {
             before[side]![step.horse] = x
-            put({ at: before.map((l) => [...l]), walking: { side, horse: step.horse } })
+            put({ at: before.map((l) => [...l]), walking: { side, horse: step.horse, ms }, pace: k })
+            await wait(ms)
             play('hoof')
-            await wait(pace)
           }
         }
         race.current.play(turn); n++
-        put({ ...shot(), n, walking: step && { side, horse: step.horse }, flung: step?.kicked ?? null })
-        if (step) play(step.kicked ? 'kick' : 'hoof')
-        await wait(calm() ? 200 : step?.kicked ? 850 : step ? 260 : quick ? 150 : 420)
-        put({ walking: null, flung: null })
-      } else if (now.die !== null && thrown.current !== n) await toss(n, now.die, false)
+        // The horse arrives first; only then does the other one fly, and only after that does the die go to the next side.
+        if (step?.kicked) { put({ at: shot().at, walking: { side, horse: step.horse, ms: HOP * k }, flung: step.kicked }); play('kick'); await wait(KICK * k) }
+        put({ at: shot().at, winner: race.current.winner, walking: null, flung: null })
+        await wait((step ? REST : STUCK) * k)
+        put({ ...shot(), n, roll: null })
+        if (race.current.side !== side) await wait(PASS * k)
+      } else if (now.die !== null && thrown.current !== n) await toss(n, now.die, false, pace())
       else break
     }
     running.current = false; done.current = n

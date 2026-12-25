@@ -6,6 +6,7 @@ import { ThemeTile } from '../components/Tile'
 import { formatClock } from '../lib/clock'
 import { COURSES } from '../lib/courses'
 import type { Puzzle } from '../lib/puzzles'
+import { hurry } from '../lib/pace'
 import { play } from '../lib/sound'
 import { useNav, useSave, useSport, useStudy } from '../lib/sport'
 import { dayKey } from '../lib/store'
@@ -186,7 +187,7 @@ export function Rush({ minutes }: { minutes: 3 | 5 }) {
     // The clock starts once the first puzzle is on the board, not while it downloads.
     if (alive.current) { setNow(Date.now()); setRun({ ends: Date.now() + minutes * 60_000, before }) }
   }
-  useEffect(() => () => { alive.current = false }, [])
+  useEffect(() => { hurry.on = true; return () => { hurry.on = false; alive.current = false } }, [])
 
   const ended = !!run && !over && (left <= 0 || strikes >= 3)
   useEffect(() => {

@@ -119,3 +119,16 @@ export function sizes(s: Pick<PokerRoom, 'pot' | 'level' | 'can' | 'big'>): { la
 }
 /** Seats going round to the left, starting with the one at the bottom of the screen. */
 export const around = (bottom: number) => Array.from({ length: 8 }, (_, i) => (bottom + i) % 8)
+
+/** One hand as the journal keeps it: what this person saw of it. Lists are by seat, null for those not dealt in. */
+export interface PokerHand {
+  hand: number; big: number; button: number; board: Card[]
+  /** Seat, action, chips in on that street by then, cards on the board. */
+  acts: [number, Did, number, number][]
+  result: PokerResult; names: (string | null)[]
+  /** What each one had before the hand, and what they put in. */
+  stacks: (number | null)[]; paid: number[]
+  at: string; seat: number; cards: Card[]
+}
+export const pokerHands = (id: string, after: number) => rpc<PokerHand[]>('poker_hands', { p_id: id, p_token: seatToken(), p_after: after })
+export const netOf = (h: PokerHand, seat = h.seat) => h.result.won[seat]! - h.paid[seat]!

@@ -283,7 +283,7 @@ const tests = {
     await page.goto(`${base}#/o-an-quan/hoc-choi`)
     for (const [i, m] of ['3r', '1r', '5r', '4l', '2r'].entries()) { await sow(page, m); if (i < 4) await page.getByRole('button', { name: 'Bước tiếp theo' }).click(); else await saw(page, 'Đấu ván đầu với máy') }
     await page.goto(`${base}#/o-an-quan/dau-may`); await page.getByRole('button', { name: 'Tre', exact: true }).click(); await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
-    await sow(page, '3r'); await page.locator('.qu-hand').waitFor(); await shot(page, 'quan-sowing')
+    await sow(page, '3r'); await page.locator('.qu-hand').waitFor(); await saw(page, 'Tre rải ô 3 về phía 4'); await shot(page, 'quan-sowing')
     // Nothing can be picked while the stones are on their way.
     assert.equal(await page.locator('.qu-cell').count(), 0)
     await page.waitForFunction(() => document.querySelectorAll('.moves .mv').length === 2 && document.querySelector('.qu-cell'), null, { timeout: 25_000 }); await shot(page, 'quan-bot')
@@ -315,8 +315,8 @@ const tests = {
     await sow(b, '9r'); await sow(a, '1r'); for (const p of [a, b, c]) await won(p, 'w', '15')
     assert.equal(await wide(b), false); await shot(b, 'quan-room-phone'); await shot(a, 'quan-room')
     await sow(b, '9r'); await sow(a, '5l')
-    await saw(c, 'Tre thắng')
-    // The result waits until the board has shown how it came about.
+    // The result waits until the board has shown how it came about; whoever does not care to watch has it at once.
+    await c.waitForFunction(() => document.querySelectorAll('.moves .mv').length === 5); await c.getByRole('button', { name: 'Bỏ qua' }).click(); await c.getByText('Tre thắng').first().waitFor({ timeout: 1500 })
     assert.equal(await a.getByText('Bạn thắng').count(), 0)
     await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await saw(a, 'hơn nửa'); await won(a, 'w', '48'); await won(b, 'w', '48'); await shot(b, 'quan-won')
     assert.deepEqual([...b.problems, ...c.problems], [])
@@ -881,10 +881,18 @@ const tests = {
     for (const p of [a, b, w]) await p.locator('.outcome').waitFor()
     await saw(a, 'Bạn thắng 2.000 chip, Hai đôi A và K'); await saw(b, 'An thắng 2.000 chip'); await saw(w, 'An thắng 2.000 chip'); assert.equal(await w.locator('.pc.lit').count(), 5)
     await shot(b, 'poker-end-phone'); await saw(b, 'Bạn hết chip rồi'); await saw(a, 'Đang chờ đủ hai người')
-    await b.getByRole('button', { name: 'Xin thêm 1.000 chip' }).click(); await saw(a, 'Ván sau trong'); await later(id, 30)
+    await b.getByRole('button', { name: 'Xin thêm 1.000 chip' }).click(); await saw(a, 'Ván sau trong')
+    // The journal: both turned their cards over, so each finds the other's there. Whoever only watched has none.
+    const seen = (p) => p.locator('.ends [data-card]').evaluateAll((l) => l.map((x) => Number(x.dataset.card)).sort((x, y) => x - y)), four = ['As', 'Kh', 'Qs', 'Qh'].map(code).sort((x, y) => x - y)
+    for (const p of [a, b]) { await p.getByRole('button', { name: /^Ván 1/ }).click(); await saw(p, 'Hai đôi A và K'); assert.deepEqual(await seen(p), four); await p.getByText('tất tay').first().waitFor(); assert.equal(await wide(p), false) }
+    await b.locator('.hand-row').scrollIntoViewIfNeeded(); await shot(b, 'poker-journal-phone'); await saw(w, 'Các ván vừa rồi'); assert.equal(await w.locator('.hand-row').count(), 0); await b.evaluate(() => scrollTo(0, 0))
+    await later(id, 30)
     await a.waitForFunction(() => document.querySelectorAll('.pod.own .pc').length === 2 && !document.querySelector('.outcome'))
     // Bình deals now and acts first; out of time means folding.
     await saw(b, 'Theo 5'); await later(id, 30); await saw(a, 'Bạn thắng 10 chip, mọi người khác đã bỏ bài'); await saw(b, 'Ván sau trong')
+    // Nobody had to show anything this time, and nobody finds out later.
+    for (const p of [a, b]) { await p.getByRole('button', { name: /^Ván 1/ }).click(); await p.getByRole('button', { name: /^Ván 2/ }).click(); await saw(p, 'Không mở bài'); assert.equal((await seen(p)).length, 2); assert.equal(await p.locator('.ends .pc.back').count(), 2) }
+    assert.equal(await b.evaluate(() => JSON.parse(localStorage.getItem('o-co:poker:hands')).find((h) => h.hand === 2).result.shown[0]), undefined)
     await a.locator('.play-side').getByRole('button', { name: 'Nghỉ từ ván sau' }).click(); await saw(a, 'Bạn đang nghỉ'); await saw(b, 'Đang chờ đủ hai người')
     await b.getByRole('button', { name: 'Rời bàn' }).click(); await b.getByRole('button', { name: 'Chắc chắn rời bàn?' }).click(); await saw(b, 'Ngồi ghế bất kỳ')
     // Whoever takes the seat of a winner did not win; and blinds that put someone all in still turn the cards slowly.
@@ -893,16 +901,16 @@ const tests = {
     assert.equal(await b.locator('.outcome').getByText('Bạn thắng').count(), 0); assert.equal(await b.locator('.pod.own.won').count(), 0)
     await fake.admin('update private.poker_rooms set stacks[5] = 4 where id = $1', [id]); await a.getByRole('button', { name: 'Quay lại chơi' }).click(); await later(id, 30)
     await saw(b, 'Đang lật bài'); assert.equal(await b.locator('.outcome').count(), 0); await b.locator('.outcome').waitFor()
-    await a.goto(`${base}#/poker/ho-so`); await saw(a, '3 ván'); await shot(a, 'poker-profile'); await a.goto(`${base}#/poker`); await saw(a, 'Quay lại bàn đang chơi')
+    await a.goto(`${base}#/poker/ho-so`); await saw(a, '3 ván'); await shot(a, 'poker-profile'); await a.goto(`${base}#/poker/nhat-ky`); await saw(a, 'Chơi với'); assert.equal(await a.locator('.hand-row').count(), 3); await a.getByRole('button', { name: 'Có so bài' }).click(); await a.getByRole('button', { name: /^Ván 1/ }).click(); await shot(a, 'poker-journal'); await a.goto(`${base}#/poker`); await saw(a, 'Quay lại bàn đang chơi')
     assert.deepEqual([...b.problems, ...w.problems], [])
     return a
   },
   async 'poker: pages, menu and small screens'() {
     const page = await open({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
     await page.goto(`${base}#/co-caro/the-co`); await page.getByRole('button', { name: /Đổi môn/ }).click(); await page.getByRole('button', { name: /^Poker/ }).click()
-    await saw(page, 'Poker với bạn bè'); assert.equal(await page.locator('.top nav a').count(), 3)
+    await saw(page, 'Poker với bạn bè'); assert.equal(await page.locator('.top nav a').count(), 4)
     await shot(page, 'poker-home')
-    for (const path of ['', '/ban-be', '/huong-dan', '/ho-so', '/the-co']) { await page.goto(`${base}#/poker${path}`); await page.locator('h1').waitFor(); assert.equal(await wide(page), false, path) }
+    for (const path of ['', '/ban-be', '/nhat-ky', '/huong-dan', '/ho-so', '/the-co']) { await page.goto(`${base}#/poker${path}`); await page.locator('h1').waitFor(); assert.equal(await wide(page), false, path) }
     await page.goto(`${base}#/poker/huong-dan`); await shot(page, 'poker-guide'); await page.getByRole('button', { name: /Đổi môn/ }).click(); await page.getByRole('button', { name: /^Cờ vua/ }).click(); await saw(page, 'Thế cờ')
     // The game shown last opens again, and a room of another game under this address still finds its way.
     await page.goto(`${base}#/poker/ban-be`); await saw(page, 'Mở bàn poker'); await page.goto('about:blank'); await page.goto(base); await saw(page, 'Poker với bạn bè')
@@ -925,8 +933,9 @@ const tests = {
     assert.equal(await page.getByRole('button', { name: 'Bắt đầu ván' }).isDisabled(), true)
     await seat(1).getByRole('button', { name: 'Máy' }).click(); await shot(page, 'horses-setup'); assert.equal(await wide(page), false)
     await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await page.getByRole('button', { name: 'Nhanh', exact: true }).click()
     // The person rolls and the machine answers, however the die falls.
-    for (let i = 0, mine = 0; mine < 3 && i < 60; i++) {
+    for (let i = 0, mine = 0; mine < 3 && i < 250; i++) {
       const can = page.locator('.steed.can'), roll = page.locator('.btn.roll:enabled')
       if (await can.count()) await can.first().click({ force: true, timeout: 800 }).catch(() => {})
       else if (await roll.count()) { await roll.click({ timeout: 800 }).then(() => mine++, () => {}) } else await page.waitForTimeout(150)
@@ -951,10 +960,10 @@ const tests = {
     await b.goto(`${base}#/phong/${id}`); await saw(b, 'An mời bạn chơi cá ngựa'); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Ngồi chuồng đỏ' }).click()
     await a.locator('.plate.s0').getByText('Bình').waitFor(); await w.goto(`${url}/xem`); await saw(w, 'ván sẽ tự hiện ra'); assert.equal(await w.locator('.inside').count(), 0)
     await a.getByRole('button', { name: 'Bắt đầu ván' }).click()
-    await b.locator('.steed').first().waitFor()
+    await b.locator('.steed').first().waitFor(); for (const p of [a, b]) await p.getByRole('button', { name: 'Nhanh', exact: true }).click()
     // Whoever's turn it is, the machine plays by itself and the people roll: the game reaches a few turns.
     const length = async () => (await a.evaluate(() => document.querySelectorAll('.steed').length)) && Number(await fake.count(id))
-    for (let i = 0; i < 80 && (await length()) < 6; i++) for (const p of [a, b]) {
+    for (let i = 0; i < 250 && (await length()) < 6; i++) for (const p of [a, b]) {
       if (await p.locator('.steed.can').count()) await p.locator('.steed.can').first().click({ force: true, timeout: 600 }).catch(() => {})
       else if (await p.locator('.btn.roll:enabled').count()) await p.locator('.btn.roll:enabled').click({ timeout: 600 }).catch(() => {})
       else await p.waitForTimeout(80)

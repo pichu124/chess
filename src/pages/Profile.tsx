@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { LineChart, type Point } from '../components/bits'
+import { LineChart, PaceChoice, type Point } from '../components/bits'
 import { Friendships } from '../components/Friendships'
 import { winFor } from '../lib/game'
 import { StreakFloor } from '../components/Tile'
@@ -112,6 +112,7 @@ export function Profile() {
       <Fours />
       <Friendships />
       <SettingsPanel note="Điểm và ván cờ chỉ lưu trên trình duyệt này. Xóa dữ liệu trình duyệt là mất.">
+        {sport.id === 'quan' && <PaceChoice />}
         {sport.id === 'xiangqi' && (
           <fieldset className="choice piece-choice">
             <legend>Chữ trên quân cờ</legend>

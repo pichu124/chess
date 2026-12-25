@@ -17,7 +17,7 @@ const FACE_ON: Record<number, string> = { 1: '', 2: 'rotateY(90deg)', 3: 'rotate
 export function Die({ face, throws = 0, spinning = false }: { face: number; throws?: number; spinning?: boolean }) {
   const [x, y] = FACE_UP[face]!
   return (
-    <span className={`die${spinning ? ' spinning' : ''}`} aria-hidden="true">
+    <span className={`die${spinning ? ' spinning' : ''}${throws ? ` thrown${throws % 2}` : ''}`} aria-hidden="true">
       <span className="cube" style={{ transform: `rotateX(${x + throws * 720}deg) rotateY(${y + throws * 360}deg)` }}>
         {[1, 2, 3, 4, 5, 6].map((f) => <span key={f} className={`side f${f}`} style={{ transform: `${FACE_ON[f]} translateZ(calc(var(--die) / 2))` }}>{Array.from({ length: 9 }, (_, i) => <i key={i} className={PIPS[f]!.includes(i) ? 'pip' : ''} />)}</span>)}
       </span>
@@ -108,7 +108,7 @@ export function HorseBoard({ show, plays, horses, bottom, me, plates, options = 
     )
   }
   return (
-    <div className="track">
+    <div className="track" style={{ '--pace': show.pace } as CSSProperties}>
       <div className="plates">{plate(1)}{plate(2)}</div>
       <div className="race" role="group" aria-label="Bàn cá ngựa">
         <Ground bottom={bottom} plays={plays} />
@@ -119,16 +119,17 @@ export function HorseBoard({ show, plays, horses, bottom, me, plates, options = 
             const flung = show.flung?.side === s && show.flung.horse === h, walking = show.walking?.side === s && show.walking.horse === h
             const kicking = walking && !!show.flung, won = show.winner === s
             const where = at === STABLE ? 'trong chuồng' : at > DOOR ? `bậc ${at - DOOR}` : at === DOOR ? 'ở cửa chuồng' : `đi được ${at} ô`
-            const style = { '--x': pc(p.x), '--y': pc(p.y), zIndex: flung ? 400 : walking ? 300 : 100 + Math.round(p.y * 10) } as CSSProperties
+            const style = { '--x': pc(p.x), '--y': pc(p.y), zIndex: flung ? 400 : walking ? 300 : 100 + Math.round(p.y * 10), ...(walking ? { '--hop': `${show.walking!.ms}ms` } : {}) } as CSSProperties
             const body = <span key={walking && !kicking ? at : 'still'} className={`body${p.left ? ' left' : ''}`}><Horse side={s} /></span>
-            const cls = `steed${flung ? ' flung' : ''}${walking ? ' walking' : ''}${kicking ? ' kicking' : ''}${won ? ' won' : ''}`
+            const cls = `steed${flung ? ' flung' : ''}${walking ? ` walking${show.walking!.ms > 400 ? ' leap' : ''}` : ''}${kicking ? ' kicking' : ''}${won ? ' won' : ''}`
             return can && onPick
               ? <button key={`${s}${h}`} type="button" className={`${cls} can`} style={style} aria-label={`Đi ngựa ${SIDE_NAMES[s].toLowerCase()} ${where}${can.kicked ? ', đá được ngựa' : ''}`} onClick={() => onPick(h)}>{body}</button>
               : <span key={`${s}${h}`} className={cls} style={style} data-horse={`${s}${h}`} data-at={at}>{body}</span>
           }) : []))}
           {show.flung && show.walking && (() => { const w = show.walking, p = placeOf(w.side, w.horse, show.at[w.side]![w.horse]!, horses, bottom); return <span className="puff" style={spotStyle(p.x, p.y)} aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} style={{ '--a': `${i * 60}deg` } as CSSProperties} />)}</span> })()}
           {turn && <span className={`die-spot s${show.side}`} style={{ '--x': pc(dx), '--y': pc(dy) } as CSSProperties}>
-            {onRoll ? <button type="button" className="throw" aria-label="Gieo xúc xắc" onClick={onRoll}><Die face={show.face} throws={show.throws} spinning={spinning} /></button> : <Die face={show.face} throws={show.throws} spinning={spinning} />}
+            {/* One and the same element throughout: a new one would tumble again. */}
+            <button type="button" className={onRoll ? 'throw' : 'lying'} disabled={!onRoll} aria-hidden={!onRoll} aria-label="Gieo xúc xắc" onClick={onRoll}><Die face={show.face} throws={show.throws} spinning={spinning} /></button>
           </span>}
           {inside && SIDES.map((s) => { const what = inside(s), [x, y] = stableAt(s, bottom); return what && <div key={s} className="inside" style={spotStyle(x, y)}>{what}</div> })}
         </div>

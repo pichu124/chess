@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { type Card, type PokerRoom, cards, handName, handOf, rank, sizes, suit } from '../src/lib/poker'
+import { type Card, type PokerHand, type PokerRoom, cards, handName, handOf, netOf, rank, sizes, suit } from '../src/lib/poker'
 
 const T = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${n}`.repeat(8) + `-1111-4111-8111-${`${n}`.repeat(12)}`)
 const NAMES = ['An', 'Bình', 'Chi', 'Dũng', 'Em', 'Phúc', 'Giang', 'Hà', 'Inh']
@@ -25,6 +25,28 @@ async function table(stacks: number[], opts: { holes?: string[]; board?: string;
   if (opts.holes) await admin('update private.poker_rooms set holes = $2::int[] where id = $1', [id, [...Array(16)].map((_, i) => cards(opts.holes!.join(' '))[i] ?? null)])
   if (opts.board) await admin('update private.poker_rooms set deck = $2::int[] || deck where id = $1', [id, cards(opts.board)])
   return { id, s }
+}
+/** Somebody's journal. Whatever is in it must be something they were allowed to see, checked against all cards. */
+async function journal(id: string, who: number, after = 0): Promise<PokerHand[]> {
+  const list = await call('hands', id, T[who], after) as unknown as PokerHand[]
+  const all = await admin<{ hand: number; tokens: (string | null)[]; holes: Card[] }>('select hand, tokens, holes from private.poker_hands where room = $1 and hand > $2 order by hand desc', [id, after])
+  expect(list.map((h) => h.hand)).toEqual(all.filter((h) => h.tokens.includes(T[who]!)).map((h) => h.hand))
+  for (const h of list) {
+    const { tokens, holes } = all.find((x) => x.hand === h.hand)!, hole = (i: number) => holes.slice(2 * i, 2 * i + 2)
+    expect(Object.keys(h).sort()).toEqual(['acts', 'at', 'big', 'board', 'button', 'cards', 'hand', 'names', 'paid', 'result', 'seat', 'stacks'])
+    expect(tokens[h.seat]).toBe(T[who]); expect(h.cards).toEqual(hole(h.seat))
+    const folded = h.acts.filter((a) => a[1] === 'fold').map((a) => a[0]), open = tokens.flatMap((t, i) => (t && !folded.includes(i) ? [i] : []))
+    expect(Object.keys(h.result.shown).map(Number)).toEqual(h.result.showdown ? open : []); expect(open.length > 1).toBe(h.result.showdown)
+    for (const [i, c] of Object.entries(h.result.shown)) expect(c).toEqual(hole(+i))
+    expect(Object.keys(h.result).sort()).toEqual(['back', 'from', 'names', 'pots', 'showdown', 'shown', 'won'])
+    expect(tokens.reduce((n, t, i) => n + (t ? netOf(h, i) : 0), 0)).toBe(0)
+    // The betting adds up to what each one put in.
+    const put = Array(8).fill(0) as number[], street = new Map<string, number>()
+    for (const [i, , bet, n] of h.acts) { put[i]! += bet - (street.get(`${i} ${n}`) ?? 0); street.set(`${i} ${n}`, bet) }
+    if (h.result.back) put[h.result.back.seat]! -= h.result.back.amount
+    expect(put).toEqual(h.paid)
+  }
+  return list
 }
 const stacks = (s: PokerRoom) => s.seats.filter(Boolean).map((x) => x!.stack)
 
@@ -309,6 +331,29 @@ describe('time and people coming and going', () => {
 })
 
 describe('thousands of random hands', () => {
+  it('keeps a journal of what each one saw, and no more', async () => {
+    const { id } = await table([1000, 1000, 1000], { holes: ['As Ah', 'Ks Kh', '2c 7d'], board: 'Qs Js 9d 3h 3d' })
+    expect(await journal(id, 0)).toEqual([])
+    await act(id, 'raise', 40); await act(id, 'call'); await act(id, 'fold')
+    for (let i = 0; i < 6; i++) { expect(await journal(id, i % 3)).toEqual([]); await act(id, 'check') }
+    const [a] = await journal(id, 0), [c] = await journal(id, 2)
+    expect(a).toMatchObject({ hand: 1, big: 10, button: 0, seat: 0, cards: cards('As Ah'), board: cards('Qs Js 9d 3h 3d'), names: ['An', 'Bình', 'Chi', null, null, null, null, null], stacks: [1000, 1000, 1000, null, null, null, null, null] })
+    expect(a!.acts.slice(0, 6)).toEqual([[1, 'small', 5, 0], [2, 'big', 10, 0], [0, 'raise', 40, 0], [1, 'call', 40, 0], [2, 'fold', 10, 0], [1, 'check', 0, 3]])
+    // Two went to the end, so their cards were turned over for everybody. The third folded, and nobody else gets to know what.
+    expect(Object.keys(a!.result.shown)).toEqual(['0', '1']); expect(c!.cards).toEqual(cards('2c 7d'))
+    expect([0, 1, 2].map((i) => netOf(a!, i))).toEqual([50, -40, -10])
+    // Next everybody folds: nobody has to show anything, not the winner either.
+    await late(id, 60_000); await call('tick', id, T[0]); await act(id, 'fold'); await act(id, 'fold')
+    for (const i of [0, 1, 2]) { const l = await journal(id, i); expect(l).toHaveLength(2); expect(l[0]!.result.shown).toEqual({}) }
+    expect(await journal(id, 0, 1)).toHaveLength(1)
+    // Someone watching, or sitting down only now, has no part in what was played before; and it goes by person, not by seat.
+    expect(await journal(id, 5)).toEqual([])
+    await call('leave', id, T[2]); expect((await call('join', id, T[5], 'Phúc')).seat).not.toBeNull(); expect(await journal(id, 5)).toEqual([])
+    expect(await journal(id, 2)).toHaveLength(2)
+    await expect(call('hands', id, null, 0)).rejects.toThrow('BAD_INPUT'); await expect(call('hands', '5nothere1', T[0], 0)).rejects.toThrow('ROOM_NOT_FOUND')
+    await expect(db.query('select * from private.poker_hands')).rejects.toThrow('permission denied')
+    await admin('delete from private.poker_rooms where id = $1', [id]); expect(await admin('select 1 from private.poker_hands where room = $1', [id])).toEqual([])
+  })
   it('never makes or loses a chip, never gets stuck, and pays the right people', async () => {
     let hands = 0, showdowns = 0, side = 0
     const pick = <X,>(l: readonly X[]) => l[Math.floor(Math.random() * l.length)]!
@@ -355,6 +400,7 @@ describe('thousands of random hands', () => {
           showdowns++; if (res.pots.length > 1) side++
         }
         const someone = s.book.findIndex((b) => b.seat !== null); if (someone < 0) break
+        if (hand % 6 === 5) for (let i = 0; i < 9; i++) await journal(id, i)
         for (const t of T) { const x = await call('state', id, t); if (x.seat !== null && x.seats[x.seat]!.stack === 0 && Math.random() < .5) await call('refill', id, t); if (x.seat !== null && x.seats[x.seat]!.away) await call('rest', id, t, false) }
         await late(id, 60_000)
         const [any] = await admin<{ t: string }>('select t from private.poker_rooms, unnest(tokens) t where id = $1 and t is not null limit 1', [id])

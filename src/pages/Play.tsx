@@ -3,7 +3,7 @@ import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { Buddy } from '../components/Buddy'
 import { TableSize } from '../components/FourTable'
-import { Choice, ConfirmButton, MoveList, NoEngine, PlayerBar } from '../components/bits'
+import { Choice, ConfirmButton, MoveList, NoEngine, PaceChoice, PlayerBar } from '../components/bits'
 import { winPercent } from '../lib/analysis'
 import { type Clock, newClock, press, remaining, stop } from '../lib/clock'
 import { isAbort } from '../lib/engine'
@@ -12,7 +12,8 @@ import { LEVELS, nearestLevel, rankOf } from '../lib/levels'
 import { play } from '../lib/sound'
 import { type Sport, botName, rankIn, reasonText, titleOf, useNav, useSave, useSport } from '../lib/sport'
 import { TIME_CONTROLS } from '../lib/text'
-import { useLate } from '../lib/useSowing'
+import { wait } from '../lib/pace'
+import { sown, useLate } from '../lib/useSowing'
 
 interface Config { level: number; me: Color; base: number; inc: number; training: boolean }
 interface Game extends Config { id: string; moves: string[]; clock: Clock | null; outcome: Outcome | null }
@@ -117,7 +118,7 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
   const lag = sport.lag?.(chess) ?? 0, told = useLate(!!outcome, outcome && ['resign', 'timeout'].includes(outcome.reason) ? 0 : lag)
 
   const finish = (g: Game, o: Outcome): Game => {
-    setTimeout(() => play('end'), ['resign', 'timeout'].includes(o.reason) ? 0 : sport.lag?.(rules.replay(g.moves)) ?? 0)
+    void sown(['resign', 'timeout'].includes(o.reason) ? 0 : sport.lag?.(rules.replay(g.moves)) ?? 0).then(() => play('end'))
     store.recordGame({
       id: g.id, at: new Date().toISOString(), kind: 'bot', moves: g.moves, me, level, result: o.result, reason: o.reason, rated: !training && !sport.levels,
       white: me === 'w' ? 'Bạn' : bot, black: me === 'b' ? 'Bạn' : bot,
@@ -131,6 +132,8 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
     const next = rules.replay([...moves, uci])
     play(rules.lastMove(next)!.captured ? 'capture' : 'move')
     const g: Game = { ...game, moves: [...moves, uci], clock: clock && press(clock, Date.now()) }
+    // Nobody pays for the time the stones take on the board.
+    if (g.clock) g.clock.since += sport.lag?.(next) ?? 0
     // A locked phone or a slow first download must not cost the machine the game.
     if (g.clock && turn === them) g.clock[them] = Math.max(g.clock[them], 1000)
     const o = rules.outcomeOf(next)
@@ -141,7 +144,7 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
   // Only the person can lose on time; the machine always answers.
   useEffect(() => {
     if (!clock || outcome || clock.running !== me) return
-    const t = setTimeout(flagFall, remaining(clock, me, Date.now()))
+    const t = setTimeout(flagFall, Math.max(0, clock.since - Date.now()) + remaining(clock, me, Date.now()))
     return () => clearTimeout(t)
   }, [clock, outcome])
 
@@ -149,7 +152,7 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
   useEffect(() => {
     if (outcome || turn === me) return
     const ctl = new AbortController()
-    const started = Date.now()
+    const started = Date.now(), rested = sown(lag)
     const run = async () => {
       try {
         const engine = sport.engine()
@@ -166,8 +169,8 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
         const uci = await engine.play({ moves }, level, ctl.signal)
         // Think a little, but never enough to matter on the clock.
         const left = clock ? remaining(clock, turn, Date.now()) : Infinity
-        const pause = Math.min(500 + Math.random() * 900, left / 40) + (clock ? 0 : lag) - (Date.now() - started)
-        if (pause > 0) await new Promise((r) => setTimeout(r, pause))
+        const pause = Math.min(500 + Math.random() * 900, left / 40) - (Date.now() - started)
+        await Promise.all([rested, wait(pause)])
         if (!ctl.signal.aborted) apply(uci)
       } catch (e) {
         if (!isAbort(e) && !ctl.signal.aborted) setError('Máy chơi không khởi động được. Kiểm tra mạng rồi thử lại.')
@@ -260,6 +263,7 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
               : <ConfirmButton confirm="Chắc chắn đầu hàng?" onConfirm={() => setGame(finish(game, { result: winFor(them), reason: 'resign' }))}>Đầu hàng</ConfirmButton>}
           </div>
         )}
+        {sport.id === 'quan' && <PaceChoice />}
       </aside>
     </div>
   )

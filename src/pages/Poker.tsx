@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Buddy } from '../components/Buddy'
 import { HandRanks, PlayingCard } from '../components/Cards'
+import { HandRow, Net } from '../components/PokerHand'
 import { PokerTable, showdownHand, useReveal, wonIn } from '../components/PokerTable'
 import { Talk, useTalk } from '../components/Talk'
 import { Choice, ConfirmButton } from '../components/bits'
+import { type Kept, keepHands, lastKept, useHands } from '../lib/journal'
 import { onlineReady, sayIn } from '../lib/online'
-import { type Act, KINDS, type PokerRoom, RoomError, actPoker, cards, chips, createPoker, handName, joinPoker, leavePoker, pokerState, refillPoker, restPoker, sizes, startPoker, tickPoker } from '../lib/poker'
+import { type Act, KINDS, type PokerRoom, RoomError, actPoker, cards, chips, createPoker, handName, joinPoker, leavePoker, netOf, pokerHands, pokerState, refillPoker, restPoker, sizes, startPoker, tickPoker } from '../lib/poker'
 import { POKER_PATH, replaceWith } from '../lib/route'
 import { play } from '../lib/sound'
 import { useGame, useNav } from '../lib/sport'
@@ -15,7 +17,6 @@ import { FriendsPage, Invite, NameField, WatchLink, message } from './Online'
 import { SettingsPanel } from './Profile'
 
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${chips(Math.abs(n))}`
-const Net = ({ n }: { n: number }) => <b className={n > 0 ? 'up' : n < 0 ? 'down' : ''}>{signed(n)}</b>
 
 export function PokerHome() {
   const { href } = useNav()
@@ -201,6 +202,16 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
     pokerStore.recordTable({ id: s.id, at: new Date().toISOString(), hands: account.hands, net: account.net, names: s.book.filter((b) => !b.me && b.hands > 0).map((b) => b.name) })
   }, [s?.hand, s?.status, account?.net])
 
+  // The journal follows one hand after another, and never tells the end before the table has shown it.
+  const done = !s ? 0 : s.status === 'playing' || shown !== null ? s.hand - 1 : s.hand, dealt = !!account?.hands, hands = useHands().filter((h) => h.room === id)
+  useEffect(() => {
+    if (!dealt || done <= lastKept(id)) return
+    let here = true, t = 0
+    const ask = (tries: number) => void pokerHands(id, lastKept(id)).then((l) => keepHands(id, l.filter((h) => h.hand <= done)), () => { if (here && tries) t = window.setTimeout(() => ask(tries - 1), 4000) })
+    ask(3)
+    return () => { here = false; clearTimeout(t) }
+  }, [done, dealt])
+
   useEffect(() => { if (wanted !== null) sitting.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [wanted])
   useEffect(() => { if (me !== null) scrollTo({ top: 0, behavior: 'smooth' }) }, [me])
 
@@ -229,6 +240,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
 
   const over = s.status === 'between' && shown === null, broke = !!seat && seat.stack === 0 && !(s.status === 'playing' && seat.live) && shown === null
   const past = shown === null ? s.past : s.past.slice(1)
+  const recent = [...hands.slice(0, 10).map((h) => ({ hand: h.hand, h })), ...past.filter((p) => !hands.some((h) => h.hand === p.hand)).map((p) => ({ hand: p.hand, p }))].sort((a, b) => b.hand - a.hand).slice(0, 10)
   return (
     <div className={`play poker${waiting || (!mine && !watch) ? ' choosing' : ''}`}>
       <div className="play-board">
@@ -268,7 +280,11 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
         </section>}
         <button className="btn" aria-expanded={ranks} onClick={() => setRanks(!ranks)}>{ranks ? 'Đóng thứ tự bài' : 'Bài nào to hơn?'}</button>
         {ranks && <HandRanks />}
-        {past.length > 0 && <section><h2>Các ván vừa rồi</h2><ul className="past">{past.map((h) => <li key={h.hand}><small>Ván {h.hand}</small><span>{h.won.map((w) => `${w.name} ${chips(w.amount)}${w.kind === null ? '' : ` (${KINDS[w.kind]})`}`).join(', ')}</span></li>)}</ul></section>}
+        {recent.length > 0 && <section><h2>{hands.length ? 'Nhật ký' : 'Các ván vừa rồi'}</h2>
+          {hands.length > 0 && <p className="quiet">Chạm vào ván để xem lại. Bài của người khác chỉ có khi họ mở bài.</p>}
+          <ul className="past">{recent.map((x) => ('h' in x ? <HandRow key={x.hand} h={x.h} /> : <li key={x.hand}><small>Ván {x.hand}</small><span>{x.p.won.map((w) => `${w.name} ${chips(w.amount)}${w.kind === null ? '' : ` (${KINDS[w.kind]})`}`).join(', ')}</span></li>))}</ul>
+          {hands.length > 0 && <a href={href('/nhat-ky')}>Mở cả nhật ký</a>}
+        </section>}
         {mine && <div className="row">{!waiting && !seat!.away && <button className="btn" disabled={busy} onClick={() => void attempt(() => restPoker(id, true))}>Nghỉ từ ván sau</button>}{leave}</div>}
         {mine && !waiting && here < 8 && (asking ? <div className="panel watch"><p>Ai mở link này cũng ngồi vào chơi được từ ván sau.</p>{invite}</div> : <div className="row"><button className="btn" onClick={() => setAsking(true)}>Mời thêm người chơi</button></div>)}
         {mine && <WatchLink path={path} called="poker" about="Ai mở link này cũng xem được bàn, nhưng không thấy bài úp của ai và không đặt cược được." />}
@@ -300,6 +316,36 @@ export function PokerGuide() {
       <section className="panel"><h2>Bài nào to hơn</h2><p>Từ mạnh nhất tới yếu nhất. Cùng loại thì so số lớn hơn, chất không phân cao thấp. Bằng hẳn nhau thì chia đôi.</p><HandRanks /></section>
       <section className="panel"><h2>Các nút trên bàn</h2><dl className="words">{WORDS.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl></section>
       <a className="btn primary big" href={href('/ban-be')}>Mở bàn với bạn bè</a>
+    </div>
+  )
+}
+
+const WHICH = [{ value: 'all', label: 'Tất cả' }, { value: 'won', label: 'Ván thắng' }, { value: 'lost', label: 'Ván thua' }, { value: 'open', label: 'Có so bài' }]
+const FITS: Record<string, (h: Kept) => boolean> = { all: () => true, won: (h) => netOf(h) > 0, lost: (h) => netOf(h) < 0, open: (h) => h.result.showdown }
+export function PokerJournal() {
+  const { href } = useNav()
+  const all = useHands()
+  const [which, setWhich] = useState('all')
+  const [limit, setLimit] = useState(30)
+  const fit = all.filter(FITS[which]!), list = fit.slice(0, limit)
+  // One heading for each evening at a table.
+  const days: { key: string; at: string; who: string; hands: Kept[] }[] = []
+  for (const h of list) {
+    const at = new Date(h.at).toLocaleDateString('vi-VN'), key = `${h.room} ${at}`, group = days.find((d) => d.key === key)
+    if (group) group.hands.push(h)
+    else days.push({ key, at, who: [...new Set(all.filter((x) => x.room === h.room).flatMap((x) => x.names.filter((n, i) => n && i !== x.seat)))].join(', '), hands: [h] })
+  }
+  return (
+    <div className="page profile journal">
+      <h1>Nhật ký poker</h1>
+      <p>Mọi ván bạn được chia bài, đúng như bạn đã thấy ở bàn. Bài của người khác chỉ hiện khi họ mở bài lúc so bài.</p>
+      {!all.length ? <p>Chưa có ván nào. <a href={href('/ban-be')}>Mở bàn với bạn bè</a>.</p> : <>
+        <Choice label="Xem" value={which} onChange={(v) => { setWhich(v); setLimit(30) }} options={WHICH} />
+        {!fit.length && <p>Không có ván nào như vậy.</p>}
+        {days.map((d) => <section key={d.key} className="panel"><h2>{d.at}</h2><p className="quiet">Chơi với {d.who || 'bạn bè'}</p><ul className="past">{d.hands.map((h) => <HandRow key={h.hand} h={h} when={new Date(h.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} />)}</ul></section>)}
+        {fit.length > limit && <button className="btn" onClick={() => setLimit(limit + 30)}>Xem thêm</button>}
+        <p className="quiet">Nhật ký nằm trên trình duyệt này và giữ 400 ván gần nhất.</p>
+      </>}
     </div>
   )
 }
