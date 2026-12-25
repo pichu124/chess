@@ -21,6 +21,7 @@
 - A raise smaller than a full one (all in) lets the others call but not raise again, unless such raises add up to a full one.
 - Odd chips go to the first winner left of the dealer. An uncalled bet goes back.
 - The dealer button moves to the next person dealt in; missed blinds are not collected later.
+- Opening a table leads straight to it: everybody, the opener too, taps an empty seat to sit down. Seats can be changed until the first hand; a name is asked for only if there is none yet.
 - A poker room code has nine characters and starts with 5.
 
 ## Must hold (each has a test)
@@ -35,3 +36,4 @@
 - [x] Hand names and ranking, table, actions, end of hand
 - [x] Open a table, join, watch, phrases, standings, profile, guide
 - [x] Browser scenarios, phone screenshots, README, independent review
+- [x] Choosing one's seat at the table instead of a waiting page (`20261226120000_poker_seats.sql`)

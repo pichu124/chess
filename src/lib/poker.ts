@@ -93,8 +93,10 @@ export interface PokerRoom {
 export { RoomError }
 
 const call = (name: string, args: Record<string, unknown>) => rpc<PokerRoom>(`poker_${name}`, { ...args, p_token: seatToken() })
-export const createPoker = (name: string, start: number, big: number, turn: number) => call('create', { p_name: name, p_start: start, p_big: big, p_turn: turn })
-export const joinPoker = (id: string, name: string) => call('join', { p_id: id, p_name: name })
+/** Opens a table without sitting down: a seat is chosen at the table. */
+export const createPoker = (start: number, big: number, turn: number) => call('create', { p_name: '', p_start: start, p_big: big, p_turn: turn, p_sit: false })
+/** Sits down in that seat, or wherever there is room. Before the first hand it also changes seats. */
+export const joinPoker = (id: string, name: string, seat: number | null = null) => call('join', { p_id: id, p_name: name, ...(seat === null ? {} : { p_seat: seat }) })
 export const pokerState = (id: string) => call('state', { p_id: id })
 export const startPoker = (id: string) => call('start', { p_id: id })
 export const tickPoker = (id: string) => call('tick', { p_id: id })

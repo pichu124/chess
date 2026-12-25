@@ -791,14 +791,16 @@ const tests = {
     const later = (id, s) => fake.admin("update private.poker_rooms set turn_at = turn_at - $2::int * interval '1 second', next_at = next_at - $2::int * interval '1 second', version = version + 1 where id = $1", [id, s])
     const a = await open(), b = await open({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }), w = await open()
     await a.goto(`${base}#/poker`); await a.getByRole('link', { name: 'Mở bàn' }).click()
-    await a.getByLabel('Tên của bạn').fill('An'); await a.getByRole('button', { name: 'Mở bàn' }).click(); await saw(a, 'Gửi link này cho cả nhóm')
+    await a.getByRole('button', { name: 'Mở bàn' }).click()
+    // Straight to the table. Without a name yet, the chosen seat waits for one; before the first hand seats can still be changed.
+    await saw(a, 'Chọn một ghế để ngồi'); assert.equal(await a.locator('.pod.free button').count(), 8); await shot(a, 'poker-seats')
+    await a.getByRole('button', { name: 'Ngồi đây, ghế 3' }).click(); await saw(a, 'Bạn đã chọn ghế 3'); await a.keyboard.type('An'); await a.getByRole('button', { name: 'Ngồi vào bàn' }).click()
+    await saw(a, 'Đang chờ người thứ hai'); await a.getByRole('button', { name: 'Đổi chỗ, ghế 1' }).click(); await a.locator('.pod.own[data-seat="0"]').waitFor(); await shot(a, 'poker-alone')
     const link = await a.getByLabel('Link mời').inputValue(), id = link.split('/').pop(); assert.match(id, /^5[a-z2-9]{8}$/)
-    // Alone at the table: the page says what is missing.
-    await saw(a, 'Đang chờ người thứ hai'); assert.ok(await a.getByRole('button', { name: 'Chia bài (chờ thêm 1 người)' }).isDisabled()); await shot(a, 'poker-alone')
     // The code alone leads there from another game.
     await b.goto(`${base}#/co-tuong/ban-be`); await b.getByLabel('Có mã phòng hoặc link').fill(id); await b.getByRole('button', { name: 'Vào phòng' }).click()
-    await saw(b, 'An mời bạn chơi poker'); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Ngồi vào bàn' }).click()
-    await w.goto(`${link}/xem`); await saw(w, 'Bàn chưa bắt đầu'); assert.equal(await w.getByRole('button', { name: 'Ngồi vào bàn' }).count(), 0)
+    await saw(b, 'An mời bạn chơi poker'); assert.equal(await wide(b), false); await b.getByLabel('Tên của bạn').fill('Bình'); await shot(b, 'poker-seats-phone'); await b.getByRole('button', { name: 'Ngồi đây, ghế 5' }).click(); await b.locator('.pod.own').waitFor()
+    await w.goto(`${link}/xem`); await saw(w, 'Bàn chưa bắt đầu'); assert.equal(await w.locator('.pod.free button, .sit').count(), 0)
     await saw(a, 'Sẵn sàng chia bài'); await shot(a, 'poker-wait'); await a.getByRole('button', { name: 'Chia bài' }).click(); await saw(b, 'Đang chờ An')
     await deal(id, 'As Kh - - - - - - Qs Qh - - - - - -', 'Ah 7d 2c Kd 3s')
     // Seat 0 is An and seat 4 Bình. Nobody's page holds a card that is not theirs.
@@ -827,10 +829,10 @@ const tests = {
     // Bình deals now and acts first; out of time means folding.
     await saw(b, 'Theo 5'); await later(id, 30); await saw(a, 'Bạn thắng 10 chip, mọi người khác đã bỏ bài'); await saw(b, 'Ván sau trong')
     await a.locator('.play-side').getByRole('button', { name: 'Nghỉ từ ván sau' }).click(); await saw(a, 'Bạn đang nghỉ'); await saw(b, 'Đang chờ đủ hai người')
-    await b.getByRole('button', { name: 'Rời bàn' }).click(); await b.getByRole('button', { name: 'Chắc chắn rời bàn?' }).click(); await saw(b, 'Ngồi vào bàn')
+    await b.getByRole('button', { name: 'Rời bàn' }).click(); await b.getByRole('button', { name: 'Chắc chắn rời bàn?' }).click(); await saw(b, 'Ngồi ghế bất kỳ')
     // Whoever takes the seat of a winner did not win; and blinds that put someone all in still turn the cards slowly.
     await fake.admin("update private.poker_rooms set result = jsonb_set(result, '{won}', '[0,0,0,0,10,0,0,0]') where id = $1", [id])
-    await b.getByLabel('Tên của bạn').fill('Chi'); await b.getByRole('button', { name: 'Ngồi vào bàn' }).click(); await b.locator('.pod.own').waitFor()
+    await b.getByLabel('Tên của bạn').fill('Chi'); await b.getByRole('button', { name: 'Ngồi ghế bất kỳ' }).click(); await b.locator('.pod.own').waitFor()
     assert.equal(await b.locator('.outcome').getByText('Bạn thắng').count(), 0); assert.equal(await b.locator('.pod.own.won').count(), 0)
     await fake.admin('update private.poker_rooms set stacks[5] = 4 where id = $1', [id]); await a.getByRole('button', { name: 'Quay lại chơi' }).click(); await later(id, 30)
     await saw(b, 'Đang lật bài'); assert.equal(await b.locator('.outcome').count(), 0); await b.locator('.outcome').waitFor()

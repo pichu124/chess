@@ -48,7 +48,6 @@ beforeAll(async () => {
   db = new PGlite()
   await db.exec('create role anon; create role authenticated; grant usage on schema public to anon, authenticated;')
   for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync(`supabase/migrations/${f}`, 'utf8'))
-  await db.exec(readFileSync('supabase/migrations/20261226000000_poker.sql', 'utf8'))
   await db.exec('set role anon')
 }, 30_000)
 
@@ -94,6 +93,23 @@ describe('a table', () => {
     expect(on).toMatchObject({ status: 'playing', hand: 1, pot: 15 })
     for (const bad of [[T[0], 'x', 1000, 11, 30], [T[0], 'x', 50, 10, 30], [T[0], 'x', 1000, 10, 5], [null, 'x', 1000, 10, 30], [T[0], 'x', null, 10, 30]]) await expect(call('create', ...bad)).rejects.toThrow('BAD_INPUT')
     await expect(state('5nothere1')).rejects.toThrow('ROOM_NOT_FOUND')
+  })
+  it('lets people choose a seat, and change it until the first hand', async () => {
+    const q = async (sql: string, args: unknown[]) => (await db.query<{ r: PokerRoom }>(sql, args)).rows[0]!.r
+    const sit = (id: string, who: unknown, seat: unknown) => q('select public.poker_join(p_id => $1, p_token => $2, p_name => $3, p_seat => $4) as r', [id, who, 'N', seat])
+    const s = await q('select public.poker_create($1, $2, 1000, 10, 30, false) as r', [T[0], ''])
+    expect(s).toMatchObject({ status: 'waiting', seat: null, pot: 0, book: [] }); expect(s.seats).toEqual(Array(8).fill(null))
+    await expect(call('start', s.id, T[0])).rejects.toThrow('NOT_A_PLAYER')
+    expect((await sit(s.id, T[0], 6)).seat).toBe(6)
+    for (const bad of [8, -1]) await expect(sit(s.id, T[1], bad)).rejects.toThrow('BAD_INPUT')
+    await expect(sit(s.id, T[1], 6)).rejects.toThrow('SEAT_TAKEN')
+    expect((await sit(s.id, T[1], 0)).seat).toBe(0); await expect(sit(s.id, T[1], 6)).rejects.toThrow('SEAT_TAKEN')
+    const moved = await sit(s.id, T[1], 3)
+    expect(moved.seat).toBe(3); expect(moved.seats.map((x) => x?.stack ?? 0)).toEqual([0, 0, 0, 1000, 0, 0, 1000, 0]); expect(moved.book.map((b) => b.net)).toEqual([0, 0])
+    expect((await call('join', s.id, T[2], 'C')).seat).toBe(0)
+    expect((await call('start', s.id, T[1])).status).toBe('playing')
+    // Cards are out: nobody moves any more, but newcomers still choose.
+    expect((await sit(s.id, T[1], 5)).seat).toBe(3); expect((await sit(s.id, T[3], 5)).seat).toBe(5)
   })
   it('keeps cards, deck and tokens secret', async () => {
     const { id } = await table([1000, 1000, 1000])

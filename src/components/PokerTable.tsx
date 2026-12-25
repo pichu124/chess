@@ -39,7 +39,8 @@ function Timer({ ms, since }: { ms: number; since: number }) {
   return <span className={`seconds${left <= 5 ? ' low' : ''}`} role="timer" aria-label={`Còn ${left} giây`}>{left}</span>
 }
 
-export function PokerTable({ s, at, shown, says }: { s: PokerRoom; at: number; shown: number | null; says: Record<string, number> }) {
+/** `pick` makes the empty seats buttons; `wanted` is the one chosen while a name is still missing. */
+export function PokerTable({ s, at, shown, says, pick, wanted = null, note }: { s: PokerRoom; at: number; shown: number | null; says: Record<string, number>; pick?: (seat: number) => void; wanted?: number | null; note?: string }) {
   const me = s.seat, places = around(me ?? 0), over = s.status === 'between' && shown === null ? s.result : null
   const board = s.board.slice(0, shown ?? 5)
   const winners = over ? over.won.flatMap((n, i) => (n > 0 ? [i] : [])) : []
@@ -49,12 +50,13 @@ export function PokerTable({ s, at, shown, says }: { s: PokerRoom; at: number; s
   return (
     <div className="felt" aria-label="Bàn poker">
       <div className="middle">
-        <p className="pot">{s.hand > 0 && <>Hũ <strong>{chips(s.pot)}</strong></>}</p>
-        <div className="board5" aria-label="Bài chung">{[0, 1, 2, 3, 4].map((i) => (board[i] === undefined ? <span key={i} className="pc slot" /> : <PlayingCard key={`${s.hand}-${i}`} c={board[i]!} className={`fresh ${lie(board[i]!)}`} />))}</div>
+        {note ? <p className="note" role="status">{note}</p> : <><p className="pot">{s.hand > 0 && <>Hũ <strong>{chips(s.pot)}</strong></>}</p>
+        <div className="board5" aria-label="Bài chung">{[0, 1, 2, 3, 4].map((i) => (board[i] === undefined ? <span key={i} className="pc slot" /> : <PlayingCard key={`${s.hand}-${i}`} c={board[i]!} className={`fresh ${lie(board[i]!)}`} />))}</div></>}
       </div>
       <ul className="pods">{places.map((i, place) => {
         const p = s.seats[i]
-        if (!p) return null
+        if (!p && pick) return <li key={i} data-seat={i} className={`pod free p${place}`}><button className="tag" aria-pressed={wanted === i} aria-label={`${me === null ? 'Ngồi đây' : 'Đổi chỗ'}, ghế ${i + 1}`} onClick={() => pick(i)}>{me === null ? 'Ngồi đây' : 'Đổi chỗ'}</button></li>
+        if (!p) return s.status === 'waiting' ? <li key={i} data-seat={i} className={`pod free p${place}`}><div className="tag">Trống</div></li> : null
         const own = i === me, open = (p.dealt && s.result?.shown[i]) || null, won = over ? wonIn(s, i) : 0, hand = over && p.dealt ? showdownHand(s, i) : null
         // The chips of a win are kept back until it has been shown.
         const stack = p.stack - (shown !== null ? wonIn(s, i) : 0)
