@@ -6,6 +6,7 @@ import { Bubble } from './Talk'
 import { useSport } from '../lib/sport'
 import { QUALITY } from '../lib/text'
 import { CaroPaper } from './CaroBoard'
+import { QuanYard } from './QuanBoard'
 import { XqLines } from './XiangqiBoard'
 
 /** `ms` left as of `since`; it only falls while `on`. */
@@ -28,6 +29,7 @@ export function EmptyBoard({ children }: { children?: ReactNode }) {
   const { id } = useSport()
   const xq = id === 'xiangqi'
   if (id === 'caro') return <div className="board empty ca"><CaroPaper />{children && <span>{children}</span>}</div>
+  if (id === 'quan') return <div className="board empty qu"><QuanYard />{children && <span>{children}</span>}</div>
   return <div className={`board empty${xq ? ' xq' : ''}`}>{xq && <XqLines />}{children && <span>{children}</span>}</div>
 }
 

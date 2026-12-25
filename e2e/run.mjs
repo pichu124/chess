@@ -82,6 +82,13 @@ async function ink(page, cell) {
 }
 const pen = async (page, cell) => page.mouse.click(...await ink(page, cell))
 const stone = (page, cell) => page.locator(`[data-stone="${cell}"]`).waitFor()
+/** Sows a cell of the yard; `m` is written like in the app, "3r". */
+async function sow(page, m) {
+  const c = Number(m.slice(0, -1)), to = (c + (m.endsWith('r') ? 1 : -1))
+  await page.getByRole('button', { name: new RegExp(`^Ô ${c}, `) }).click({ timeout: 25_000 })
+  await page.getByRole('button', { name: `Rải về phía ${to === 0 || to === 11 || (c === 5 && to === 6) || (c === 6 && to === 5) ? 'ô quan' : `ô ${to}`}`, exact: true }).click()
+}
+const won = (page, side, n) => page.locator(`[data-score="${side}"]`).getByText(n, { exact: true }).waitFor({ timeout: 25_000 })
 const pickSport = async (page, name) => { await page.getByRole('button', { name: /^Đổi môn/ }).click(); await page.locator('#sport-list').getByRole('button', { name }).click() }
 const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
 const shot = (page, name) => shots && page.screenshot({ path: join(shots, `${name}.png`) })
@@ -103,6 +110,9 @@ const arrow = async (page) => {
   const sq = (x, y) => String.fromCharCode(97 + Math.round(x + 3.5)) + (Math.round(3.5 - y) + 1)
   return sq(at[0], at[1]) + sq(at[2], at[3])
 }
+
+/** One puzzle of Ô ăn quan, so that the answer is known. */
+const QUAN_ROW = { fen: '0,0,1,1,0,8,0,1,0,1,0,0 33 25 b', moves: ['9r', '3r'], rest: [], wrong: '3l' }
 
 const tests = {
   async 'caro alone: a machine game taken up again, puzzles, analysis, every page on a small phone'() {
@@ -266,6 +276,51 @@ const tests = {
     await saw(ba, 'Chơi 4 người với bạn bè'); await an.getByRole('button', { name: 'Bắt đầu luôn với 3 máy' }).waitFor()
     assert.deepEqual([...ba.problems, ...chi.problems], [])
     return an
+  },
+  async 'o an quan alone: lessons, a machine game with stones sown one by one, a puzzle, analysis, small phones'() {
+    const page = await open({ viewport: { width: 1280, height: 800 }, hasTouch: true })
+    await page.goto(base); await pickSport(page, /Ô ăn quan/); await shot(page, 'quan-home')
+    await page.goto(`${base}#/o-an-quan/hoc-choi`)
+    for (const [i, m] of ['3r', '1r', '5r', '4l', '2r'].entries()) { await sow(page, m); if (i < 4) await page.getByRole('button', { name: 'Bước tiếp theo' }).click(); else await saw(page, 'Đấu ván đầu với máy') }
+    await page.goto(`${base}#/o-an-quan/dau-may`); await page.getByRole('button', { name: 'Tre', exact: true }).click(); await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await sow(page, '3r'); await page.locator('.qu-hand').waitFor(); await shot(page, 'quan-sowing')
+    // Nothing can be picked while the stones are on their way.
+    assert.equal(await page.locator('.qu-cell').count(), 0)
+    await page.waitForFunction(() => document.querySelectorAll('.moves .mv').length === 2 && document.querySelector('.qu-cell'), null, { timeout: 25_000 }); await shot(page, 'quan-bot')
+    await page.reload(); await page.locator('.qu-cell').first().waitFor()
+    await page.evaluate(() => localStorage.setItem('o-co:quan:v1', JSON.stringify({ games: [{ id: 'g1', at: new Date().toISOString(), kind: 'bot', moves: ['1r', '9r', '1r', '9r', '5l'], white: 'Bạn', black: 'Máy (dễ)', me: 'w', result: '1-0', reason: 'most', rated: true, level: 1 }] })))
+    await page.goto(`${base}#/o-an-quan/ho-so`); await page.reload(); await page.getByRole('link', { name: /Bạn thắng/ }).click()
+    await page.locator('.wingraph').waitFor({ timeout: 40_000 }); await saw(page, 'Độ chính xác'); await page.locator('.moves .mv').nth(3).click(); await page.locator('.verdict').waitFor(); await shot(page, 'quan-analysis')
+    await page.goto(`${base}#/o-an-quan/phan-tich`); await page.locator('textarea').fill('1. 3→4+6 7→8 2. 2→3 8→9'); await page.getByRole('button', { name: 'Phân tích', exact: true }).click()
+    await page.locator('.wingraph').waitFor({ timeout: 40_000 }); assert.equal(await page.locator('.moves .mv').count(), 4)
+    const row = ['qa', QUAN_ROW.fen, QUAN_ROW.moves.join(' '), 900, [0], ...(QUAN_ROW.rest.length ? [QUAN_ROW.rest.join(' ')] : [])]
+    await page.route('**/puzzles-quan/*.json', (r) => r.fulfill({ json: r.request().url().includes('index') ? { themes: ['takeQuan'], buckets: { 900: 1 }, daily: 1, total: 1 } : [row] }))
+    await page.evaluate(() => localStorage.removeItem('o-co:quan:v1')); await page.reload()
+    await page.goto(`${base}#/o-an-quan/the-co/luyen`); await saw(page, 'Chỉ một cách rải')
+    await sow(page, QUAN_ROW.wrong); await saw(page, 'Chưa đúng'); await page.getByRole('button', { name: 'Gợi ý' }).click(); await page.getByRole('button', { name: 'Gợi ý' }).click(); await shot(page, 'quan-puzzle')
+    await page.getByRole('button', { name: 'Gợi ý' }).waitFor({ state: 'visible' }).catch(() => {})
+    await sow(page, QUAN_ROW.moves[1]); await saw(page, 'Đúng rồi')
+    await page.setViewportSize({ width: 320, height: 568 })
+    for (const p of ['', '/hoc-choi', '/the-co', '/the-co/moi-ngay', '/tinh-gio/3', '/dau-may', '/ban-be', '/phan-tich', '/ho-so']) { await page.goto(`${base}#/o-an-quan${p}`); await page.waitForTimeout(150); assert.equal(await wide(page), false, p) }
+    return page
+  },
+  async 'o an quan with a friend: two screens agree, someone watching, more than half the points wins'() {
+    const [a, b, c] = await Promise.all([open(), open({ viewport: { width: 390, height: 844 }, hasTouch: true }), open({ reducedMotion: 'reduce' })])
+    await a.goto(`${base}#/o-an-quan/ban-be`); await a.getByLabel('Tên của bạn').fill('An')
+    await a.getByRole('button', { name: 'Tre', exact: true }).click(); await a.getByRole('button', { name: 'Tạo phòng' }).click()
+    const link = await a.getByLabel('Link mời').inputValue()
+    await b.goto(link); await saw(b, 'An mời bạn chơi ô ăn quan'); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Vào chơi' }).click()
+    await c.goto(`${link}/xem`); await saw(c, 'Bạn đang xem ván này')
+    await sow(a, '1r'); for (const p of [a, b, c]) await won(p, 'w', '6')
+    await sow(b, '9r'); await sow(a, '1r'); for (const p of [a, b, c]) await won(p, 'w', '15')
+    assert.equal(await wide(b), false); await shot(b, 'quan-room-phone'); await shot(a, 'quan-room')
+    await sow(b, '9r'); await sow(a, '5l')
+    await saw(c, 'Tre thắng')
+    // The result waits until the board has shown how it came about.
+    assert.equal(await a.getByText('Bạn thắng').count(), 0)
+    await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await saw(a, 'hơn nửa'); await won(a, 'w', '48'); await won(b, 'w', '48'); await shot(b, 'quan-won')
+    assert.deepEqual([...b.problems, ...c.problems], [])
+    return a
   },
   async 'caro with a friend: phrases, someone watching, five in a row, the record, a rematch to follow'() {
     const [a, b, c] = await Promise.all([open(), open({ viewport: { width: 390, height: 844 }, hasTouch: true }), open()])

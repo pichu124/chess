@@ -12,6 +12,7 @@ import { LEVELS, nearestLevel, rankOf } from '../lib/levels'
 import { play } from '../lib/sound'
 import { type Sport, botName, rankIn, reasonText, titleOf, useNav, useSave, useSport } from '../lib/sport'
 import { TIME_CONTROLS } from '../lib/text'
+import { useLate } from '../lib/useSowing'
 
 interface Config { level: number; me: Color; base: number; inc: number; training: boolean }
 interface Game extends Config { id: string; moves: string[]; clock: Clock | null; outcome: Outcome | null }
@@ -113,9 +114,10 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
   const myTurn = turn === me && !outcome
   const ply = view ?? moves.length
   const live = ply === moves.length
+  const lag = sport.lag?.(chess) ?? 0, told = useLate(!!outcome, outcome && ['resign', 'timeout'].includes(outcome.reason) ? 0 : lag)
 
   const finish = (g: Game, o: Outcome): Game => {
-    play('end')
+    setTimeout(() => play('end'), ['resign', 'timeout'].includes(o.reason) ? 0 : sport.lag?.(rules.replay(g.moves)) ?? 0)
     store.recordGame({
       id: g.id, at: new Date().toISOString(), kind: 'bot', moves: g.moves, me, level, result: o.result, reason: o.reason, rated: !training && !sport.levels,
       white: me === 'w' ? 'Bạn' : bot, black: me === 'b' ? 'Bạn' : bot,
@@ -164,7 +166,7 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
         const uci = await engine.play({ moves }, level, ctl.signal)
         // Think a little, but never enough to matter on the clock.
         const left = clock ? remaining(clock, turn, Date.now()) : Infinity
-        const pause = Math.min(500 + Math.random() * 900, left / 40) - (Date.now() - started)
+        const pause = Math.min(500 + Math.random() * 900, left / 40) + (clock ? 0 : lag) - (Date.now() - started)
         if (pause > 0) await new Promise((r) => setTimeout(r, pause))
         if (!ctl.signal.aborted) apply(uci)
       } catch (e) {
@@ -219,10 +221,10 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
         <PlayerBar face={<Buddy size={40} rank={rankIn(sport, level)} rival mood={outcome ? 'happy' : turn === them && !warn ? 'think' : 'happy'} />} name={bot} note={!outcome && turn === them && !warn ? 'đang nghĩ…' : undefined} clock={time(them)} active={!outcome && turn === them} extra={<Extra chess={shown} color={them} />} />
         <Board chess={shown} orientation={me} movable={myTurn && live ? me : null} lastMove={moves[ply - 1]} onMove={apply} shapes={shapes}
           marks={activeHint ? { [hintFrom]: 'hint' } : warn && live ? { [sport.spots(moves.at(-1)!)[1]]: 'bad' } : undefined} />
-        <PlayerBar face={<Buddy size={40} mood={outcome && outcome.result === winFor(me) ? 'joy' : 'happy'} />} name="Bạn" clock={time(me)} active={!outcome && turn === me} extra={<Extra chess={shown} color={me} />} />
+        <PlayerBar face={<Buddy size={40} mood={told && outcome?.result === winFor(me) ? 'joy' : 'happy'} />} name="Bạn" clock={time(me)} active={!outcome && turn === me} extra={<Extra chess={shown} color={me} />} />
       </div>
       <aside className="play-side">
-        {outcome && (
+        {outcome && told && (
           <div className="status solved" aria-live="polite">
             <Buddy size={76} mood={outcome.result === winFor(me) ? 'joy' : outcome.result === '1/2-1/2' ? 'happy' : 'oops'} />
             <div>

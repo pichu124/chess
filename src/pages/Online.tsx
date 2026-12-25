@@ -16,6 +16,7 @@ import { play } from '../lib/sound'
 import { SPORTS, isSport, reasonText, titleOf, useGame, useNav, useSport } from '../lib/sport'
 import { store as settings, useEveryGame, useSettings } from '../lib/store'
 import { TIME_CONTROLS } from '../lib/text'
+import { useLate } from '../lib/useSowing'
 import { useSync } from '../lib/useSync'
 
 export const message = (e: unknown) => (e instanceof RoomError ? (e.retry ? 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.' : e.message) : 'Có lỗi xảy ra. Thử lại.')
@@ -182,6 +183,8 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
     return () => clearTimeout(t)
   }, [room, pending])
 
+  // The board needs a moment to show the last move; the result waits for it.
+  const lag = sport.lag?.(chess) ?? 0, landed = !!s?.reason && ['cleared', 'most', 'still'].includes(s.reason), told = useLate(s?.status === 'over', landed ? lag : 0)
   // Sounds, and saving the finished game.
   useEffect(() => {
     if (!s) return
@@ -191,7 +194,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   useEffect(() => {
     if (s?.status !== 'over' || (s.sport ?? 'chess') !== sport.id || !s.seat || !s.result || !s.reason || s.reason === 'aborted') return
     if (store.get().games.some((g) => g.id === s.id)) return
-    play('end')
+    setTimeout(() => play('end'), landed ? lag : 0)
     store.recordGame({ id: s.id, at: new Date().toISOString(), kind: 'friend', moves: received, white: s.white || sides.w, black: s.black || sides.b, me: s.seat, result: s.result, reason: s.reason, rated: false, ...(s.pair ? { pair: s.pair } : {}) })
   }, [s?.status])
   useEffect(() => { if (s?.nextId) replace(`/phong/${s.nextId}${s.seat ? '' : '/xem'}`) }, [s?.nextId])
@@ -274,7 +277,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván cờ vẫn được giữ.</p>}
         {broken && <p className="notice bad">Máy bên kia gửi một nước không hợp lệ. Hai bên tải lại trang để tiếp tục.</p>}
         {!me && <p className="notice">{watch ? 'Bạn đang xem ván này.' : 'Bạn đang xem. Phòng này đã đủ hai người.'}</p>}
-        {over && s.result && s.reason && (
+        {told && s.result && s.reason && (
           <div className="status solved" aria-live="polite">
             <Buddy size={76} mood={me && s.result === winFor(me) ? 'joy' : me && s.result === winFor(opposite(me)) ? 'oops' : 'happy'} />
             <div>

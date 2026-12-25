@@ -38,6 +38,19 @@ describe('caro rooms', () => {
   })
 })
 
+describe('Ô ăn quan rooms', () => {
+  it('takes its own moves, and its endings with any result', async () => {
+    const id = await room('quan')
+    expect((await move(id, A, 0, '3r')).moves).toEqual(['3r'])
+    expect((await move(id, B, 1, '10l')).moves).toEqual(['3r', '10l'])
+    for (const m of ['0r', '11l', '3', 'h8', '3x']) await expect(move(id, A, 2, m), m).rejects.toThrow('BAD_INPUT')
+    for (const [r, why] of [['1-0', 'five'], ['1-0', 'checkmate'], ['1/2-1/2', 'threefold']]) await expect(move(id, A, 2, '3r', r, why), why).rejects.toThrow('BAD_INPUT')
+    expect(await move(id, A, 2, '3r', '0-1', 'cleared')).toMatchObject({ status: 'over', result: '0-1', reason: 'cleared', sport: 'quan' })
+    const other = await room('caro')
+    await expect(move(other, A, 0, 'h8', '1-0', 'most')).rejects.toThrow('BAD_INPUT')
+  })
+})
+
 describe('phrases', () => {
   it('reach everybody, watchers too, and fade after ten seconds', async () => {
     const id = await room()

@@ -24,7 +24,7 @@ export interface PuzzleView {
 
 /** Runs one puzzle on a board. `onFinish` fires once, with the result that counts. */
 export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish) => void, opts: { stopOnWrong?: boolean; paused?: boolean } = {}) {
-  const { rules, Board, Facts, sides, spots, study } = useSport()
+  const { rules, Board, Facts, sides, spots, study, lag } = useSport()
   const session = useMemo(() => (puzzle ? new PuzzleSession(puzzle, rules) : null), [puzzle, rules])
   const [status, setStatus] = useState<PuzzleView['status']>('playing')
   const [hints, setHints] = useState(0)
@@ -41,6 +41,8 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
   const finish = useRef(onFinish)
   finish.current = onFinish
 
+  /** How long the last move shown takes on the board, on top of the usual pause. */
+  const pause = (n = 0) => (session && lag ? lag(session.position(n)) : 0)
   const later = (ms: number, fn: () => void) => { timers.current.push(setTimeout(fn, ms)) }
   const settle = (solved: boolean) => {
     if (!puzzle || settled.current === puzzle.id) return
@@ -72,7 +74,7 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
       return
     }
     play('move'); setStatus('playing'); setBusy(true)
-    later(REPLY_DELAY, () => { session.reply(); play('move'); setBusy(false); redraw((n) => n + 1) })
+    later(REPLY_DELAY + pause(), () => { session.reply(); play('move'); setBusy(false); redraw((n) => n + 1) })
   }
 
   const view: PuzzleView | null = session && {
@@ -82,13 +84,13 @@ export function usePuzzle(puzzle: Puzzle | null, onFinish: (p: Puzzle, f: Finish
       session.failed = true; settle(false); setStatus('shown'); setHints(0); setBusy(true); look()
       const step = () => {
         if (session.moves.length >= session.puzzle.moves.length) return
-        session.reply(); play('move'); redraw((n) => n + 1); later(700, step)
+        session.reply(); play('move'); redraw((n) => n + 1); later(700 + pause(), step)
       }
       later(200, step)
     },
     nudge: hints && session.expected ? study.nudge?.(session.expected) ?? '' : '',
     playOn: session.puzzle.rest && !more && session.moves.length >= session.puzzle.moves.length ? () => {
-      const step = (n: number) => { setEnding({ of: session, n }); play('move'); if (n < session.puzzle.rest!.length) later(420, () => step(n + 1)) }
+      const step = (n: number) => { setEnding({ of: session, n }); play('move'); if (n < session.puzzle.rest!.length) later(420 + pause(n), () => step(n + 1)) }
       look(); later(350, () => step(1))
     } : null,
   }

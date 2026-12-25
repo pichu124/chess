@@ -1,4 +1,4 @@
-/* Six worlds: chess is celadon and teal, xiangqi is lotus pink and lacquer red, Vượt Tường is a brick-walled garden under a blue sky, caro is a school notebook in purple ink, poker is a green table in a warm room, Cá ngựa is a highland race day: meadow, indigo cloth and woven bands. */
+/* Seven worlds: chess is celadon and teal, xiangqi is lotus pink and lacquer red, Vượt Tường is a brick-walled garden under a blue sky, caro is a school notebook in purple ink, poker is a green table in a warm room, Cá ngựa is a highland race day: meadow, indigo cloth and woven bands, Ô ăn quan is chalk on a brick yard in the noon sun, by the bamboo. */
 :root {
   color-scheme: light dark;
   --bg: #d9ede6; --surface: #ffffff; --soft: #eef7f3; --ink: #10393d; --muted: #47676a; --line: #bcd8ce;
@@ -36,6 +36,11 @@
   --accent: #31408f; --accent-deep: #212c68; --link: #2f3f93; --tint: #cfe3a6; --tile: #e9f3d4;
   --body-line: #232a4d; --door-a: #31408f; --door-c: #f2b21b;
 }
+:root[data-sport='quan'] {
+  --bg: #ffeaa6; --soft: #fff8df; --ink: #2b3216; --muted: #62663a; --line: #e6cf82;
+  --accent: #2f6d3a; --accent-deep: #1e4a27; --link: #28622f; --tint: #f7dc86; --tile: #fff2c4;
+  --sun: #f0688f; --sun-deep: #bb3c62; --body-line: #33281e; --door-a: #2f6d3a; --door-c: #f7a9bd; --board-ratio: 1.707;
+}
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0d2528; --surface: #15363a; --soft: #1b4146; --ink: #e9f5f1; --muted: #a4c4c1; --line: #2d575b;
@@ -57,6 +62,10 @@
   :root[data-sport='horses'] {
     --bg: #141a10; --surface: #252d1f; --soft: #2f3927; --ink: #f1f6e6; --muted: #b9c6a2; --line: #4a583a;
     --accent: #5263c4; --accent-deep: #303c85; --link: #b3c0ff; --tint: #41502f; --tile: #364329; --body-line: #0f150b;
+  }
+  :root[data-sport='quan'] {
+    --bg: #1d1a0f; --surface: #2e2a18; --soft: #3a3520; --ink: #fbf4db; --muted: #cbbf94; --line: #57502f;
+    --accent: #3f8a4d; --accent-deep: #235c2f; --link: #a5dba9; --tint: #51492a; --tile: #443e25; --body-line: #14110a;
   }
   :root[data-sport='walls'] {
     --bg: #0e2135; --surface: #17324d; --soft: #1e3f60; --ink: #eaf3fc; --muted: #a9c3dc; --line: #315578;
@@ -555,6 +564,32 @@ b.up { color: var(--jade); } b.down { color: var(--brick); } .past li { display:
 @keyframes brick-v { 0% { transform: translateX(-7px); opacity: 0; } 80% { transform: none; opacity: 1; } 90% { transform: translateX(-.5px); } }
 @keyframes shake-wall { 20%, 60% { transform: translateX(-1px); } 40%, 80% { transform: translateX(1px); } }
 @keyframes cheer { 25%, 70% { transform: translateY(-34%) scale(.97, 1.05); } 48%, 92% { transform: scale(1.07, .92); } }
+
+/* Ô ăn quan */
+.quan { display: grid; gap: .45rem; } .play:has(.quan) { --size: min(100%, calc((100dvh - 19rem) * var(--board-ratio))); max-width: 84rem; }
+.board.qu { position: relative; aspect-ratio: 70 / 41; width: 100%; margin: 0 0 5px; border-radius: 18px; overflow: hidden; background: #c8674a; box-shadow: 0 5px 0 #8c3f2b; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.board.empty.qu { background: #c8674a; } .board.empty.qu > span { position: relative; padding: .4rem .9rem; border-radius: 99px; background: var(--surface); }
+.qu svg.qu-yard, .qu svg.qu-top { position: absolute; inset: 0; width: 100%; height: 100%; } .qu-top { pointer-events: none; }
+.qu-yard .mortar { fill: #a94f38; } .qu-yard .tile.a { fill: #cd6c4e; } .qu-yard .tile.b { fill: #c56448; } .qu-yard .tile.c { fill: #d17353; }
+.qu-row.w { fill: rgb(112 156 84 / .82); } .qu-row.b { fill: rgb(226 120 150 / .62); } .qu-chalk { fill: none; stroke: #fff6e6; stroke-width: .5; stroke-linecap: round; stroke-linejoin: round; opacity: .92; }
+.qu-quan .body { fill: #c4b49b; stroke: #33281e; stroke-width: .4; } .qu-quan.t1 .body { fill: #a9b6b0; } .qu-quan .gleam { fill: none; stroke: #fff; stroke-width: .5; stroke-linecap: round; opacity: .6; } .qu-quan .shade { fill: rgb(60 20 8 / .3); }
+.qu-quan .cap, .qu-quan .wing { fill: #2b2430; stroke: #2b2430; stroke-width: .25; stroke-linejoin: round; } .qu-quan .trim { fill: none; stroke: #f3bf45; stroke-width: .5; } .qu-quan .jewel { fill: #e0405f; stroke: #f3bf45; stroke-width: .25; }
+.qu-quan .eye { fill: #33281e; } .qu-quan .smile { fill: none; stroke: #33281e; stroke-width: .38; stroke-linecap: round; } .qu-quan .blush { fill: #ec8f7e; opacity: .75; }
+.qu-tre path { fill: #58a660; stroke: #1e4a27; stroke-width: .45; stroke-linejoin: round; } .qu-sen path { fill: #f58cab; stroke: #8e2a4c; stroke-width: .45; stroke-linejoin: round; }
+.qu-stone { animation: qu-land .16s ease-out; } @keyframes qu-land { from { transform: translateY(-1.6px) scale(1.15); } }
+.qu-count { fill: #fffdf5; stroke: #6d2c1b; stroke-width: .75; paint-order: stroke; stroke-linejoin: round; font: 800 2.9px var(--display); } .qu-no { fill: #ffe9d4; font: 600 1.75px var(--body); opacity: .9; }
+.qu-pile rect { fill: #fff8e6; stroke: #7a3523; stroke-width: .35; } .qu-pile.on.w rect { stroke: #1f7a34; stroke-width: 1; } .qu-pile.on.b rect { stroke: #cf2f67; stroke-width: 1; } .qu-pile text { fill: #33281e; } .qu-pile .name { font: 700 2.9px var(--display); } .qu-pile .won { font: 800 4.2px var(--display); }
+.qu-mark { fill: rgb(255 250 230 / .16); stroke: #ffe27a; stroke-width: .6; } .qu-mark.chosen { fill: rgb(255 250 230 / .28); stroke: #fff; stroke-width: .8; } .qu-mark.good, .qu-mark.q-best, .qu-mark.q-great, .qu-mark.q-brilliant, .qu-mark.q-excellent { stroke: #a5f0a0; } .qu-mark.bad, .qu-mark.q-blunder, .qu-mark.q-mistake { fill: rgb(60 0 10 / .3); stroke: #ffd0d0; stroke-dasharray: 1.4 .8; } .qu-mark.idea { stroke-dasharray: 1.4 .9; }
+.qu-arrow { fill: none; stroke: #fff3d8; stroke-width: 1; stroke-linecap: round; opacity: .55; } .qu-hand { transition: transform .11s linear; } .qu-hand ellipse { fill: #fff8e6; stroke: #33281e; stroke-width: .4; } .qu-hand text { fill: #33281e; font: 800 3px var(--display); }
+.qu-prey { animation: qu-fly .5s ease-in forwards; } @keyframes qu-fly { 25% { transform: translateY(-1.4px); } to { transform: translate(var(--x), var(--y)); opacity: .2; } }
+.qu-cell { position: absolute; width: 13.4%; height: 22.9%; transform: translate(-50%, -50%); border: 0; border-radius: 14%; background: none; cursor: pointer; } .qu-cell:hover { background: rgb(255 250 230 / .16); }
+.qu-way { position: absolute; z-index: 2; width: clamp(2.5rem, 9.5%, 3.6rem); aspect-ratio: 1; transform: translate(-50%, -50%); display: grid; place-items: center; padding: 0; border: 3px solid #fff; border-radius: 50%; background: #2f6d3a; color: #fff; box-shadow: 0 3px 0 rgb(60 20 8 / .45); cursor: pointer; animation: qu-pop .16s ease-out; } .qu-way:hover { background: #24592e; } .qu-way svg { width: 62%; } .qu-way path { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; } @keyframes qu-pop { from { transform: translate(-50%, -50%) scale(.5); } }
+.quan .tray { min-height: 3rem; } .quan .tray .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.qu-badge { display: block; width: 1.7rem; height: 1.7rem; } .qu-badge svg { display: block; width: 100%; height: 100%; }
+[data-sport='quan'] .buddy .b-body { fill: #cdbda3; } [data-sport='quan'] .buddy.rival .b-body { fill: #a9bdb4; } .b-hat, .b-wing { fill: #2b2430; stroke: var(--body-line); stroke-width: 3; stroke-linejoin: round; } .b-gold { fill: none; stroke: #f3bf45; stroke-width: 5; } .b-jewel { fill: #e0405f; stroke: #f3bf45; stroke-width: 2; }
+:root[data-sport=quan] .btn.primary { color: #35091a; } :root[data-sport=quan] .evalbar { background: #ef86a5; } :root[data-sport=quan] .evalbar div { background: #4d9a58; } .with-eval:has(.quan) .evalbar { height: calc(100% - 3.8rem); }
+:root[data-sport=quan] .wingraph .black { fill: #f3a5bb; } :root[data-sport=quan] .wingraph .white { fill: #7cbc83; }
+@media (prefers-reduced-motion: reduce) { .qu-stone, .qu-prey, .qu-way { animation: none; } .qu-hand { transition: none; } }
 
 /* Cá ngựa */
 .horse { display: block; overflow: visible; }

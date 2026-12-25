@@ -2,6 +2,7 @@ import { type ComponentType, createContext, useContext } from 'react'
 import { Chess } from 'chess.js'
 import { type BoardProps, Board } from '../components/Board'
 import { XiangqiBoard } from '../components/XiangqiBoard'
+import { QuanBoard, SideMark } from '../components/QuanBoard'
 import { CaroBoard, CaroMark } from '../components/CaroBoard'
 import { WallsBoard, WallsFacts, WallsLeft } from '../components/WallsBoard'
 import { ChessTaken, XqTaken } from '../components/Taken'
@@ -11,12 +12,17 @@ import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { CARO_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, HORSE_PATH, POKER_PATH } from './route'
-import { type Pos, type Rules, caroRules, chessRules, wallsRules, xiangqiRules } from './rules'
-import { type AppState, type Store, caroStore, store, useStoreOf, wallsStore, xqStore } from './store'
-import { CARO_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
+import { CARO_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, HORSE_PATH, POKER_PATH } from './route'
+import { type Pos, type Rules, caroRules, chessRules, quanRules, wallsRules, xiangqiRules } from './rules'
+import { type AppState, type Store, caroStore, quanStore, store, useStoreOf, wallsStore, xqStore } from './store'
+import { CARO_THEMES, QUAN_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
 import { CaroEngine } from './caroEngine'
 import { CARO_LEVELS } from './caroLevels'
+import { type Quan, readName } from './quan'
+import { QuanEngine } from './quanEngine'
+import { QUAN_LEVELS } from './quanLevels'
+import { SCALE as QUAN_SCALE } from './quanSearch'
+import { lagOf } from './useSowing'
 import { isWall } from './walls'
 import { WallsEngine } from './wallsEngine'
 import { WALLS_LEVELS } from './wallsLevels'
@@ -76,6 +82,8 @@ export interface Sport extends Game {
   /** The parts of a move to mark on the board: where it starts and where it ends. */
   spots(move: string): [string, string]
   saveKey: string
+  /** Milliseconds the board takes to show the last move, where that is long enough to wait for. */
+  lag?(pos: Pos): number
 }
 const fromTo = (move: string): [string, string] => [move.slice(0, 2), move.slice(2, 4)]
 
@@ -83,6 +91,7 @@ let chessEngine: Engine | null = null
 let xqEngine: Engine | null = null
 let wallsEngine: WallsEngine | null = null
 let caroEngine: CaroEngine | null = null
+let quanEngine: QuanEngine | null = null
 
 function readChess(raw: string): Imported {
   const chess = new Chess()
@@ -110,7 +119,7 @@ function readXiangqi(raw: string): Imported {
 /** A move list as the app writes it. */
 function readList(pasted: string, rules: Rules, white: string, black: string, movesOf: (text: string) => string[]): Imported {
   // Chat apps may join the lines or indent them.
-  const lines = pasted.replace(new RegExp(`\\s+(?=(${black}|Kết quả)\\s*:)`, 'g'), '\n').replace(/\s+(?=1\.\s*([a-o][1-9]|ngang|dọc))/i, '\n').split('\n').map((l) => l.trim())
+  const lines = pasted.replace(new RegExp(`\\s+(?=(${black}|Kết quả)\\s*:)`, 'g'), '\n').replace(/\s+(?=1\.\s*([a-o][1-9]|ngang|dọc|\d+→))/i, '\n').split('\n').map((l) => l.trim())
   const field = (name: string) => lines.find((l) => l.startsWith(`${name}:`))?.slice(name.length + 1).trim()
   const body = lines.filter((l) => !new RegExp(`^(${white}|${black}|Kết quả)\\s*:`).test(l)).join(' ')
   const last = /\s(1-0|0-1|1\/2-1\/2|\*)\s*$/.exec(body), text = last ? body.slice(0, last.index) : body
@@ -133,6 +142,12 @@ export function readWalls(pasted: string): Imported {
 export function readCaro(pasted: string): Imported {
   const raw = pasted.normalize('NFC').trim()
   return /^(-|[a-o]\d+\S*) (-|[a-o]\d+\S*) [wb]$/.test(raw) ? readPosition(raw, caroRules, 'X', 'O') : readList(raw, caroRules, 'X', 'O', (t) => t.split(/[\s,;]+/).filter(Boolean))
+}
+
+export function readQuan(pasted: string): Imported {
+  const raw = pasted.normalize('NFC').trim()
+  return /^\d+,\S+ -?\d+ -?\d+ [wb]$/.test(raw) ? readPosition(raw, quanRules, 'Tre', 'Sen')
+    : readList(raw, quanRules, 'Tre', 'Sen', (t) => t.split(/[\s,;]+/).filter(Boolean).map((x) => readName(x) ?? x))
 }
 
 const numbered = (names: string[]) => names.map((n, i) => (i % 2 ? n : `${i / 2 + 1}. ${n}`)).join(' ')
@@ -210,7 +225,27 @@ export const CARO: Sport = {
   },
 }
 
-export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS, caro: CARO }
+export const QUAN: Sport = {
+  id: 'quan', name: 'Ô ăn quan', called: 'ô ăn quan', path: QUAN_PATH, rules: quanRules, store: quanStore,
+  sides: { w: 'Tre', b: 'Sen' }, Board: QuanBoard, Extra: SideMark, spots: (m) => [m.slice(0, -1), m],
+  engine: () => (quanEngine ??= new QuanEngine()), engineReady: true, levels: QUAN_LEVELS,
+  scale: 'Mới chơi thì chọn Dễ. Thắng vài ván rồi hãy lên mức.', saveKey: 'o-co:quan:bot', lesson: '/hoc-choi',
+  lag: (p) => { const m = (p as Quan).last(); return m ? lagOf(m) : 0 },
+  study: {
+    library: createLibrary('puzzles-quan'), themes: QUAN_THEMES, groups: [['tactic', 'Cách thắng'], ['mate', 'Độ dài']], book: () => Promise.resolve({}),
+    ask: 'Chỉ một cách rải giữ chắc phần thắng. Chọn ô, rồi chọn hướng.',
+    score: ({ cp, mate }) => (mate !== null ? `${mate > 0 ? 'Tre' : 'Sen'} thắng` : Math.round(cp! / QUAN_SCALE) ? `${cp! > 0 ? 'Tre' : 'Sen'} hơn ${Math.abs(Math.round(cp! / QUAN_SCALE))}` : 'Ngang nhau'),
+    scoreNote: 'Số dân máy ước tính mỗi bên sẽ hơn, tính cả quân đã ăn. Quan bằng 10 dân.',
+    importHelp: {
+      label: 'Dán biên bản một ván ô ăn quan, đúng như app đã chép ra. Ván bạn đã chơi trên app nằm trong Hồ sơ.', placeholder: '1. 3→4 7→8 2. 1→quan …',
+      error: 'Không đọc được. Dán nguyên biên bản, ví dụ: 1. 3→4 7→8 2. 1→quan.',
+    },
+    read: readQuan, copyLabel: 'biên bản',
+    write: ({ moves, white, black, result }) => `Tre: ${white}\nSen: ${black}\nKết quả: ${result}\n\n${numbered(quanRules.replay(moves).history())}\n`,
+  },
+}
+
+export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS, caro: CARO, quan: QUAN }
 /** Poker has no board, machine or puzzles: only pages of its own. */
 const POKER: Game = { id: 'poker', name: 'Poker', called: 'poker', path: POKER_PATH }
 /** Four sides and a die, so nothing made for two players fits it either. */

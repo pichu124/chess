@@ -7,10 +7,10 @@ import { SEATS } from '../lib/walls4'
 import { LESSONS } from '../lib/lessons'
 import { nearestLevel, rankOf } from '../lib/levels'
 import { useNav, useSave, useSport } from '../lib/sport'
-import { caroStore, dayKey, mergeDays, store, streak, useSettings, useStoreOf, wallsStore, xqStore } from '../lib/store'
+import { caroStore, quanStore, dayKey, mergeDays, store, streak, useSettings, useStoreOf, wallsStore, xqStore } from '../lib/store'
 import { usePuzzleFlow } from './Puzzles'
 
-export const useDays = () => mergeDays(useStoreOf(store, (s) => s.days), useStoreOf(xqStore, (s) => s.days), useStoreOf(wallsStore, (s) => s.days), useStoreOf(caroStore, (s) => s.days))
+export const useDays = () => mergeDays(useStoreOf(store, (s) => s.days), useStoreOf(xqStore, (s) => s.days), useStoreOf(wallsStore, (s) => s.days), useStoreOf(caroStore, (s) => s.days), useStoreOf(quanStore, (s) => s.days))
 
 function Hello({ run, invite }: { run: number; invite: string }) {
   const name = useSettings((x) => x.name).trim()

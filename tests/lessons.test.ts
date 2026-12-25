@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { LESSONS } from '../src/lib/lessons'
-import { caroRules, wallsRules } from '../src/lib/rules'
+import { caroRules, quanRules, wallsRules } from '../src/lib/rules'
 import { cellAt, replayCaro } from '../src/lib/caro'
 
 describe('lessons', () => {
   it('can be passed at every step, and not by every move', () => {
-    for (const [id, rules] of [['walls', wallsRules], ['caro', caroRules]] as const) {
+    for (const [id, rules] of [['walls', wallsRules], ['caro', caroRules], ['quan', quanRules]] as const) {
       const { steps, door } = LESSONS[id]!
       expect(rules.isPlayableFen(door.scene)).toBe(true)
       steps.forEach((s, i) => {

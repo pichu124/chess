@@ -1,13 +1,16 @@
 import { store } from './store'
 
 let ctx: AudioContext | null = null
+/** A board that makes its own sounds as it shows a move sets this, so the page does not add another. */
+export const board = { speaks: false }
 const NOTES = {
-  move: [[190, 0, 0.05]], capture: [[150, 0, 0.06], [240, 0.03, 0.05]],
+  drop: [[430, 0, 0.022]], scoop: [[240, 0, 0.05]], move: [[190, 0, 0.05]], capture: [[150, 0, 0.06], [240, 0.03, 0.05]],
   dice: [[620, 0, 0.03], [480, 0.09, 0.03], [700, 0.2, 0.03], [420, 0.34, 0.03], [520, 0.47, 0.04]], hoof: [[170, 0, 0.04], [120, 0.03, 0.04]], kick: [[110, 0, 0.12], [880, 0.05, 0.08], [660, 0.16, 0.08], [330, 0.28, 0.16]],
   good: [[523, 0, 0.1], [784, 0.09, 0.16]], bad: [[196, 0, 0.18]], end: [[392, 0, 0.14], [294, 0.13, 0.24]],
 } satisfies Record<string, number[][]>
 
 export function play(name: keyof typeof NOTES) {
+  if (board.speaks && (name === 'move' || name === 'capture')) return
   if (!store.get().sound || typeof AudioContext === 'undefined') return
   try {
     ctx ??= new AudioContext()

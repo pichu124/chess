@@ -1,9 +1,9 @@
 # Ô Cờ
 
-Ứng dụng web chơi cờ vua, cờ tướng, cờ caro và Vượt Tường, có thêm bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, ô ăn quan và Vượt Tường, có thêm cá ngựa và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
 - **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
-- **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro và Vượt Tường có bài học luật chơi.
+- **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro, ô ăn quan và Vượt Tường có bài học luật chơi.
 - **Đấu với máy:** 14 mức từ 1200 đến 2500. Chế độ luyện tập có gợi ý, đi lại và cảnh báo nước hỏng.
 - **Chơi với bạn bè:** tạo phòng, gửi link, không cần tài khoản. Trong ván có câu nói và biểu cảm sẵn, link cho người khác vào xem, và bảng thắng thua với từng người bạn.
 - **Phân tích ván:** độ chính xác, chất lượng từng nước, nước tốt nhất, tên khai cuộc. Cờ vua dán được PGN từ nơi khác.
@@ -12,6 +12,8 @@
 **Vượt Tường** là trò đua về bờ bên kia, vừa đi vừa đặt tường cản nhau. Trò này có bài học 4 bước, 5 mức máy từ Dễ đến Rất khó, và đủ các phần thế cờ, bài mỗi ngày, chơi với bạn bè, phân tích ván như hai môn kia. Có thêm bàn 4 người: đấu với ba máy, hoặc gửi một link cho cả nhóm (máy ngồi vào ghế trống), chơi mỗi người một phe hoặc 2 đấu 2.
 
 **Cờ caro** chơi trên giấy ô 15x15, đủ các phần như trên với 5 mức máy và 1.038 thế cờ.
+
+**Ô ăn quan** là trò rải dân ăn quan quen thuộc, đủ các phần như trên với 5 mức máy và 737 thế cờ. **Cá ngựa** chơi 2 đến 4 người, máy ngồi vào chuồng trống.
 
 ## Chạy trên máy
 
@@ -65,6 +67,15 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - Bàn 15x15, X đi trước. Đủ năm quân liền nhau là thắng, trừ khi đúng năm quân mà cả hai đầu đều bị quân đối thủ chặn. Mép bàn không tính là chặn; sáu quân trở lên luôn thắng. Kín bàn thì hòa.
 - Máy chơi viết riêng trong `src/lib/caroSearch.ts`. Khi máy tự đấu, mức dưới thắng mức ngay trên khoảng 5 đến 20% số ván (`node scripts/caro/calibrate.mjs`). Chưa đo với người chơi thật.
 - Thế cờ do app tự tạo từ các ván máy đấu máy: chỉ một ô thắng nhanh nhất, hoặc chỉ một ô còn giữ được. Bài thắng xa từ 4 nước thì việc không có cách thắng khác chậm hơn một nước chỉ do máy kiểm, chưa chứng minh hết. Tạo lại bằng `node scripts/caro/generate.mjs bai.jsonl 1500` rồi `node scripts/caro/build.mjs bai.jsonl`. Điểm khó là ước lượng.
+
+## Ô ăn quan
+
+- Mỗi bên năm ô, mỗi ô 5 dân, hai đầu là hai ô quan. Quan tính 10 điểm, dân 1 điểm. Rải hết mà ô kế tiếp có dân thì bốc rải tiếp; gặp ô quan thì dừng; cách một ô trống thì ăn ô sau đó, và ăn tiếp nếu lại cách một ô trống.
+- Luật mỗi nơi một khác, app chọn: ô quan còn dưới 5 dân là quan non, chưa ăn được; hết dân trước mặt thì bỏ 5 dân đã ăn ra rải, thiếu thì vay.
+- App thêm hai luật để ván không kéo dài: ai có từ 36 trên 70 điểm thì thắng luôn; cùng một thế lặp lại ba lần thì ai thu dân nhà nấy rồi đếm.
+- Khi máy mạnh tự đấu, bên đi trước thắng nhiều hơn hẳn, vì vậy hãy đổi bên sau mỗi ván (nút Đấu lại tự đổi).
+- Máy chơi viết riêng trong `src/lib/quanSearch.ts`. Năm mức được so bằng `node scripts/quan/calibrate.mjs`: mức dưới thắng mức ngay trên khoảng 13 đến 33% số ván. Chưa đo với người chơi thật.
+- Thế cờ do app tự tạo, mỗi bài được chứng minh chỉ có một cách rải thắng ở mỗi lượt của người giải. Tạo lại bằng `node scripts/quan/generate.mjs bai.jsonl 1200` rồi `node scripts/quan/build.mjs bai.jsonl`. Điểm khó là ước lượng, dựa trên việc các mức máy yếu có tìm ra không.
 
 ## Poker
 

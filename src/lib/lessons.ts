@@ -1,4 +1,5 @@
 import { FOURTHREE, ONEFOUR, WINFOUR, cellAt, replayCaro } from './caro'
+import { replayQuan } from './quan'
 import type { Rules } from './rules'
 import { isWall, replayWalls } from './walls'
 
@@ -85,6 +86,37 @@ const CARO_STEPS: Step[] = [
   },
 ]
 
+/** What sowing `m` from `fen` does, as counts. */
+const sown = (fen: string, m: string) => { const { events, won } = replayQuan([m], fen).last()!, many = (k: string) => events.filter((e) => e.kind === k).length; return { won, eaten: many('eat'), lifts: many('lift'), young: many('young'), quan: events.some((e) => e.kind === 'eat' && e.quan) } }
+const TAKE = '2,0,0,0,4,Q5,0,0,0,3,2,Q3 15 16 w', RELAY = '0,1,0,1,2,Q4,1,2,1,1,3,Q0 17 17 w', CHAIN = '0,0,3,2,2,Q2,3,1,2,3,0,Q7 12 13 w', QUANS_FEN = '0,2,3,2,0,Q5,4,0,2,0,0,Q2 15 15 w'
+const QUAN_STEPS: Step[] = [
+  {
+    title: 'Rải dân', fen: '5,5,5,5,5,Q0,5,5,5,5,5,Q0 0 0 w',
+    task: 'Hàng dưới là của bạn, bên Tre. Chạm một ô, rồi chạm mũi tên trái hoặc phải: dân trong ô được rải mỗi ô một viên theo hướng đó.',
+    judge: () => ({ ok: true, text: 'Đúng rồi! Rải hết mà ô kế tiếp còn dân thì bốc luôn ô đó lên rải tiếp.' }),
+  },
+  {
+    title: 'Cách một ô trống thì ăn', fen: TAKE,
+    task: 'Rải xong, nếu ô kế tiếp trống và ô sau nó có quân thì bạn ăn hết ô sau đó. Tìm cách rải ăn được 4 dân.',
+    judge: (m) => (sown(TAKE, m).won ? { ok: true, text: 'Ăn rồi! Viên cuối dừng lại, cách một ô trống là tới ô bị ăn.' } : { ok: false, text: 'Nước này chưa ăn được. Đếm từ ô 1: rải 2 viên thì dừng ở đâu, ô kế tiếp có trống không?' }),
+  },
+  {
+    title: 'Bốc lên rải tiếp', fen: RELAY,
+    task: 'Rải xong mà ô kế tiếp có dân thì bốc ô đó rải tiếp, cứ thế cho tới khi gặp ô trống hoặc ô quan. Tìm cách rải ba vòng để ăn quan.',
+    judge: (m) => (sown(RELAY, m).won ? { ok: true, text: 'Giỏi quá! Đi được nhiều vòng là nhờ đếm trước chỗ viên cuối rơi xuống.' } : { ok: false, text: 'Chưa tới nơi. Thử ô 5 và rải về phía ô quan bên phải.' }),
+  },
+  {
+    title: 'Ăn liền hai ô', fen: CHAIN,
+    task: 'Ăn xong một ô mà lại gặp ô trống rồi tới ô có quân thì ăn tiếp. Tìm nước ăn được từ hai ô trở lên.',
+    judge: (m) => { const x = sown(CHAIN, m); return x.eaten > 1 ? { ok: true, text: `Ăn ${x.eaten} ô, được ${x.won} điểm! Gặp hai ô trống liền nhau thì mới phải dừng.` } : { ok: false, text: x.won ? `Mới ăn một ô, được ${x.won} điểm. Tìm nước ăn được hai ô xem.` : 'Nước này chưa ăn được ô nào.' } },
+  },
+  {
+    title: 'Quan non thì chưa ăn được', fen: QUANS_FEN,
+    task: 'Quan bằng 10 dân. Nhưng ô quan còn dưới 5 dân là quan non, chưa ai ăn được. Ở đây chỉ một ô quan đã đủ. Ăn nó đi!',
+    judge: (m) => { const x = sown(QUANS_FEN, m); return x.quan ? { ok: true, text: `Ăn quan, được ${x.won} điểm! Ai có hơn nửa số điểm, tức 36 trên 70, là thắng luôn.` } : { ok: false, text: x.young ? 'Bên trái mới có 2 dân, quan còn non. Thử nhắm quan bên phải.' : 'Chưa chạm tới quan bên phải. Đếm xem viên cuối phải dừng ở đâu.' } },
+  },
+]
+
 export interface Lesson {
   steps: Step[]
   /** Said after the last step. */
@@ -93,6 +125,10 @@ export interface Lesson {
   door: { title: string; text: string; puzzles: string; scene: string }
 }
 export const LESSONS: Partial<Record<Rules['id'], Lesson>> = {
+  quan: {
+    steps: QUAN_STEPS, end: 'Còn hai điều nhỏ. Tới lượt mà năm ô của bạn đều trống thì phải bỏ 5 dân đã ăn ra rải lại, thiếu thì vay. Khi cả hai ô quan đã sạch thì hết ván, dân trước mặt ai người ấy thu về.',
+    door: { title: 'Rải dân, ăn quan', text: 'Bốc dân một ô, rải mỗi ô một viên. Dừng trước một ô trống thì ăn cả ô phía sau. Quan bằng 10 dân, ai nhiều hơn thì thắng.', puzzles: 'Mỗi bài chỉ có một cách rải thắng', scene: '1,7,0,3,2,Q6,4,0,2,6,1,Q3 8 7 w' },
+  },
   walls: {
     steps: WALLS_STEPS, end: 'Vậy là bạn đã biết chơi rồi! Còn một luật nhỏ: cùng một thế lặp lại ba lần thì ván hòa.',
     door: { title: 'Về đích trước là thắng', text: 'Mỗi lượt bạn chọn một việc: đi một ô, hoặc đặt một bức tường bắt đối thủ đi vòng. Mỗi bên có 10 bức.', puzzles: 'Mỗi bài chỉ có một nước thắng', scene: 'd5 f6 6 6 w c5h,e5h,d6v,f4v,b3h,g6h,e7v,h3v' },
