@@ -30,6 +30,8 @@ const MESSAGES: Record<string, string> = {
   ROOM_STARTED: 'Ván này đã bắt đầu nên không vào thêm được.',
   NOT_A_PLAYER: 'Bạn không ngồi trong ván này.',
   TOO_MANY_ROOMS: 'Đang có quá nhiều phòng được tạo. Thử lại sau một phút.',
+  POKER_FULL: 'Bàn này đã đủ tám người.',
+  BAD_BET: 'Mức cược này không được. Chọn lại nhé.',
   BAD_INPUT: 'Máy chủ không nhận yêu cầu này. Tải lại trang rồi thử lại.',
 }
 export class RoomError extends Error {
