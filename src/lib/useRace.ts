@@ -14,19 +14,20 @@ export interface Show {
   face: number; throws: number
   /** What was just rolled, once the die lies still. */
   roll: { die: number; stuck: boolean } | null
+  /** The die has left the hand and stays where it falls until the turn is over; `ms` is how long this throw takes. */
+  out: boolean; ms: number
   /** How long everything takes, as set by the person. */
   pace: number
   /** Nothing left to show: the next roll or choice may come. */
   idle: boolean
 }
-/** In thousandths of a second: the die tumbling, lying still to be read, a hop, a leap out of the stable, a kick, a rest before the next one. */
-export const TOSS = 1500
-const READ = 450, HOP = 230, LEAP = 520, KICK = 950, REST = 250, STUCK = 650, PASS = 420
+/** In thousandths of a second: the die tumbling for the person here and for everybody else, lying still to be read, a hop, a leap out of the stable, a kick, a rest before the next one. */
+const TOSS = 1150, QUICK = 720, READ = 420, HOP = 230, LEAP = 520, KICK = 950, REST = 250, STUCK = 650, PASS = 420
 /** Playing out more than this one after another would only keep people waiting. */
 const BEHIND = 6
 
 /** Plays out what has happened since: the die, each step of the horse, the kick. `die` is one still waiting for a choice. */
-export function useRace(turns: readonly Turn[], rules: Rules, die: number | null): Show {
+export function useRace(turns: readonly Turn[], rules: Rules, die: number | null, mine: (side: Side) => boolean): Show {
   const make = (n: number): [Race, Pick<Show, 'n' | 'at' | 'side' | 'winner' | 'face'>] => {
     const race = new Race(rules.plays, rules.horses, rules.first)
     for (const t of turns.slice(0, n)) race.play(t)
@@ -38,16 +39,16 @@ export function useRace(turns: readonly Turn[], rules: Rules, die: number | null
   const [show, setShow] = useState<Show>(() => {
     const [r, s] = make(turns.length)
     race.current = r
-    return { ...s, walking: null, flung: null, throws: 0, roll: null, pace: pace(), idle: true }
+    return { ...s, walking: null, flung: null, throws: 0, roll: null, out: false, ms: TOSS, pace: pace(), idle: true }
   })
   const put = (s: Partial<Show>) => { if (alive.current) setShow((x) => ({ ...x, ...s })) }
   const shot = () => ({ at: race.current.at.map((x) => [...x]), side: race.current.side, winner: race.current.winner })
   const toss = async (n: number, face: number, stuck: boolean, k: number) => {
     if (thrown.current === n) return
     thrown.current = n
-    play('dice', TOSS * k / 1000)
-    if (alive.current) setShow((x) => ({ ...x, face, throws: x.throws + 1, roll: null, pace: k }))
-    await wait(TOSS * k)
+    const ms = (mine(race.current.side) ? TOSS : QUICK) * k
+    if (alive.current) setShow((x) => ({ ...x, face, throws: x.throws + 1, roll: null, out: true, ms, pace: k }))
+    await wait(ms)
     put({ roll: { die: face, stuck } })
     await wait(READ * k)
   }
@@ -61,7 +62,7 @@ export function useRace(turns: readonly Turn[], rules: Rules, die: number | null
       if (!alive.current) break
       if (now.turns.length > n) {
         const left = now.turns.length - n
-        if (left > BEHIND) { while (n < now.turns.length - 1) race.current.play(now.turns[n++]!); put({ ...shot(), n }); continue }
+        if (left > BEHIND) { while (n < now.turns.length - 1) race.current.play(now.turns[n++]!); put({ ...shot(), n, roll: null, out: false }); continue }
         // Somebody who fell behind catches up faster.
         const turn = now.turns[n]!, side = race.current.side, k = pace() * (left > 2 ? .4 : 1)
         await toss(n, Number(turn[0]), turn[1] === '-', k)
@@ -80,7 +81,7 @@ export function useRace(turns: readonly Turn[], rules: Rules, die: number | null
         if (step?.kicked) { put({ at: shot().at, walking: { side, horse: step.horse, ms: HOP * k }, flung: step.kicked }); play('kick'); await wait(KICK * k) }
         put({ at: shot().at, winner: race.current.winner, walking: null, flung: null })
         await wait((step ? REST : STUCK) * k)
-        put({ ...shot(), n, roll: null })
+        put({ ...shot(), n, roll: null, out: false })
         if (race.current.side !== side) await wait(PASS * k)
       } else if (now.die !== null && thrown.current !== n) await toss(n, now.die, false, pace())
       else break

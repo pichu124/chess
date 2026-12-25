@@ -1,7 +1,8 @@
-import { type CSSProperties, type ReactNode, memo, useEffect, useState } from 'react'
+import { type CSSProperties, type ReactNode, memo, useEffect, useRef, useState } from 'react'
 import { DOOR, RING, SIDES, SIDE_NAMES, STABLE, type Side, type Step, TOP } from '../lib/horses'
-import { type Show, TOSS, corner, placeOf, ringAt, stableAt, stepAt } from '../lib/useRace'
-import { Die } from './Die'
+import { type Show, corner, placeOf, ringAt, stableAt, stepAt } from '../lib/useRace'
+import { TableDie } from './Die'
+import { RISE } from '../lib/dieView'
 import { Bubble } from './Talk'
 
 // The horse was drafted with Gemini; the rider's mark and the colours were added by hand.
@@ -64,9 +65,9 @@ export interface HorseBoardProps {
   plates: (Plate | null)[]
   /** The moves to choose from now. */
   options?: Step[]; onPick?: (horse: number) => void
-  onRoll?: () => void
-  /** The roll is on its way to the server. */
-  spinning?: boolean
+  onRoll?: () => void; onGrip?: () => void
+  /** The die is in somebody's hand: held down, or on its way to the server. */
+  shaking?: boolean
   /** Buttons lying in a stable, such as those for sitting down. */
   inside?: (side: Side) => ReactNode
   says?: Record<string, number>
@@ -78,8 +79,8 @@ export interface HorseBoardProps {
 const pc = (v: number) => ((v * 10 + 5 + E) / W) * 100
 const spotStyle = (x: number, y: number): CSSProperties => ({ left: `${pc(x)}%`, top: `${pc(y)}%` })
 
-export function HorseBoard({ show, plays, horses, bottom, me, plates, options = [], onPick, onRoll, spinning = false, inside, says = {}, clock, running, places }: HorseBoardProps) {
-  const [dx, dy] = stableAt(show.side, bottom), turn = running && show.winner === null
+export function HorseBoard({ show, plays, horses, bottom, me, plates, options = [], onPick, onRoll, onGrip, shaking = false, inside, says = {}, clock, running, places }: HorseBoardProps) {
+  const [dx, dy] = stableAt(show.side, bottom), turn = running && show.winner === null, race = useRef<HTMLDivElement>(null)
   const plate = (q: number) => {
     const s = ((q + bottom) % 4) as Side, p = plates[s], active = turn && show.side === s, rank = places?.indexOf(s) ?? -1
     return (
@@ -95,7 +96,7 @@ export function HorseBoard({ show, plays, horses, bottom, me, plates, options = 
   return (
     <div className="track" style={{ '--pace': show.pace } as CSSProperties}>
       <div className="plates">{plate(1)}{plate(2)}</div>
-      <div className="race" role="group" aria-label="Bàn cá ngựa">
+      <div className="race" ref={race} role="group" aria-label="Bàn cá ngựa">
         <Ground bottom={bottom} plays={plays} />
         <div className="herd">
           {options.map((o) => { const p = placeOf(show.side, o.horse, o.to, horses, bottom); return <span key={`t${o.horse}`} className={`goal s${show.side}`} style={spotStyle(p.x, p.y)} /> })}
@@ -112,10 +113,9 @@ export function HorseBoard({ show, plays, horses, bottom, me, plates, options = 
               : <span key={`${s}${h}`} className={cls} style={style} data-horse={`${s}${h}`} data-at={at}>{body}</span>
           }) : []))}
           {show.flung && show.walking && (() => { const w = show.walking, p = placeOf(w.side, w.horse, show.at[w.side]![w.horse]!, horses, bottom); return <span className="puff" style={spotStyle(p.x, p.y)} aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} style={{ '--a': `${i * 60}deg` } as CSSProperties} />)}</span> })()}
-          {turn && <span className={`die-spot s${show.side}`} style={{ '--x': pc(dx), '--y': pc(dy) } as CSSProperties}>
-            {/* One and the same element throughout: a new one would tumble again. */}
-            <button type="button" className={onRoll ? 'throw' : 'lying'} disabled={!onRoll} aria-hidden={!onRoll} aria-label="Gieo xúc xắc" onClick={onRoll}><Die face={show.face} throws={show.throws} ms={TOSS * show.pace} from={[(7 - dx) * 4.4, (7 - dy) * 4.4]} spinning={spinning} read={!!show.roll} /></button>
-          </span>}
+          {turn && <TableDie face={show.face} throws={show.throws} ms={show.ms} pace={show.pace} home={[pc(dx), pc(dy) + RISE]} to={[50, 51]} out={show.out} held={shaking} own={me === null || me === show.side} board={race} under={!!show.walking || options.length > 0} />}
+          {turn && onRoll && <button type="button" className={`throw s${show.side}`} style={spotStyle(dx, dy)} aria-label="Gieo xúc xắc" onPointerDown={onGrip} onClick={onRoll} />}
+          {show.roll && !show.walking && !options.length && <span key={show.throws} className={`tally s${show.side}`} aria-hidden="true">{show.roll.die}</span>}
           {inside && SIDES.map((s) => { const what = inside(s), [x, y] = stableAt(s, bottom); return what && <div key={s} className="inside" style={spotStyle(x, y)}>{what}</div> })}
         </div>
       </div>

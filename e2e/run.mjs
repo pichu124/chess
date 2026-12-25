@@ -862,7 +862,8 @@ const tests = {
     await deal(id, 'As Kh - - - - - - Qs Qh - - - - - -', 'Ah 7d 2c Kd 3s')
     // Seat 0 is An and seat 4 Bình. Nobody's page holds a card that is not theirs.
     const own = (p) => p.locator('.pod.own [data-card]').evaluateAll((l) => l.map((x) => Number(x.dataset.card)))
-    await a.waitForFunction((c) => document.querySelector(`.pod.own [data-card="${c}"]`), code('As')); await b.waitForFunction((c) => document.querySelector(`.pod.own [data-card="${c}"]`), code('Qs'))
+    // Both cards: the deal before this one may by chance have held one of them.
+    const got = (p, ...l) => p.waitForFunction((l) => [...document.querySelectorAll('.pod.own [data-card]')].map((x) => x.dataset.card).join() === l, l.map(code).join()); await got(a, 'As', 'Kh'); await got(b, 'Qs', 'Qh')
     assert.deepEqual(await own(a), [code('As'), code('Kh')]); assert.deepEqual(await own(b), [code('Qs'), code('Qh')])
     await saw(w, 'Đang chờ An')
     for (const [p, n] of [[a, 2], [b, 2], [w, 0]]) assert.equal(await p.locator('.felt [data-card]').count(), n)
@@ -934,6 +935,12 @@ const tests = {
     await seat(1).getByRole('button', { name: 'Máy' }).click(); await shot(page, 'horses-setup'); assert.equal(await wide(page), false)
     await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
     await page.getByRole('button', { name: 'Nhanh', exact: true }).click()
+    // Held down the die rattles; letting go elsewhere puts it back, letting go on the button throws it.
+    const grip = page.locator('.btn.roll:enabled'), look = () => page.locator('.die-table').evaluate((c) => c.toDataURL()); await grip.waitFor()
+    const box = await grip.boundingBox(), still = await look(); await page.mouse.move(box.x + 40, box.y + 20); await page.mouse.down(); await page.waitForTimeout(250); assert.notEqual(await look(), still)
+    await page.mouse.move(5, 5); await page.mouse.up(); await page.waitForTimeout(400); assert.equal(await page.locator('.tally').count(), 0); assert.equal(await grip.count(), 1)
+    await page.mouse.move(box.x + 40, box.y + 20); await page.mouse.down(); await page.waitForTimeout(100); await page.mouse.up(); await page.locator('.tally').first().waitFor()
+    assert.equal(await page.locator('.tally').first().innerText().catch(() => page.locator('.die-table').getAttribute('data-up')), await page.locator('.die-table').getAttribute('data-up'))
     // The person rolls and the machine answers, however the die falls.
     for (let i = 0, mine = 0; mine < 3 && i < 250; i++) {
       const can = page.locator('.steed.can'), roll = page.locator('.btn.roll:enabled')

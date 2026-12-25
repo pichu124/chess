@@ -11,6 +11,7 @@ import { play } from '../lib/sound'
 import { useGame, useNav } from '../lib/sport'
 import { horseStore, store as settings } from '../lib/store'
 import { useRace } from '../lib/useRace'
+import { useGrip } from '../lib/useGrip'
 import { useSync } from '../lib/useSync'
 import { Finish, HowTo, LENGTHS, Prompt } from './Horses'
 import { FriendsPage, Invite, NameField, WatchLink, message } from './Online'
@@ -62,7 +63,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
 
 function Table({ s, at, watch, offline, accept, fail, latest }: { s: HorseRoom; at: number; watch: boolean; offline: boolean; accept: (s: HorseRoom) => void; fail: (e: unknown) => void; latest: { current: HorseRoom | null } }) {
   const { id, seat: me } = s, rules = { plays: s.plays, horses: s.horses, first: s.first }
-  const show = useRace(s.turns, rules, s.die)
+  const show = useRace(s.turns, rules, s.die, (x) => x === me), [grips, grip] = useGrip()
   const says = useTalk(s.says, me === null ? null : String(me))
   const [busy, setBusy] = useState(false)
   const [sending, setSending] = useState(false)
@@ -152,10 +153,10 @@ function Table({ s, at, watch, offline, accept, fail, latest }: { s: HorseRoom; 
       <div className="play-board">
         <HorseBoard show={show} plays={waiting ? s.seats.map(Boolean) : s.plays} horses={s.horses} bottom={me ?? 0} me={me} running={playing || (ended && !over)} places={places} says={says}
           plates={SIDES.map((x): Plate | null => { const p = s.seats[x]; return p || (s.plays[x] && !waiting) ? { name: !p || p.bot ? 'Máy' : name(x), bot: p?.bot, note: p?.away ? 'Vắng, máy đi hộ' : undefined } : null })}
-          options={options} onPick={(h) => void send((step) => moveHorse(id, step, h), s.step)} onRoll={ready && !sending ? roll : undefined} spinning={sending && s.die === null}
+          options={options} onPick={(h) => void send((step) => moveHorse(id, step, h), s.step)} onRoll={ready && !sending ? roll : undefined} onGrip={grip} shaking={ready && (grips || sending)}
           clock={playing && show.idle && held && !held.bot && !held.away ? { ms: s.turnMs - s.elapsedMs, since: at } : null} inside={inside} />
         <div className="bar">
-          {playing && <Prompt roll={show.roll} over={false} ready={ready} busy={sending && s.die === null} choosing={options.length > 0} die={s.die} who={me === show.side ? null : name(show.side)} mine={me === show.side} side={show.side} onRoll={roll} again={s.turns.length > 0 && /^[16]/.test(s.turns.at(-1)!)} />}
+          {playing && <Prompt roll={show.roll} over={false} ready={ready} busy={sending && s.die === null} choosing={options.length > 0} die={s.die} who={me === show.side ? null : name(show.side)} mine={me === show.side} side={show.side} onRoll={roll} onGrip={grip} again={s.turns.length > 0 && /^[16]/.test(s.turns.at(-1)!)} />}
           {own?.away && playing && <><p>Bạn vắng hai lượt nên máy đang đi hộ.</p><button className="btn primary" disabled={busy} onClick={() => void attempt(() => joinHorses(id, ''))}>Chơi tiếp</button></>}
           {own && !own.away && own.lapses > 0 && myTurn && <p className="quiet" role="alert">Lượt trước bạn hết giờ nên app đã đi hộ.</p>}
           {free && me !== null && <div className="sit">

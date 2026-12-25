@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { HITS, tumble } from '../src/lib/toss'
+import { FACES, HALF, resting, topOf, toss, turn } from '../src/lib/toss'
+
+/** Always the same numbers, so that a failure can be repeated. */
+const dice = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 
 describe('a throw of the die', () => {
-  for (const from of [[20, -20], [-20, -20], [20, 20], [-20, 20]] as const) it(`from ${from} starts and ends at rest, and only touches the table where it is heard`, () => {
-    const l = tumble(from), first = l[0]!, last = l.at(-1)!
-    expect([first.t, last.t]).toEqual([0, 1])
-    for (const m of [first, last]) { expect(Math.hypot(m.x, m.y, m.h, m.tip)).toBeCloseTo(0, 6); expect(Math.cos(m.roll * Math.PI / 180)).toBeCloseTo(1, 6) }
-    expect(last.roll).toBeCloseTo(0, 6)
-    for (let i = 1; i < l.length; i++) expect(l[i]!.t).toBeGreaterThanOrEqual(l[i - 1]!.t)
-    expect(l.every((m) => m.h >= -1e-9)).toBe(true)
-    expect(Math.max(...l.map((m) => m.h))).toBeGreaterThan(40)
-    for (const hit of HITS) expect(Math.min(...tumble(from, 1000).filter((m) => Math.abs(m.t - hit) < .003).map((m) => m.h))).toBeLessThan(.6)
-    // The new number appears once, while the die is up in the air.
-    const swap = l.findIndex((m) => !m.up)
-    expect(l.slice(swap).some((m) => m.up)).toBe(false); expect(l[swap]!.h).toBeGreaterThan(20); expect(l[swap]!.t).toBe(l[swap - 1]!.t)
+  it('lies flat at its place with the wanted number on top, from every side', () => {
+    const long: number[] = []
+    for (let s = 0; s < 240; s++) {
+      const face = 1 + (s % 6), { poses, hits } = toss(face, (Math.PI / 4) * (1 + 2 * (s % 4)), [50, -50], dice(s)), end = poses.at(-1)!
+      expect(topOf(end.q)).toBe(face); expect(turn(end.q, FACES[face]!)[2]).toBeCloseTo(1, 5)
+      ;[50, -50, HALF].forEach((x, i) => expect(end.p[i]).toBeCloseTo(x, 5))
+      // Never into the table, and no sudden jumps on the way.
+      for (const [i, m] of poses.entries()) { expect(m.p[2]).toBeGreaterThan(HALF - .6); if (i) expect(Math.hypot(...m.p.map((x, k) => x - poses[i - 1]!.p[k]!))).toBeLessThan(4.5) }
+      expect(hits.length).toBeGreaterThan(0); expect(hits.every((h) => h.t > 0 && h.t <= 1)).toBe(true)
+      long.push(poses.length / 120)
+    }
+    long.sort((a, b) => a - b); console.log('seconds', long[0], long[120], long.at(-1))
+    expect(long[0]).toBeGreaterThan(.5); expect(long.at(-1)).toBeLessThan(1.1)
   })
+  it('shows each number when it lies still', () => { for (let f = 1; f <= 6; f++) expect(topOf(resting(f, f))).toBe(f) })
 })

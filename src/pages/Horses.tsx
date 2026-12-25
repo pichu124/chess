@@ -9,9 +9,10 @@ import { play } from '../lib/sound'
 import { useNav } from '../lib/sport'
 import { type RaceRecord, horseStore, useSettings, useStoreOf } from '../lib/store'
 import { type Show, useRace } from '../lib/useRace'
+import { useGrip } from '../lib/useGrip'
 import { SettingsPanel } from './Profile'
 
-export const LENGTHS = [{ value: 2, label: '2 ngựa, khoảng 15 phút' }, { value: 3, label: '3 ngựa, khoảng 25 phút' }, { value: 4, label: '4 ngựa, hơn 35 phút' }]
+export const LENGTHS = [{ value: 2, label: '2 ngựa, khoảng 10 phút' }, { value: 3, label: '3 ngựa, khoảng 20 phút' }, { value: 4, label: '4 ngựa, khoảng 30 phút' }]
 const PLACE = ['nhất', 'nhì', 'ba', 'tư']
 
 export function HorseHome() {
@@ -77,7 +78,7 @@ function Setup({ onStart }: { onStart: (c: Config) => void }) {
 function Playing({ game, setGame }: { game: Local; setGame: (g: Local | null) => void }) {
   const { href } = useNav()
   useEffect(() => { scrollTo(0, 0) }, [])
-  const rules = rulesOf(game), show = useRace(game.turns, rules, game.die)
+  const rules = rulesOf(game), show = useRace(game.turns, rules, game.die, (s) => game.kinds[s] === 'me'), [held, grip] = useGrip()
   const people = SIDES.filter((s) => game.kinds[s] === 'me'), one = people.length === 1 ? people[0]! : null
   const name = (s: Side) => (s === one ? 'Bạn' : game.kinds[s] === 'me' ? SIDE_NAMES[s] : `Máy ${SIDE_NAMES[s].toLowerCase()}`)
   const over = show.winner !== null, mine = !over && game.kinds[show.side] === 'me'
@@ -107,8 +108,8 @@ function Playing({ game, setGame }: { game: Local; setGame: (g: Local | null) =>
       <div className="play-board">
         <HorseBoard show={show} plays={rules.plays} horses={game.horses} bottom={one ?? 0} me={one} running places={places}
           plates={SIDES.map((s): Plate | null => (game.kinds[s] === 'off' ? null : { name: game.kinds[s] === 'bot' ? 'Máy' : name(s), bot: game.kinds[s] === 'bot' }))}
-          options={options} onPick={pick} onRoll={ready ? roll : undefined} />
-        <div className="bar"><Prompt roll={show.roll} over={over} ready={ready} choosing={options.length > 0} die={game.die} who={one !== null && mine ? null : name(show.side)} mine={mine} side={show.side} onRoll={roll} again={!over && game.turns.length > 0 && show.idle && /^[16]/.test(game.turns.at(-1)!)} /></div>
+          options={options} onPick={pick} onRoll={ready ? roll : undefined} onGrip={grip} shaking={held && ready} />
+        <div className="bar"><Prompt roll={show.roll} over={over} ready={ready} choosing={options.length > 0} die={game.die} who={one !== null && mine ? null : name(show.side)} mine={mine} side={show.side} onRoll={roll} onGrip={grip} again={!over && game.turns.length > 0 && show.idle && /^[16]/.test(game.turns.at(-1)!)} /></div>
       </div>
       <aside className="play-side">
         {over && <Finish order={places!.map(name)} won={places![0] === one} side={places![0]!}>
@@ -123,9 +124,9 @@ function Playing({ game, setGame }: { game: Local; setGame: (g: Local | null) =>
 }
 
 /** What to do now, under the board. `who` is null when it is simply "you". */
-export function Prompt({ over, ready, choosing, die, who, mine, side, onRoll, again, busy, roll }: { roll: Show['roll']; over: boolean; ready: boolean; choosing: boolean; die: number | null; who: string | null; mine: boolean; side: Side; onRoll: () => void; again: boolean; busy?: boolean }) {
+export function Prompt({ over, ready, choosing, die, who, mine, side, onRoll, onGrip, again, busy, roll }: { roll: Show['roll']; over: boolean; ready: boolean; choosing: boolean; die: number | null; who: string | null; mine: boolean; side: Side; onRoll: () => void; onGrip: () => void; again: boolean; busy?: boolean }) {
   if (over) return null
-  if (ready || busy) return <button className={`btn primary big roll s${side}`} disabled={busy} onClick={onRoll}>{who ? `${who} gieo${again ? ' lần nữa' : ''}` : again ? 'Gieo lần nữa' : 'Gieo xúc xắc'}</button>
+  if (ready || busy) return <button className={`btn primary big roll s${side}`} disabled={busy} onPointerDown={onGrip} onClick={onRoll}>{who ? `${who} gieo${again ? ' lần nữa' : ''}` : again ? 'Gieo lần nữa' : 'Gieo xúc xắc'}</button>
   if (choosing) return <p role="status"><strong>{who ? `${who} được ${die}.` : `Được ${die}.`}</strong> Chạm vào ngựa muốn đi.</p>
   if (roll) return <p className="rolled" role="status"><strong>{who ?? 'Bạn'} được {roll.die}</strong>{roll.stuck && ', chưa ngựa nào đi được'}</p>
   return <p className="quiet">{mine ? '\u00a0' : `Đến lượt ${who}`}</p>
