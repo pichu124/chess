@@ -223,7 +223,7 @@ const tests = {
   },
   async 'walls for four: a room of three and a machine, leaving, running out of time, playing again'() {
     const [an, ba, chi] = await Promise.all([open(), open({ viewport: { width: 390, height: 844 } }), open({ viewport: { width: 320, height: 640 } })])
-    await an.goto(`${base}#/vuot-tuong/ban-be`); await an.getByRole('link', { name: '4 người' }).click()
+    await an.goto(`${base}#/vuot-tuong/ban-be`); await an.getByRole('link', { name: '4 người' }).click(); await saw(an, 'Chơi 4 người với bạn bè')
     await an.getByLabel('Tên của bạn').fill('An'); await an.getByRole('button', { name: '30 giây' }).click()
     await an.getByRole('button', { name: 'Tạo phòng' }).click()
     const link = await an.getByLabel('Link mời').inputValue(), id = link.split('/').pop()
@@ -463,9 +463,9 @@ const tests = {
     const count = (p, n) => p.waitForFunction((n) => document.querySelectorAll('.moves .mv').length === n, n)
     await move(a, 'f2f3'); await count(b, 1); await move(b, 'e7e5'); await count(a, 2)
     // Server drops: the move must survive and arrive once it is back.
-    fake.state.down = true
+    fake.state.down = link.split('/').pop()
     await move(a, 'a2a3'); await saw(a, 'Mất kết nối'); await count(a, 3)
-    fake.state.down = false
+    fake.state.down = ''
     await count(b, 3)
     await b.reload(); await count(b, 3); await shot(b, 'room-phone')
     const c = await open(); await c.goto(link); await saw(c, 'Bạn đang xem'); await c.context().close()
@@ -806,7 +806,7 @@ const tests = {
     await saw(w, 'Đang chờ An')
     for (const [p, n] of [[a, 2], [b, 2], [w, 0]]) assert.equal(await p.locator('.felt [data-card]').count(), n)
     await saw(b, 'Đôi Q'); assert.equal(await w.locator('.pc.back').count(), 4)
-    await a.getByRole('button', { name: 'Theo 5' }).focus(); await a.keyboard.press('Enter'); await saw(a, 'Đang chờ Bình'); assert.ok(await a.evaluate(() => document.activeElement.classList.contains('bar'))); await b.getByRole('button', { name: 'Xem', exact: true }).click()
+    await a.getByRole('button', { name: 'Theo 5' }).focus(); fake.state.down = id; await a.keyboard.press('Enter'); await saw(a, 'Mất kết nối'); fake.state.down = ''; await saw(a, 'Đang chờ Bình'); assert.ok(await a.evaluate(() => document.activeElement.classList.contains('bar'))); await b.getByRole('button', { name: 'Xem', exact: true }).click()
     await saw(b, 'Đôi Q'); await b.getByRole('button', { name: 'Tố', exact: true }).click()
     // Choosing an amount keeps one's own cards in sight, above the menu at the bottom.
     await b.waitForTimeout(700); const [top, end, menu] = await b.evaluate(() => [document.querySelector('.pod.own .held').getBoundingClientRect().top, document.querySelector('.acts').getBoundingClientRect().bottom, document.querySelector('.top nav').getBoundingClientRect().top])

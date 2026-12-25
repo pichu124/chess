@@ -10,15 +10,16 @@ export async function startFake(port) {
   const folder = new URL('../supabase/migrations/', import.meta.url)
   for (const f of readdirSync(folder).sort()) await db.exec(readFileSync(new URL(f, folder), 'utf8'))
   await db.exec('set role anon')
-  const state = { down: false }
+  /** The room whose requests get no answer; the scenarios share this server, so it never goes away for all. */
+  const state = { down: '' }
   const server = createServer(async (req, res) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-type': 'application/json' }
-    if (state.down) return req.socket.destroy()
     if (req.method === 'OPTIONS') return res.writeHead(204, headers).end()
     const fn = /^\/rest\/v1\/rpc\/(\w+)$/.exec(req.url)?.[1]
     if (!fn) return res.writeHead(404, headers).end('{}')
     let body = ''
     for await (const c of req) body += c
+    if (state.down && body.includes(state.down)) return req.socket.destroy()
     const args = Object.entries(JSON.parse(body))
     const list = args.map(([k], i) => `${k} => $${i + 1}`).join(', ')
     try {
