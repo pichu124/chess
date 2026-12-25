@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Buddy } from '../components/Buddy'
-import { Die, Horse, HorseBoard, type Plate } from '../components/HorseBoard'
+import { Die } from '../components/Die'
+import { Horse, HorseBoard, type Plate } from '../components/HorseBoard'
 import { Choice, ConfirmButton, PaceChoice } from '../components/bits'
 import { RACE_LEVELS, Race, SIDES, SIDE_NAMES, type Side, type Turn, chooseStep, replayRace, rollDie, turnOf } from '../lib/horses'
 import { HORSE_PATH } from '../lib/route'
@@ -10,7 +11,7 @@ import { type RaceRecord, horseStore, useSettings, useStoreOf } from '../lib/sto
 import { type Show, useRace } from '../lib/useRace'
 import { SettingsPanel } from './Profile'
 
-export const LENGTHS = [{ value: 2, label: '2 ngựa, khoảng 10 phút' }, { value: 3, label: '3 ngựa, khoảng 20 phút' }, { value: 4, label: '4 ngựa, hơn 30 phút' }]
+export const LENGTHS = [{ value: 2, label: '2 ngựa, khoảng 15 phút' }, { value: 3, label: '3 ngựa, khoảng 25 phút' }, { value: 4, label: '4 ngựa, hơn 35 phút' }]
 const PLACE = ['nhất', 'nhì', 'ba', 'tư']
 
 export function HorseHome() {

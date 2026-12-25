@@ -20,7 +20,8 @@ export interface Show {
   idle: boolean
 }
 /** In thousandths of a second: the die tumbling, lying still to be read, a hop, a leap out of the stable, a kick, a rest before the next one. */
-const TOSS = 950, READ = 350, HOP = 230, LEAP = 520, KICK = 950, REST = 250, STUCK = 650, PASS = 420
+export const TOSS = 1500
+const READ = 450, HOP = 230, LEAP = 520, KICK = 950, REST = 250, STUCK = 650, PASS = 420
 /** Playing out more than this one after another would only keep people waiting. */
 const BEHIND = 6
 
@@ -44,7 +45,7 @@ export function useRace(turns: readonly Turn[], rules: Rules, die: number | null
   const toss = async (n: number, face: number, stuck: boolean, k: number) => {
     if (thrown.current === n) return
     thrown.current = n
-    play('dice')
+    play('dice', TOSS * k / 1000)
     if (alive.current) setShow((x) => ({ ...x, face, throws: x.throws + 1, roll: null, pace: k }))
     await wait(TOSS * k)
     put({ roll: { die: face, stuck } })
