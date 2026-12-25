@@ -5,6 +5,7 @@ import type { Api } from 'chessground/api'
 import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { type Color, destsOf, isPromotion } from '../lib/game'
+import { still } from '../lib/pace'
 import type { Pos } from '../lib/rules'
 
 const full = (c: Color) => (c === 'w' ? 'white' : 'black')
@@ -37,7 +38,7 @@ export function Board({ chess: position, orientation, movable, lastMove, onMove,
   // A layout effect, so the board exists before the one below gives it its first position.
   useLayoutEffect(() => {
     api.current = Chessground(host.current!, {
-      animation: { duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240 },
+      animation: { duration: still() ? 0 : 240 },
       premovable: { enabled: false }, draggable: { showGhost: true },
       movable: { free: false, events: { after: (from, to) => {
         if (isPromotion(latest.current.chess, from, to)) setPromo({ from, to })

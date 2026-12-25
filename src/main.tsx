@@ -6,5 +6,7 @@ import 'chessground/assets/chessground.base.css'
 import './styles.css'
 import './pieces.css'
 import { App } from './App'
+import { watchMotion } from './lib/pace'
 
+watchMotion()
 createRoot(document.getElementById('root')!).render(<App />)

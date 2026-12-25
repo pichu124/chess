@@ -1,7 +1,8 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type DieView, GRAB, type Spot, dieView } from '../lib/dieView'
+import { still } from '../lib/pace'
 import { clack } from '../lib/sound'
-import { toss } from '../lib/toss'
+import { prepare, toss } from '../lib/toss'
 
 const PIPS: Record<number, number[]> = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }
 const FACE_UP: Record<number, [number, number]> = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] }
@@ -35,11 +36,10 @@ export interface TableDieProps {
   /** Horses are on the move or to be chosen, and must not be hidden. */
   under: boolean
 }
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 /** The die that is rolled on the board. */
 export function TableDie({ face, throws, ms, pace, home, to, out, held, own, board, under }: TableDieProps) {
   const canvas = useRef<HTMLCanvasElement>(null), view = useRef<DieView | null>(null), was = useRef(throws)
-  const [flat, setFlat] = useState(false)
+  const [flat, setFlat] = useState(false), dir = Math.atan2(home[1] - to[1], to[0] - home[0])
   useLayoutEffect(() => {
     const v = canvas.current && dieView(canvas.current, out ? to : home, face, () => setFlat(true))
     if (!v) { setFlat(true); return }
@@ -51,9 +51,9 @@ export function TableDie({ face, throws, ms, pace, home, to, out, held, own, boa
   useEffect(() => {
     if (was.current === throws) return
     was.current = throws
-    if (calm()) { view.current?.settle(to, face); clack([[0, 1]]); return }
+    if (still()) { view.current?.settle(to, face); clack([[0, 1]]); return }
     // It comes flying from the stable of whoever throws it.
-    const t = toss(face, Math.atan2(home[1] - to[1], to[0] - home[0]), [to[0], -to[1]])
+    const t = toss(face, dir, [to[0], -to[1]])
     view.current?.throw(t, ms)
     const hits = t.hits.map((h): [number, number] => [(GRAB + h.t * (1 - GRAB)) * ms, Math.min(1, h.force / 260)])
     clack(hits.map(([at, force]) => [at / 1000, force * (own ? 1 : .45)]))
@@ -63,9 +63,11 @@ export function TableDie({ face, throws, ms, pace, home, to, out, held, own, boa
     const id = setTimeout(() => navigator.vibrate?.(12), delay)
     return () => { clearTimeout(id); thud?.cancel() }
   }, [throws])
-  useEffect(() => { if (!out) { if (calm()) view.current?.settle(home, face); else view.current?.home(home, 340 * pace) } }, [out, home[0], home[1]])
+  // Worked out while the die lies still and nobody would notice.
+  useEffect(() => { if (out || still()) return; const id = setTimeout(() => prepare(dir), 380 * pace); return () => clearTimeout(id) }, [out, dir])
+  useEffect(() => { if (!out) { if (still()) view.current?.settle(home, face); else view.current?.home(home, 340 * pace) } }, [out, home[0], home[1]])
   useEffect(() => {
-    if (calm()) return
+    if (still()) return
     view.current?.hold(held)
     if (!held) return
     const rattle = () => clack([[0, .16], [.05, .1]]), id = setInterval(rattle, 115)

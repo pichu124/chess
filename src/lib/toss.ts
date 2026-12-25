@@ -7,7 +7,7 @@ export interface Toss { poses: Pose[]; hits: { t: number; force: number }[] }
 
 /** Half the edge of the die and how round its corners are. */
 export const HALF = 5.4, ROUND = 1.25
-const G = 900, DT = 1 / 480, BOUNCE = .42, GRIP = .38, I = (4 * HALF * HALF) / 6
+const G = 640, DT = 1 / 480, BOUNCE = .42, GRIP = .2, I = (4 * HALF * HALF) / 6
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((i): V3 => [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1].map((s) => s * (HALF - ROUND)) as V3)
 /** Which way each number looks on the die itself; opposite ones add up to seven. */
 export const FACES: Record<number, V3> = { 1: [0, 0, 1], 6: [0, 0, -1], 2: [1, 0, 0], 5: [-1, 0, 0], 3: [0, 1, 0], 4: [0, -1, 0] }
@@ -36,14 +36,14 @@ export const topOf = (q: Quat) => Number(Object.entries(FACES).sort((a, b) => tu
 /** At rest with this number on top, turned by `yaw`. */
 export const resting = (face: number, yaw: number): Quat => mul([0, 0, Math.sin(yaw / 2), Math.cos(yaw / 2)], between(FACES[face]!, [0, 0, 1]))
 
-function run(dir: number, rnd: () => number): { poses: Pose[]; hits: Toss['hits'] } | null {
-  const speed = 62 + rnd() * 22, side = (rnd() - .5) * .3
-  const p: V3 = [0, 0, 17 + rnd() * 5], v: V3 = [Math.cos(dir + side) * speed, Math.sin(dir + side) * speed, 40 + rnd() * 40]
-  // It tumbles the way it flies, with a twist.
-  const spin = 13 + rnd() * 7, w: V3 = [-Math.sin(dir) * spin + (rnd() - .5) * 12, Math.cos(dir) * spin + (rnd() - .5) * 12, (rnd() - .5) * 16]
-  let q = unit([rnd() - .5, rnd() - .5, rnd() - .5, rnd() - .5]), still = 0, last = -1
+function run(dir: number, rnd: () => number): { poses: Pose[]; hits: Toss['hits']; twirl: number } | null {
+  const speed = 16 + rnd() * 14, side = (rnd() - .5) * .3
+  const p: V3 = [0, 0, 13 + rnd() * 3], v: V3 = [Math.cos(dir + side) * speed, Math.sin(dir + side) * speed, 212 + rnd() * 26]
+  // Tossed high, tumbling backwards so that it does not run away, and twirling about itself, which it keeps doing on the table.
+  const spin = -(9 + rnd() * 8), w: V3 = [-Math.sin(dir) * spin + (rnd() - .5) * 12, Math.cos(dir) * spin + (rnd() - .5) * 12, (rnd() < .5 ? -1 : 1) * (17 + rnd() * 12)]
+  let q = unit([rnd() - .5, rnd() - .5, rnd() - .5, rnd() - .5]), still = 0, last = -1, twirl = 0
   const poses: Pose[] = [{ p: [...p], q }], hits: Toss['hits'] = []
-  for (let n = 1; n < 1.5 / DT; n++) {
+  for (let n = 1; n < 2.8 / DT; n++) {
     v[2] -= G * DT
     let force = 0, deep = 0, touching = 0
     const arms = CORNERS.map((c) => turn(q, c))
@@ -59,17 +59,18 @@ function run(dir: number, rnd: () => number): { poses: Pose[]; hits: Toss['hits'
       for (let i = 0; i < 3; i++) { v[i]! += J[i]!; w[i]! += tq[i]! / I }
       force += j
     }
-    if (touching) { const d = touching > 2 ? .965 : .995; for (let i = 0; i < 3; i++) { w[i]! *= d; if (i < 2) v[i]! *= d } }
+    if (touching) { const d = touching > 2 ? .985 : .998; for (let i = 0; i < 3; i++) { w[i]! *= d; if (i < 2) v[i]! *= d } }
     for (let i = 0; i < 3; i++) p[i]! += v[i]! * DT
     p[2] -= deep
     const h = DT / 2; q = unit([q[0] + h * (w[0] * q[3] + w[1] * q[2] - w[2] * q[1]), q[1] + h * (w[1] * q[3] + w[2] * q[0] - w[0] * q[2]), q[2] + h * (w[2] * q[3] + w[0] * q[1] - w[1] * q[0]), q[3] - h * (w[0] * q[0] + w[1] * q[1] + w[2] * q[2])])
     if (force > 22 && n - last > .035 / DT) { hits.push({ t: n, force }); last = n }
+    if (hits.length) twirl += Math.abs(w[2]) * DT
     if (n % 4 === 0) poses.push({ p: [...p], q })
     still = touching > 2 && Math.hypot(...v) < 9 && Math.hypot(...w) < 1.2 ? still + 1 : 0
     if (still > 8) {
       const up = turn(q, FACES[topOf(q)]!)
       if (up[2] < .998) return null
-      return { poses, hits: hits.map((x) => ({ t: x.t / n, force: x.force })) }
+      return { poses, hits: hits.map((x) => ({ t: x.t / n, force: x.force })), twirl }
     }
   }
   return null
@@ -78,16 +79,28 @@ function run(dir: number, rnd: () => number): { poses: Pose[]; hits: Toss['hits'
 /** Lying cornerwise the number is harder to read: 0 up to about 28 degrees, then rising. */
 const skew = (q: Quat) => { const l = Object.values(FACES).map((f) => turn(q, f)).filter((v) => Math.abs(v[2]) < .5), a = Math.min(...l.map((v) => Math.abs(Math.atan2(v[1], v[0])))); return Math.max(0, a - .5) }
 
-/** A throw in this direction that comes to rest at `to` with `face` on top. */
-export function toss(face: number, dir: number, to: readonly [number, number], rnd = Math.random): Toss {
+/** How far from where it ends it ever is, sideways. */
+const reach = (l: Pose[]) => { const [x, y] = l.at(-1)!.p; return Math.max(...l.map(({ p }) => Math.hypot(p[0] - x, p[1] - y))) }
+
+function good(dir: number, rnd: () => number) {
   let best: ReturnType<typeof run> = null, bad = Infinity
-  for (let i = 0; i < 40 && bad > 0; i++) {
+  for (let i = 0; i < 60 && bad > 0; i++) {
     const r = run(dir, rnd)
     if (!r) continue
-    // Neither dropped dead nor rolling for ever, and heard to bounce a few times.
-    const s = r.poses.length * 4 * DT, b = Math.max(0, .62 - s) * 3 + Math.max(0, s - .95) * 3 + (r.hits.length < 3 ? 1 : 0) + skew(r.poses.at(-1)!.q)
+    // Neither dropped dead nor rolling for ever, heard to bounce a few times, twirling once more on the table, and never off the board.
+    const s = r.poses.length * 4 * DT, b = Math.max(0, 1.45 - s) * 3 + Math.max(0, s - 1.85) * 3 + (r.hits.length < 3 ? 1 : 0) + Math.max(0, 7 - r.twirl) * .25 + Math.max(0, reach(r.poses) - 27) * .2 + skew(r.poses.at(-1)!.q)
     if (b < bad) { bad = b; best = r }
   }
+  return best
+}
+/** Finding a good throw takes a moment, which would be felt between letting go and the die taking off. */
+const stock = new Map<number, ReturnType<typeof run>>()
+export const prepare = (dir: number) => { if (!stock.get(dir)) stock.set(dir, good(dir, Math.random)) }
+
+/** A throw in this direction that comes to rest at `to` with `face` on top. */
+export function toss(face: number, dir: number, to: readonly [number, number], rnd?: () => number): Toss {
+  const best = (!rnd && stock.get(dir)) || good(dir, rnd ?? Math.random)
+  if (!rnd) stock.delete(dir)
   if (!best) { const q = resting(face, .3), p: V3 = [to[0], to[1], HALF]; return { poses: [{ p: [to[0], to[1], 24], q }, { p, q }], hits: [{ t: .99, force: 60 }] } }
   const { poses, hits } = best, end = poses.at(-1)!, n = poses.length
   const mark = between(FACES[face]!, FACES[topOf(end.q)]!), flat = mul(between(turn(end.q, FACES[topOf(end.q)]!), [0, 0, 1]), end.q)

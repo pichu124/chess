@@ -64,6 +64,8 @@ export interface AppState {
   races: RaceRecord[]
   /** How long sowing and racing take on the board; see lib/pace. */
   pace: number
+  /** Show movement even though the device asks for less of it. */
+  motion: boolean
   /** Phrases from others stay hidden. */
   muted: boolean
   /** Friend game still open on this device: a path such as /phong/abcd2345. */
@@ -81,7 +83,7 @@ export interface PokerEvening { id: string; at: string; hands: number; net: numb
 const fresh = (): AppState => ({
   name: '', puzzleRating: START_RATING, puzzleCount: 0, puzzleSolved: 0, puzzleHistory: [],
   gameRating: START_RATING, gameCount: 0, gameHistory: [], games: [], fours: [], tables: [], races: [], seen: [], mistakes: [], own: [], learned: [], scanned: [],
-  days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true, pace: 1, muted: false, room: '', pieces: 'han', sport: 'chess',
+  days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true, pace: 1, motion: false, muted: false, room: '', pieces: 'han', sport: 'chess',
 })
 
 /** Keeps each saved field only when its type matches, so damaged data never stops the app. */

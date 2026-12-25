@@ -3,7 +3,7 @@ import type { Quality } from '../lib/analysis'
 import { formatClock } from '../lib/clock'
 import { Buddy } from './Buddy'
 import { Bubble } from './Talk'
-import { PACES } from '../lib/pace'
+import { PACES, deviceStill } from '../lib/pace'
 import { useSport } from '../lib/sport'
 import { store as settings, useSettings } from '../lib/store'
 import { QUALITY } from '../lib/text'
@@ -85,8 +85,12 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 
 /** How fast stones are sown and horses run. */
 export function PaceChoice() {
-  const now = useSettings((s) => s.pace)
-  return <Choice label="Tốc độ diễn trên bàn" value={now} onChange={(value) => settings.update(() => ({ pace: value }))} options={PACES} />
+  const now = useSettings((s) => s.pace), motion = useSettings((s) => s.motion)
+  return <>
+    <Choice label="Tốc độ diễn trên bàn" value={now} onChange={(value) => settings.update(() => ({ pace: value }))} options={PACES} />
+    {deviceStill() && <div className="notice"><p>{motion ? 'Máy bạn đang bật giảm chuyển động, nhưng ở đây vẫn diễn đủ.' : 'Máy bạn đang bật giảm chuyển động, nên xúc xắc và quân không bay trên bàn.'}</p>
+      <button className="btn" onClick={() => settings.update(() => ({ motion: !motion }))}>{motion ? 'Tắt chuyển động' : 'Bật chuyển động'}</button></div>}
+  </>
 }
 
 /** Shown where the xiangqi engine is needed but the browser cannot run it. */

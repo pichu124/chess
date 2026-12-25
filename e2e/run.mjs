@@ -988,6 +988,16 @@ const tests = {
     assert.deepEqual([...b.problems, ...w.problems], [])
     return a
   },
+  async 'horses: a device that asks for less motion can be told to show it here'() {
+    const page = await open({ reducedMotion: 'reduce' }), look = () => page.locator('.die-table').evaluate((c) => c.toDataURL())
+    await page.goto(`${base}#/ca-ngua`); await page.evaluate(() => localStorage.setItem('o-co:horses:here', JSON.stringify({ id: 'x', kinds: ['me', 'me', 'me', 'me'], horses: 2, level: 1, first: 0, turns: [], die: null })))
+    await page.goto(`${base}#/ca-ngua/dau-may`); await saw(page, 'nên xúc xắc và quân không bay')
+    await page.locator('.btn.roll:enabled').click(); await page.locator('.tally').first().waitFor(); const at = await look(); await page.waitForTimeout(200); assert.equal(await look(), at)
+    await page.getByRole('button', { name: 'Bật chuyển động' }).click(); await saw(page, 'vẫn diễn đủ'); assert.equal(await page.locator('html[data-still]').count(), 0)
+    await page.locator('.btn.roll:enabled').click({ timeout: 25_000 }); await page.waitForTimeout(300); const one = await look(); await page.waitForTimeout(150); assert.notEqual(await look(), one)
+    await page.reload(); await page.locator('.die-table').waitFor(); assert.equal(await page.locator('html[data-still]').count(), 0)
+    return page
+  },
   async 'horses: small screens and the way between rooms'() {
     const page = await open({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
     for (const path of ['', '/dau-may', '/ban-be', '/huong-dan', '/ho-so', '/the-co']) { await page.goto(`${base}#/ca-ngua${path}`); await page.locator('h1').waitFor(); assert.equal(await wide(page), false, path) }

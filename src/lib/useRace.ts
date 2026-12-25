@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { DOOR, RING, Race, type Rules, STABLE, type Side, type Spot, type Turn, square } from './horses'
-import { pace, wait } from './pace'
+import { pace, still, wait } from './pace'
 import { play } from './sound'
 
 export interface Show {
@@ -22,7 +22,7 @@ export interface Show {
   idle: boolean
 }
 /** In thousandths of a second: the die tumbling for the person here and for everybody else, lying still to be read, a hop, a leap out of the stable, a kick, a rest before the next one. */
-const TOSS = 1150, QUICK = 720, READ = 420, HOP = 230, LEAP = 520, KICK = 950, REST = 250, STUCK = 650, PASS = 420
+const TOSS = 2000, QUICK = 1250, READ = 420, HOP = 230, LEAP = 520, KICK = 950, REST = 250, STUCK = 650, PASS = 420
 /** Playing out more than this one after another would only keep people waiting. */
 const BEHIND = 6
 
@@ -46,7 +46,7 @@ export function useRace(turns: readonly Turn[], rules: Rules, die: number | null
   const toss = async (n: number, face: number, stuck: boolean, k: number) => {
     if (thrown.current === n) return
     thrown.current = n
-    const ms = (mine(race.current.side) ? TOSS : QUICK) * k
+    const ms = (still() ? 300 : mine(race.current.side) ? TOSS : QUICK) * k
     if (alive.current) setShow((x) => ({ ...x, face, throws: x.throws + 1, roll: null, out: true, ms, pace: k }))
     await wait(ms)
     put({ roll: { die: face, stuck } })

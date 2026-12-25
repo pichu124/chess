@@ -12,7 +12,7 @@ import { type Show, useRace } from '../lib/useRace'
 import { useGrip } from '../lib/useGrip'
 import { SettingsPanel } from './Profile'
 
-export const LENGTHS = [{ value: 2, label: '2 ngựa, khoảng 10 phút' }, { value: 3, label: '3 ngựa, khoảng 20 phút' }, { value: 4, label: '4 ngựa, khoảng 30 phút' }]
+export const LENGTHS = [{ value: 2, label: '2 ngựa, khoảng 15 phút' }, { value: 3, label: '3 ngựa, khoảng 25 phút' }, { value: 4, label: '4 ngựa, khoảng 35 phút' }]
 const PLACE = ['nhất', 'nhì', 'ba', 'tư']
 
 export function HorseHome() {

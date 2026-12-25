@@ -595,7 +595,6 @@ b.up { color: var(--jade); } b.down { color: var(--brick); } .past li { display:
 [data-sport='quan'] .buddy .b-body { fill: #cdbda3; } [data-sport='quan'] .buddy.rival .b-body { fill: #a9bdb4; } .b-hat, .b-wing { fill: #2b2430; stroke: var(--body-line); stroke-width: 3; stroke-linejoin: round; } .b-gold { fill: none; stroke: #f3bf45; stroke-width: 5; } .b-jewel { fill: #e0405f; stroke: #f3bf45; stroke-width: 2; }
 :root[data-sport=quan] .btn.primary { color: #35091a; } :root[data-sport=quan] .evalbar { background: #ef86a5; } :root[data-sport=quan] .evalbar div { background: #4d9a58; } .with-eval:has(.quan) .evalbar { height: calc(100% - 3.8rem); }
 :root[data-sport=quan] .wingraph .black { fill: #f3a5bb; } :root[data-sport=quan] .wingraph .white { fill: #7cbc83; }
-@media (prefers-reduced-motion: reduce) { .qu-stone, .qu-prey, .qu-way, .qu-held, .qu-lit { animation: none; } .qu-hand, .qu-lie { transition: none; } }
 
 /* Cá ngựa */
 .horse { display: block; overflow: visible; }
@@ -625,7 +624,7 @@ b.up { color: var(--jade); } b.down { color: var(--brick); } .past li { display:
 .steed.won .body { animation: race-ready .4s ease-in-out infinite alternate; } .steed.won:nth-child(even) .body { animation-delay: .2s; }
 .goal { position: absolute; width: 5.6cqw; height: 5.6cqw; margin: -2.8cqw 0 0 -2.8cqw; border-radius: 50%; border: .75cqw dashed var(--cd); background: color-mix(in srgb, var(--h) 45%, transparent); }
 .puff { position: absolute; z-index: 390; } .puff i { position: absolute; width: 1.8cqw; height: 1.8cqw; margin: -.9cqw; border-radius: 50%; background: #fff3d9; transform: rotate(var(--a)) translateX(6cqw) scale(0); animation: race-puff .5s ease-out; } @keyframes race-puff { from { transform: rotate(var(--a)) translateX(1cqw) scale(1.2); } }
-.die-table { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 350; pointer-events: none; } .die-table.under { z-index: 90; } .die-flat { --die: 10.8cqw; position: absolute; z-index: 200; transform: translate(-50%, -50%); pointer-events: none; transition: left .3s, top .3s; }
+.die-table { position: absolute; left: 0; bottom: 0; width: 100%; height: 135%; z-index: 350; pointer-events: none; } .die-table.under { z-index: 90; } .die-flat { --die: 10.8cqw; position: absolute; z-index: 200; transform: translate(-50%, -50%); pointer-events: none; transition: left .3s, top .3s; }
 .tally { position: absolute; left: 50%; top: 35%; z-index: 360; min-width: 13cqw; padding: .4cqw 2.6cqw; border: .8cqw solid #fff; border-radius: 99px; background: var(--c); color: #fff; font: 700 8.6cqw/1.12 var(--display); text-align: center; pointer-events: none; transform: translate(-50%, -50%); box-shadow: 0 1cqw 2.4cqw rgba(10, 12, 40, .4); animation: tally calc(var(--pace, 1) * .26s) cubic-bezier(.2, 1.6, .5, 1); } .tally.s1 { color: #3a2300; } @keyframes tally { from { transform: translate(-50%, 40%) scale(.3); opacity: 0; } }
 .die { display: block; width: var(--die); height: var(--die); perspective: calc(var(--die) * 6); } .cube { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; }
 .die .side { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 13%; border-radius: 18%; background: #fffaf0; box-shadow: inset 0 0 calc(var(--die) * .13) rgba(70, 48, 20, .38); backface-visibility: hidden; } .die .side i { place-self: center; } .die .pip { width: 82%; height: 82%; border-radius: 50%; background: #232a4d; } .die .f1 .pip, .die .f4 .pip { background: #d0243a; } .die .f1 .pip { width: 145%; height: 145%; margin: -23%; }
@@ -640,4 +639,4 @@ b.up { color: var(--jade); } b.down { color: var(--brick); } .past li { display:
 [data-sport='horses'] .buddy .b-body { fill: #f08a4b; } [data-sport='horses'] .buddy .b-trim { fill: #ffd6bd; } [data-sport='horses'] .buddy .b-muzzle { fill: #ffe3cf; } .b-mane { fill: #6b2f12; stroke: var(--body-line); stroke-width: 3; stroke-linejoin: round; } .b-hoof { fill: #6b2f12; } .b-muzzle { stroke: none; }
 .ho-icon .horse { width: 100%; height: 100%; }
 @media (max-width: 860px) { .play.horses { --size: min(100%, calc(100dvh - 21.8rem)); } .play.horses .play-board { min-width: min(100%, 19rem); } }
-@media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; } .burst { display: none; } }
+:root[data-still] *, :root[data-still] *::before { transition: none !important; animation: none !important; } :root[data-still] .burst { display: none; }

@@ -2,6 +2,8 @@ import { HALF, type Pose, type Quat, ROUND, type Toss, type V3, mul, resting, sl
 
 /** How far the eye is above the table and how much it leans towards the person, so that the front of the die shows too. */
 const EYE = 125, LEAN = .36
+/** The picture reaches this much above the board, for a die high in the air. */
+export const TALL = 1.35
 const VERTEX = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'
 // Every pixel looks at one point of the table; its ray meets the rounded cube or, past it, the shadow on the table.
 const FRAGMENT = `precision highp float;
@@ -17,7 +19,7 @@ if(n>=4.)d=min(d,pip(v,vec2(s,s)));
 if(n==6.)d=min(d,pip(v,vec2(s,0.)));
 return d-.185*H;}
 void main(){
-vec2 g=vec2(gl_FragCoord.x/size.x*100.,(gl_FragCoord.y/size.y-1.)*100.);float px=100./size.x;
+vec2 g=vec2(gl_FragCoord.x/size.x*100.,gl_FragCoord.y/size.x*100.-100.);float px=100./size.x;
 vec3 eye=vec3(pos.x,pos.y-${(EYE * LEAN).toFixed(1)},${EYE.toFixed(1)}),dir=normalize(vec3(g,0.)-eye);
 vec3 o=(eye-pos)*rot,d=dir*rot,light=normalize(vec3(-.42,.38,1.));
 float t=max(0.,-dot(o,d)-H*1.8),near=9.,k=0.;
@@ -46,7 +48,7 @@ const ease = (t: number) => t * t * (3 - 2 * t)
 /** A die seen a little from the front looks higher up than where it stands. */
 export const RISE = HALF * LEAN
 /** Where in the throw it lets go of the hand; before that the die is lifted up. */
-export const GRAB = .13
+export const GRAB = .09
 
 /** Draws the die on this canvas. Null where the browser has no 3D graphics. */
 export function dieView(canvas: HTMLCanvasElement, at: Spot, face: number, lost: () => void): DieView | null {
@@ -64,7 +66,7 @@ export function dieView(canvas: HTMLCanvasElement, at: Spot, face: number, lost:
 
   let now: Pose = { p: [at[0], -at[1], HALF], q: resting(face, .22) }, frame = 0, step: ((t: number) => boolean) | null = null, held = false
   const draw = () => {
-    const { p, q: [x, y, z, w] } = now, W = canvas.width, k = W / 100, pad = 13 + p[2] * .75
+    const { p, q: [x, y, z, w] } = now, W = canvas.width, k = W / 100, pad = 13 + p[2] * .8
     gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, W, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
     // Only the part around the die and its shadow is worth working out.
     gl.enable(gl.SCISSOR_TEST); gl.scissor((p[0] - pad) * k, (100 + p[1] - pad) * k, pad * 2 * k, pad * 2 * k)
@@ -75,7 +77,7 @@ export function dieView(canvas: HTMLCanvasElement, at: Spot, face: number, lost:
   const tick = (t: number) => { frame = 0; if (step && !step(t)) step = null; draw(); if (step) frame = requestAnimationFrame(tick) }
   const go = (s: typeof step) => { step = s; if (!frame) frame = requestAnimationFrame(tick) }
   const view: DieView = {
-    size: () => { const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio || 1, 2.5)); if (w && w !== canvas.width) { canvas.width = canvas.height = w; draw() } },
+    size: () => { const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio || 1, 2.5)); if (w && w !== canvas.width) { canvas.width = w; canvas.height = Math.round(w * TALL); draw() } },
     settle: (to, f) => { step = null; held = false; now = { p: [to[0], -to[1], HALF], q: resting(f, .22) }; draw() },
     home: (to, ms) => {
       const from = now, end: V3 = [to[0], -to[1], HALF], far = Math.hypot(end[0] - from.p[0], end[1] - from.p[1]), t0 = performance.now()
