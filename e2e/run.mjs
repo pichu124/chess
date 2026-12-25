@@ -811,11 +811,11 @@ const tests = {
     for (const [p, n] of [[a, 2], [b, 2], [w, 0]]) assert.equal(await p.locator('.felt [data-card]').count(), n)
     await saw(b, 'Đôi Q'); assert.equal(await w.locator('.pc.back').count(), 4)
     await a.getByRole('button', { name: 'Theo 5' }).focus(); fake.state.down = id; await a.keyboard.press('Enter'); await saw(a, 'Mất kết nối'); fake.state.down = ''; await saw(a, 'Đang chờ Bình'); assert.ok(await a.evaluate(() => document.activeElement.classList.contains('bar'))); await b.getByRole('button', { name: 'Xem', exact: true }).click()
-    await saw(b, 'Đôi Q'); await b.getByRole('button', { name: 'Tố', exact: true }).click()
+    await saw(b, 'Đôi Q'); await b.setViewportSize({ width: 360, height: 600 }); await b.evaluate(() => scrollTo(0, 0)); await b.getByRole('button', { name: 'Tố', exact: true }).evaluate((e) => e.click())
     // Choosing an amount keeps one's own cards in sight, above the menu at the bottom.
     await b.waitForTimeout(700); const [top, end, menu] = await b.evaluate(() => [document.querySelector('.pod.own .held').getBoundingClientRect().top, document.querySelector('.acts').getBoundingClientRect().bottom, document.querySelector('.top nav').getBoundingClientRect().top])
     assert.ok(top > 0 && end <= menu, `${top} ${end} ${menu}`); await b.getByRole('button', { name: 'Cả hũ' }).click(); await shot(b, 'poker-raise-phone')
-    await b.getByRole('button', { name: 'Tố 20' }).click()
+    assert.ok(await b.evaluate(() => scrollY) > 0); await b.getByRole('button', { name: 'Tố 20' }).click(); await b.waitForFunction(() => scrollY === 0); await b.setViewportSize({ width: 360, height: 740 })
     await saw(a, 'Bạn có: Đôi A'); await shot(a, 'poker-table')
     await b.getByRole('button', { name: 'Nói một câu' }).click(); await b.locator('.phrases button').first().click(); await a.locator('.pod .bubble').waitFor()
     await a.getByRole('button', { name: 'Tố', exact: true }).click(); await a.getByRole('button', { name: 'Tất tay' }).click(); await a.getByRole('button', { name: 'Tất tay 990' }).click()

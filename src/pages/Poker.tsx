@@ -70,7 +70,13 @@ function Actions({ s, busy, send }: { s: PokerRoom; busy: boolean; send: (a: Pic
   const [at, setAt] = useState<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const unit = Math.max(1, s.big / 2), all = s.seats[s.seat!]!.stack
-  useEffect(() => { if (at !== null) box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [at !== null])
+  // On a phone the amounts need room; afterwards the page goes back to where the cards were in sight.
+  useEffect(() => {
+    if (at === null) return
+    const y = scrollY
+    box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    return () => scrollTo({ top: y, behavior: 'smooth' })
+  }, [at !== null])
   if (at !== null && min !== null) {
     const steps = Math.ceil((max - min) / unit)
     return (
@@ -195,6 +201,9 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
     pokerStore.recordTable({ id: s.id, at: new Date().toISOString(), hands: account.hands, net: account.net, names: s.book.filter((b) => !b.me && b.hands > 0).map((b) => b.name) })
   }, [s?.hand, s?.status, account?.net])
 
+  useEffect(() => { if (wanted !== null) sitting.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [wanted])
+  useEffect(() => { if (me !== null) scrollTo({ top: 0, behavior: 'smooth' }) }, [me])
+
   if (fatal) return <div className="page narrow"><Buddy size={120} mood="oops" /><h1>Không vào được bàn</h1><p>{fatal}</p><a className="btn primary" href={href('/ban-be')}>Mở bàn mới</a></div>
   if (!s) return <div className="page narrow"><Buddy size={120} mood="think" /><h1>Đang mở bàn…</h1>{offline && <p className="notice bad">Không kết nối được máy chủ. Đang thử lại.</p>}</div>
 
@@ -210,7 +219,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const choose = (at: number) => {
     if (busy) return
     if (me !== null || settings.get().name.trim() || wanted === at) return join(at)
-    setWanted(at); sitting.current?.querySelector('input')?.focus()
+    setWanted(at); sitting.current?.querySelector('input')?.focus({ preventScroll: true })
   }
   const leave = <ConfirmButton confirm="Chắc chắn rời bàn?" disabled={busy} onConfirm={() => { had.current = false; void attempt(() => leavePoker(id)) }}>Rời bàn</ConfirmButton>
   const rules = <p className="quiet">Mỗi người vào với {chips(s.start)} chip, mù {chips(s.big / 2)}/{chips(s.big)}, {s.turnMs / 1000} giây mỗi lượt.</p>
