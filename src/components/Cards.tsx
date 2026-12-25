@@ -12,7 +12,7 @@ export const Suit = ({ of }: { of: number }) => <svg viewBox="0 0 24 24" aria-hi
 export function PlayingCard({ c, className = '' }: { c: Card | null; className?: string }) {
   if (c === null) return <span className={`pc back ${className}`} role="img" aria-label="Lá bài úp" />
   return (
-    <span className={`pc ${suit(c) === 1 || suit(c) === 2 ? 'red' : 'black'} ${className}`} role="img" aria-label={cardName(c)} data-card={c}>
+    <span className={`pc ${rank(c) === 8 ? 'ten ' : ''}${suit(c) === 1 || suit(c) === 2 ? 'red' : 'black'} ${className}`} role="img" aria-label={cardName(c)} data-card={c}>
       <b>{rankName(rank(c))}</b><Suit of={suit(c)} /><Suit of={suit(c)} />
     </span>
   )
