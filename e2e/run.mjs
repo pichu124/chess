@@ -806,7 +806,7 @@ const tests = {
     await saw(w, 'Đang chờ An')
     for (const [p, n] of [[a, 2], [b, 2], [w, 0]]) assert.equal(await p.locator('.felt [data-card]').count(), n)
     await saw(b, 'Đôi Q'); assert.equal(await w.locator('.pc.back').count(), 4)
-    await a.getByRole('button', { name: 'Theo 5' }).click(); await b.getByRole('button', { name: 'Xem', exact: true }).click()
+    await a.getByRole('button', { name: 'Theo 5' }).focus(); await a.keyboard.press('Enter'); await saw(a, 'Đang chờ Bình'); assert.ok(await a.evaluate(() => document.activeElement.classList.contains('bar'))); await b.getByRole('button', { name: 'Xem', exact: true }).click()
     await saw(b, 'Đôi Q'); await b.getByRole('button', { name: 'Tố', exact: true }).click()
     // Choosing an amount keeps one's own cards in sight, above the menu at the bottom.
     await b.waitForTimeout(700); const [top, end, menu] = await b.evaluate(() => [document.querySelector('.pod.own .held').getBoundingClientRect().top, document.querySelector('.acts').getBoundingClientRect().bottom, document.querySelector('.top nav').getBoundingClientRect().top])
@@ -826,7 +826,13 @@ const tests = {
     await saw(b, 'Theo 5'); await later(id, 30); await saw(a, 'Bạn thắng 10 chip, mọi người khác đã bỏ bài'); await saw(b, 'Ván sau trong')
     await a.locator('.play-side').getByRole('button', { name: 'Nghỉ từ ván sau' }).click(); await saw(a, 'Bạn đang nghỉ'); await saw(b, 'Đang chờ đủ hai người')
     await b.getByRole('button', { name: 'Rời bàn' }).click(); await b.getByRole('button', { name: 'Chắc chắn rời bàn?' }).click(); await saw(b, 'Ngồi vào bàn')
-    await a.goto(`${base}#/poker/ho-so`); await saw(a, '2 ván'); await saw(a, '+1.005'); await shot(a, 'poker-profile'); await a.goto(`${base}#/poker`); await saw(a, 'Quay lại bàn đang chơi')
+    // Whoever takes the seat of a winner did not win; and blinds that put someone all in still turn the cards slowly.
+    await fake.admin("update private.poker_rooms set result = jsonb_set(result, '{won}', '[0,0,0,0,10,0,0,0]') where id = $1", [id])
+    await b.getByLabel('Tên của bạn').fill('Chi'); await b.getByRole('button', { name: 'Ngồi vào bàn' }).click(); await b.locator('.pod.own').waitFor()
+    assert.equal(await b.locator('.outcome').getByText('Bạn thắng').count(), 0); assert.equal(await b.locator('.pod.own.won').count(), 0)
+    await fake.admin('update private.poker_rooms set stacks[5] = 4 where id = $1', [id]); await a.getByRole('button', { name: 'Quay lại chơi' }).click(); await later(id, 30)
+    await saw(b, 'Đang lật bài'); assert.equal(await b.locator('.outcome').count(), 0); await b.locator('.outcome').waitFor()
+    await a.goto(`${base}#/poker/ho-so`); await saw(a, '3 ván'); await shot(a, 'poker-profile'); await a.goto(`${base}#/poker`); await saw(a, 'Quay lại bàn đang chơi')
     assert.deepEqual([...b.problems, ...w.problems], [])
     return a
   },

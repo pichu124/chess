@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { type Card, type Did, KINDS, type PokerRoom, around, chips, handName, handOf } from '../lib/poker'
 import { PlayingCard } from './Cards'
 import { Bubble } from './Talk'
@@ -9,23 +9,26 @@ const DID: Record<Did, string> = { small: 'Mù nhỏ', big: 'Mù lớn', fold: '
  *  before that. Says how many cards to show, or null when there is nothing to hold back. Only for those who saw the
  *  betting: whoever opens the page later gets the end at once. */
 export function useReveal(s: PokerRoom | undefined): number | null {
-  const [shown, setShown] = useState<number | null>(null)
-  const saw = useRef(0)
-  useLayoutEffect(() => {
-    if (!s) return
-    if (s.status === 'playing') { saw.current = s.hand; setShown(null) } else if (saw.current === s.hand) {
-      saw.current = 0
-      if (s.result?.showdown && s.result.from < 5) setShown(s.result.from)
-    }
-  }, [s])
+  const [seen, setSeen] = useState({ hand: -1, live: false, shown: null as number | null })
+  const live = s?.status === 'playing'
+  let shown = seen.shown
+  // Settled while rendering, so that the end never flashes up first. The blinds alone can end a hand; then the
+  // page only saw the one before.
+  if (s && (s.hand !== seen.hand || live !== seen.live)) {
+    const watched = seen.hand >= 0 && (seen.live ? seen.hand === s.hand || seen.hand === s.hand - 1 : seen.hand === s.hand - 1)
+    shown = !live && watched && s.result?.showdown && s.result.from < 5 ? s.result.from : null
+    setSeen({ hand: s.hand, live, shown })
+  }
   useEffect(() => {
     if (shown === null) return
-    const t = setTimeout(() => setShown(shown === 5 ? null : shown < 3 ? 3 : shown + 1), 1050)
+    const t = setTimeout(() => setSeen((x) => ({ ...x, shown: shown === 5 ? null : shown! < 3 ? 3 : shown! + 1 })), 1050)
     return () => clearTimeout(t)
-  }, [shown])
+  }, [shown, seen.hand])
   return shown
 }
 
+/** What a seat won in the hand just played. Somebody new may be sitting there by now. */
+export const wonIn = (s: PokerRoom, seat: number) => (s.seats[seat]?.dealt ? s.result?.won[seat] ?? 0 : 0)
 /** The best hand of a seat at the showdown. */
 export const showdownHand = (s: PokerRoom, seat: number) => { const own = s.result?.shown[seat]; return own ? handOf([...own, ...s.board]) : null }
 
@@ -52,9 +55,9 @@ export function PokerTable({ s, at, shown, says }: { s: PokerRoom; at: number; s
       <ul className="pods">{places.map((i, place) => {
         const p = s.seats[i]
         if (!p) return null
-        const own = i === me, open = s.result?.shown[i] ?? null, won = over?.won[i] ?? 0, hand = over ? showdownHand(s, i) : null
+        const own = i === me, open = (p.dealt && s.result?.shown[i]) || null, won = over ? wonIn(s, i) : 0, hand = over && p.dealt ? showdownHand(s, i) : null
         // The chips of a win are kept back until it has been shown.
-        const stack = p.stack - (shown !== null ? s.result!.won[i]! : 0)
+        const stack = p.stack - (shown !== null ? wonIn(s, i) : 0)
         const held: (Card | null)[] = own && s.cards ? s.cards : p.dealt && p.live ? open ?? [null, null] : []
         const turn = s.status === 'playing' && s.side === i
         const strip = won ? `+${chips(won)}` : hand ? (hand.kind ? handName(hand) : KINDS[0]) : p.gone ? 'Đã rời bàn' : p.away && !p.live ? 'Đang nghỉ' : s.status === 'playing' && !p.dealt ? 'Chờ ván sau'

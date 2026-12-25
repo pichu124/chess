@@ -34,4 +34,4 @@
 - [x] Shared page parts: poker as a game in the menu without machine, puzzles or analysis
 - [x] Hand names and ranking, table, actions, end of hand
 - [x] Open a table, join, watch, phrases, standings, profile, guide
-- [ ] Browser scenarios, phone screenshots, README, independent review
+- [x] Browser scenarios, phone screenshots, README, independent review

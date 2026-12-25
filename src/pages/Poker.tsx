@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Buddy } from '../components/Buddy'
 import { HandRanks, PlayingCard } from '../components/Cards'
-import { PokerTable, showdownHand, useReveal } from '../components/PokerTable'
+import { PokerTable, showdownHand, useReveal, wonIn } from '../components/PokerTable'
 import { Talk, useTalk } from '../components/Talk'
 import { Choice, ConfirmButton } from '../components/bits'
 import { onlineReady, sayIn } from '../lib/online'
@@ -106,10 +106,10 @@ const NextHand = ({ ms, since }: { ms: number; since: number }) => {
 
 /** Who won what, and with which hand. */
 function Outcome({ s }: { s: PokerRoom }) {
-  const r = s.result!, name = (i: number) => (i === s.seat ? 'Bạn' : r.names[i] || 'Người chơi')
+  const r = s.result!, name = (i: number) => (i === s.seat && s.seats[i]?.dealt ? 'Bạn' : r.names[i] || 'Người chơi')
   const winners = r.won.flatMap((n, i) => (n > 0 ? [i] : [])).sort((a, b) => r.won[b]! - r.won[a]!)
   return (
-    <div className="outcome" aria-live="polite">
+    <div className="outcome">
       {winners.map((i) => { const h = showdownHand(s, i); return <p key={i}><strong>{name(i)} thắng {chips(r.won[i]!)} chip</strong>{h ? `, ${handName(h)}` : ', mọi người khác đã bỏ bài'}</p> })}
       {r.pots.length > 1 && <p className="quiet">{r.pots.map((p, i) => `${i ? (r.pots.length > 2 ? `Hũ phụ ${i}` : 'Hũ phụ') : 'Hũ chính'} ${chips(p.amount)}: ${p.winners.map(name).join(', ')}`).join('. ')}.</p>}
     </div>
@@ -180,6 +180,10 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   }, [myTurn])
 
   const mine = me !== null
+  // Says so when a seat was given to somebody else, as opposed to left.
+  const had = useRef(false), [lost, setLost] = useState(false)
+  useEffect(() => { if (mine) { had.current = true; setLost(false) } else if (s && had.current) { had.current = false; setLost(true) } }, [mine, !!s])
+  const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const here = `${POKER_PATH}/phong/${id}`
     if (mine && settings.get().room !== here) settings.update(() => ({ room: here }))
@@ -201,7 +205,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   }
   const path = `${POKER_PATH}/phong/${id}`, here = s.seats.filter(Boolean).length, seat = me === null ? null : s.seats[me]!
   const sit = !watch && <><NameField /><button className="btn primary big" disabled={busy} onClick={() => void attempt(() => joinPoker(id, settings.get().name.trim()))}>{busy ? 'Đang vào…' : 'Ngồi vào bàn'}</button></>
-  const leave = <ConfirmButton confirm="Chắc chắn rời bàn?" disabled={busy} onConfirm={() => void attempt(() => leavePoker(id))}>Rời bàn</ConfirmButton>
+  const leave = <ConfirmButton confirm="Chắc chắn rời bàn?" disabled={busy} onConfirm={() => { had.current = false; void attempt(() => leavePoker(id)) }}>Rời bàn</ConfirmButton>
   const rules = <p>Mỗi người vào với {chips(s.start)} chip, mù {chips(s.big / 2)}/{chips(s.big)}, {s.turnMs / 1000} giây mỗi lượt.</p>
   const troubles = <>{error && <p className="notice bad" role="alert">{error}</p>}{refused && <p className="notice bad" role="alert">{refused}</p>}{offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, bàn vẫn được giữ.</p>}</>
 
@@ -226,23 +230,27 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
     <div className="play poker">
       <div className="play-board">
         <PokerTable s={s} at={room.at} shown={shown} says={says} />
-        <div className="bar">
-          {myTurn && <>{(s.lapses ?? 0) > 0 && <p className="quiet" role="alert">Lượt trước bạn hết giờ. Hết giờ lần nữa thì bạn sẽ nghỉ từ ván sau.</p>}<Actions key={`${s.hand}-${s.step}`} s={s} busy={sending} send={(a) => void send(a)} /></>}
-          {over && s.result && <Outcome s={s} />}
-          {shown !== null && <p role="status">Không ai cược thêm được nữa. Đang lật bài…</p>}
+        <div className="bar" ref={bar} tabIndex={-1}>
+          <div className="said" role="status">
+            {myTurn && <span className="unseen">Đến lượt bạn. {s.can!.call ? `Theo hết ${chips(s.can!.call)} chip` : 'Bạn được xem mà không mất chip'}</span>}
+            {over && s.result && <Outcome s={s} />}
+            {shown !== null && <p>Không ai cược thêm được nữa. Đang lật bài…</p>}
+            {s.status === 'playing' && !myTurn && s.side !== null && <p>Đang chờ {s.seats[s.side]?.name}</p>}
+            {over && !broke && s.nextMs === null && <p>Đang chờ đủ hai người còn chip để chia ván sau.</p>}
+          </div>
+          {myTurn && <>{(s.lapses ?? 0) > 0 && <p className="quiet" role="alert">Lượt trước bạn hết giờ. Hết giờ lần nữa thì bạn sẽ nghỉ từ ván sau.</p>}<Actions key={`${s.hand}-${s.step}`} s={s} busy={sending} send={(a) => { bar.current?.focus({ preventScroll: true }); void send(a) }} /></>}
           {broke && <><p>Bạn hết chip rồi.</p><button className="btn primary" disabled={busy} onClick={() => void attempt(() => refillPoker(id))}>Xin thêm {chips(s.start)} chip</button></>}
           {seat?.away && !broke && <><p>Bạn đang nghỉ{s.status === 'playing' && seat.live ? ' từ ván sau' : ''}.</p><button className="btn primary" disabled={busy} onClick={() => void attempt(() => restPoker(id, false))}>Quay lại chơi</button></>}
-          {s.status === 'playing' && !myTurn && s.side !== null && <p role="status">Đang chờ {s.seats[s.side]?.name}</p>}
-          {over && !broke && (s.nextMs !== null ? <NextHand ms={s.nextMs} since={room.at} /> : <p role="status">Đang chờ đủ hai người còn chip để chia ván sau.</p>)}
+          {over && !broke && s.nextMs !== null && <NextHand ms={s.nextMs} since={room.at} />}
           {me === null && !watch && <div className="sit">{sit}</div>}
         </div>
         {troubles}
       </div>
       <aside className="play-side">
-        {me === null && <p className="notice">{watch ? 'Bạn đang xem bàn này. Bài úp của mọi người không hiện ở đây.' : `Ngồi vào bàn để chơi từ ván sau. ${here}/8 ghế đã có người.`}</p>}
+        {me === null && <p className="notice">{watch ? 'Bạn đang xem bàn này. Bài úp của mọi người không hiện ở đây.' : `${lost ? 'Bàn đã đầy mà bạn vắng mặt, nên ghế của bạn được nhường cho người khác. ' : ''}Ngồi vào bàn để chơi từ ván sau. ${here}/8 ghế đã có người.`}</p>}
         {mine && <Talk onSay={(c) => sayIn<PokerRoom>(id, c).then(accept)} />}
         <section><h2>Lãi lỗ buổi này</h2>
-          <ul className="book">{[...s.book].map((b) => ({ ...b, net: b.net - (shown !== null && b.seat !== null ? s.result!.won[b.seat]! : 0) })).sort((a, b) => b.net - a.net).map((b, i) => <li key={i} className={b.me ? 'me' : ''}><span>{b.name}{b.me ? ' (bạn)' : ''}</span><small>{b.hands} ván{b.seat === null ? ', đã rời' : ''}</small><Net n={b.net} /></li>)}</ul>
+          <ul className="book">{[...s.book].map((b) => ({ ...b, net: b.net - (shown !== null && b.seat !== null ? wonIn(s, b.seat) : 0) })).sort((a, b) => b.net - a.net).map((b, i) => <li key={i} className={b.me ? 'me' : ''}><span>{b.name}{b.me ? ' (bạn)' : ''}</span><small>{b.hands} ván{b.seat === null ? ', đã rời' : ''}</small><Net n={b.net} /></li>)}</ul>
         </section>
         <button className="btn" aria-expanded={ranks} onClick={() => setRanks(!ranks)}>{ranks ? 'Đóng thứ tự bài' : 'Bài nào to hơn?'}</button>
         {ranks && <HandRanks />}

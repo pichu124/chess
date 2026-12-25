@@ -12,6 +12,8 @@ create table if not exists private.poker_rooms (
   -- 0 plays, 1 asked to sit out, 2 was sat out after running out of time twice.
   away integer[] not null default array_fill(0, '{8}'),
   lapses integer[] not null default array_fill(0, '{8}'),
+  -- Since when a seat has been resting or without chips.
+  idle_at timestamptz[] not null default array_fill(null::timestamptz, '{8}'),
   -- Left in the middle of a hand: the seat is free once that hand is over.
   gone boolean[] not null default array_fill(false, '{8}'),
   -- waiting: before the first hand. between: a hand is over, or too few people for the next.
@@ -141,7 +143,7 @@ begin
   return jsonb_build_object(
     'id', r.id, 'start', r.start, 'big', r.big, 'turnMs', r.turn_ms, 'status', r.status, 'hand', r.hand, 'step', r.step,
     'seat', me - 1, 'button', nullif(r.button, 0) - 1, 'side', r.side - 1, 'board', to_jsonb(r.board),
-    'pot', (select sum(p) from unnest(r.paid) p), 'level', r.level,
+    'pot', case when r.status = 'between' then (select sum((e ->> 'amount')::integer) from jsonb_array_elements(r.result -> 'pots') e) else (select sum(p) from unnest(r.paid) p) end, 'level', r.level,
     'elapsedMs', case when r.turn_at is null then 0 else greatest(0, floor(extract(epoch from now_ - r.turn_at) * 1000))::bigint end,
     'limitMs', case when r.side is null then r.turn_ms else private.poker_limit(r) end,
     'nextMs', case when r.status = 'between' and private.poker_count(private.poker_ready(r)) > 1 then greatest(0, floor(extract(epoch from r.next_at - now_) * 1000))::bigint end,
@@ -161,8 +163,8 @@ create or replace function private.poker_save(r private.poker_rooms) returns pri
 language plpgsql volatile set search_path = '' as $$
 begin
   r.version := r.version + 1;
-  update private.poker_rooms set (tokens, names, stacks, away, lapses, gone, status, hand, step, button, side, turn_at, next_at, board, deck, holes, dealt, live, bets, paid, level, raise_by, seen, did, result, past, book, says, version)
-    = (r.tokens, r.names, r.stacks, r.away, r.lapses, r.gone, r.status, r.hand, r.step, r.button, r.side, r.turn_at, r.next_at, r.board, r.deck, r.holes, r.dealt, r.live, r.bets, r.paid, r.level, r.raise_by, r.seen, r.did, r.result, r.past, r.book, r.says, r.version)
+  update private.poker_rooms set (tokens, names, stacks, away, lapses, idle_at, gone, status, hand, step, button, side, turn_at, next_at, board, deck, holes, dealt, live, bets, paid, level, raise_by, seen, did, result, past, book, says, version)
+    = (r.tokens, r.names, r.stacks, r.away, r.lapses, r.idle_at, r.gone, r.status, r.hand, r.step, r.button, r.side, r.turn_at, r.next_at, r.board, r.deck, r.holes, r.dealt, r.live, r.bets, r.paid, r.level, r.raise_by, r.seen, r.did, r.result, r.past, r.book, r.says, r.version)
   where id = r.id;
   begin
     perform realtime.send(jsonb_build_object('version', r.version), 'changed', 'room:' || r.id, false);
@@ -193,7 +195,7 @@ create or replace function private.poker_free(r private.poker_rooms, i integer) 
 language plpgsql immutable set search_path = '' as $$
 begin
   r.book := private.poker_note(r.book, r.tokens[i], r.names[i], 0, r.stacks[i], 0);
-  r.tokens[i] := null; r.names[i] := ''; r.stacks[i] := 0; r.away[i] := 0; r.lapses[i] := 0; r.gone[i] := false;
+  r.tokens[i] := null; r.names[i] := ''; r.stacks[i] := 0; r.away[i] := 0; r.lapses[i] := 0; r.idle_at[i] := null; r.gone[i] := false;
   r.dealt[i] := false; r.live[i] := false; r.did[i] := null; r.bets[i] := 0; r.paid[i] := 0; r.holes[2 * i - 1] := null; r.holes[2 * i] := null;
   return r;
 end $$;
@@ -242,7 +244,10 @@ begin
   r.status := 'between'; r.side := null; r.turn_at := null;
   -- Time to look: longer with cards on the table, and longer still when they are turned over one street at a time.
   r.next_at := clock_timestamp() + interval '1 millisecond' * case when shown then 7000 + 1100 * (case when from_ < 3 then 3 when from_ < 5 then 5 - from_ else 0 end) else 4000 end;
-  for i in 1..8 loop if r.gone[i] then r := private.poker_free(r, i); end if; end loop;
+  for i in 1..8 loop
+    if r.gone[i] then r := private.poker_free(r, i);
+    elsif r.tokens[i] is not null and r.stacks[i] = 0 then r.idle_at[i] := coalesce(r.idle_at[i], clock_timestamp()); end if;
+  end loop;
   return r;
 end $$;
 
@@ -323,6 +328,11 @@ create or replace function private.poker_sit(r private.poker_rooms, i integer, p
 language plpgsql volatile set search_path = '' as $$
 begin
   r.tokens[i] := p_token; r.names[i] := coalesce(nullif(left(btrim(coalesce(p_name, '')), 24), ''), 'Người chơi ' || i); r.stacks[i] := r.start;
+  -- A long evening: the oldest of those who have left makes room, first of all somebody who never played.
+  if jsonb_array_length(r.book) >= 60 and not exists (select 1 from jsonb_array_elements(r.book) e where e ->> 't' = p_token::text) then
+    r.book := r.book - (select n::integer - 1 from jsonb_array_elements(r.book) with ordinality as x(e, n)
+      where array_position(r.tokens, (e ->> 't')::uuid) is null order by (e ->> 'h')::integer > 0, n limit 1);
+  end if;
   r.book := private.poker_note(r.book, p_token, r.names[i], r.start, 0, 0);
   return r;
 end $$;
@@ -362,12 +372,12 @@ begin
   end if;
   select s into i from unnest('{1,5,3,7,2,6,4,8}'::integer[]) with ordinality as x(s, n) where r.tokens[s] is null order by n limit 1;
   if i is null then
-    -- A full table makes room by letting go of someone who stopped answering.
-    select s into i from generate_series(1, 8) s where r.away[s] = 2 and not (r.status = 'playing' and r.dealt[s]) limit 1;
-    if i is null or jsonb_array_length(r.book) >= 60 then raise exception 'POKER_FULL'; end if;
+    -- A full table makes room by letting go of someone who stopped answering, or has not played for a while.
+    select s into i from generate_series(1, 8) s where (r.away[s] = 2 or r.idle_at[s] < clock_timestamp() - interval '3 minutes') and not (r.status = 'playing' and r.dealt[s])
+      order by r.away[s] = 2 desc, r.idle_at[s] limit 1;
+    if i is null then raise exception 'POKER_FULL'; end if;
     r := private.poker_free(r, i);
   end if;
-  if jsonb_array_length(r.book) >= 60 and not exists (select 1 from jsonb_array_elements(r.book) e where e ->> 't' = p_token::text) then raise exception 'POKER_FULL'; end if;
   return private.poker_view(private.poker_wake(private.poker_sit(r, i, p_token, p_name), was), p_token);
 end $$;
 
@@ -388,7 +398,7 @@ begin
   if me is null then raise exception 'NOT_A_PLAYER'; end if;
   if r.status = 'playing' and r.hand = p_hand and r.step = p_step and r.side = me then
     r.lapses[me] := 0;
-    if r.away[me] = 2 then r.away[me] := 0; end if;
+    if r.away[me] = 2 then r.away[me] := 0; r.idle_at[me] := null; end if;
     r := private.poker_save(private.poker_play(r, me, p_move, p_to));
   end if;
   return private.poker_view(r, p_token);
@@ -399,10 +409,11 @@ create or replace function public.poker_tick(p_id text, p_token uuid) returns js
 language plpgsql volatile security definer set search_path = '' as $$
 declare r private.poker_rooms := private.poker_locked(p_id); s integer := r.side;
 begin
-  if private.poker_seat(r, p_token) is null then raise exception 'NOT_A_PLAYER'; end if;
+  -- Not an error: the seat may just have been given up while this was on its way.
+  if private.poker_seat(r, p_token) is null then return private.poker_view(r, p_token); end if;
   if r.status = 'playing' and clock_timestamp() >= r.turn_at + private.poker_limit(r) * interval '1 millisecond' then
     r.lapses[s] := r.lapses[s] + 1;
-    if r.lapses[s] >= 2 then r.away[s] := 2; end if;
+    if r.lapses[s] >= 2 then r.away[s] := 2; r.idle_at[s] := coalesce(r.idle_at[s], clock_timestamp()); end if;
     r := private.poker_save(private.poker_play(r, s, case when r.bets[s] >= r.level then 'check' else 'fold' end));
   elsif r.status = 'between' and clock_timestamp() >= r.next_at and private.poker_count(private.poker_ready(r)) > 1 then
     r := private.poker_save(private.poker_deal(r));
@@ -417,6 +428,7 @@ declare r private.poker_rooms := private.poker_locked(p_id); me integer := priva
 begin
   if me is null then raise exception 'NOT_A_PLAYER'; end if;
   r.away[me] := case when coalesce(p_away, false) then 1 else 0 end; r.lapses[me] := 0;
+  r.idle_at[me] := case when r.away[me] = 1 or r.stacks[me] = 0 then coalesce(r.idle_at[me], clock_timestamp()) end;
   return private.poker_view(private.poker_wake(r, was), p_token);
 end $$;
 
@@ -427,7 +439,7 @@ declare r private.poker_rooms := private.poker_locked(p_id); me integer := priva
 begin
   if me is null then raise exception 'NOT_A_PLAYER'; end if;
   if r.stacks[me] = 0 and not (r.status = 'playing' and r.live[me]) then
-    r.stacks[me] := r.start; r.away[me] := 0; r.lapses[me] := 0;
+    r.stacks[me] := r.start; r.away[me] := 0; r.lapses[me] := 0; r.idle_at[me] := null;
     r.book := private.poker_note(r.book, p_token, r.names[me], r.start, 0, 0);
     r := private.poker_wake(r, was);
   end if;
@@ -443,11 +455,12 @@ begin
   if r.status = 'playing' and r.dealt[me] then
     r.gone[me] := true;
     if r.live[me] and r.stacks[me] > 0 then
-      r.live[me] := false; r.did[me] := 'fold'; r.step := r.step + 1;
+      r.live[me] := false; r.did[me] := 'fold';
       -- Asks the person whose turn it is first, and keeps their clock running.
       if side <> me then r.side := (side + 6) % 8 + 1; end if;
       r := private.poker_advance(r);
-      if r.side = side and cardinality(r.board) = streets then r.turn_at := since; end if;
+      -- For the same person still thinking nothing has changed, so what they are about to send stays good.
+      if r.side = side and cardinality(r.board) = streets then r.turn_at := since; else r.step := r.step + 1; end if;
     end if;
   else r := private.poker_free(r, me); end if;
   return private.poker_view(private.poker_save(r), p_token);

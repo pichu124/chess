@@ -218,7 +218,8 @@ describe('time and people coming and going', () => {
     expect((await call('tick', id, T[0])).hand).toBe(1)
     await late(id, 4001); s = await call('tick', id, T[0])
     expect(s).toMatchObject({ hand: 2, button: 1, side: 1, result: null }); expect(s.book.map((b) => b.hands)).toEqual([2, 2, 2])
-    await expect(call('tick', id, T[7])).rejects.toThrow('NOT_A_PLAYER')
+    // Someone without a seat only gets to look, and moves nothing on.
+    await late(id, 60_000); const on = await call('tick', id, T[7]); expect(on).toMatchObject({ seat: null, step: 0, side: 1 })
   })
   it('waits when only one is left with chips, and goes on after a refill', async () => {
     const { id } = await table([1000, 1000], { holes: ['As Ah', '2c 7d'], board: 'Qs Js 9d 3h 3d' })
@@ -250,9 +251,15 @@ describe('time and people coming and going', () => {
     s = await call('join', id, T[1], 'Bình'); expect(s.seats[s.seat!]!.stack).toBe(1000); expect(s.book[1]).toMatchObject({ net: -5, me: true })
     expect(s.nextMs).toBeGreaterThan(2000)
   })
-  it('keeps the clock of the person thinking when someone else leaves', async () => {
-    const { id } = await table([1000, 1000, 1000]); await late(id, 12_000)
+  it('keeps the clock and the pending action of the person thinking when someone else leaves', async () => {
+    const { id, s: before } = await table([1000, 1000, 1000]); await late(id, 12_000)
     const s = await call('leave', id, T[1]); expect(s.side).toBe(0); expect(s.elapsedMs).toBeGreaterThanOrEqual(12_000)
+    // Sent before the news of the leaving arrived.
+    expect((await call('act', id, T[0], before.hand, before.step, 'call', null)).seats[0]).toMatchObject({ bet: 10, did: 'call' })
+  })
+  it('shows the whole pot after someone who had paid into it is gone', async () => {
+    const { id } = await table([1000, 1000, 1000]); await act(id, 'raise', 100); await act(id, 'call'); await call('leave', id, T[1]); await act(id, 'fold')
+    expect(await state(id)).toMatchObject({ pot: 210, status: 'between' })
   })
   it('someone all in who leaves still plays for the pot, and may come back before it ends', async () => {
     const { id } = await table([500, 1000, 1000], { holes: ['As Ah', 'Ks Kh', '2c 7d'], board: 'Qs Js 9d 3h 3d' })
@@ -267,6 +274,17 @@ describe('time and people coming and going', () => {
     const full = await table(Array(8).fill(1000)); await expect(call('join', full.id, T[8], 'I')).rejects.toThrow('POKER_FULL')
     await admin('update private.poker_rooms set away[4] = 2, dealt[4] = false, live[4] = false where id = $1', [full.id])
     expect((await call('join', full.id, T[8], 'Inh')).seat).toBe(3)
+    // Resting or broke for a while counts as gone too, but not at once.
+    const idle = await table([1000, 1000, 1000, 1000, 1000, 1000, 1000, 0]); await call('rest', idle.id, T[7], false)
+    await expect(call('join', idle.id, T[8], 'Inh')).rejects.toThrow('POKER_FULL')
+    await admin("update private.poker_rooms set idle_at[8] = now() - interval '4 minutes' where id = $1", [idle.id])
+    expect((await call('join', idle.id, T[8], 'Inh')).seat).toBe(7)
+  })
+  it('stays open however many have come and gone, and keeps those who played on the list', async () => {
+    const { id } = await table([1000, 1000]); await act(id, 'fold')
+    const guest = (i: number) => `${String(i).padStart(8, '0')}-2222-4222-8222-222222222222`
+    for (let i = 0; i < 65; i++) { await call('join', id, guest(i), `K${i}`); await call('leave', id, guest(i)) }
+    const s = await call('join', id, T[5], 'Phúc'); expect(s.seat).not.toBeNull(); expect(s.book).toHaveLength(60); expect(s.book.slice(0, 2).map((b) => b.hands)).toEqual([1, 1])
   })
   it('carries phrases, and only from people at the table', async () => {
     const { id } = await table([1000, 1000]), say = async (who: number) => (await db.query<{ r: PokerRoom }>('select public.say($1,$2,3) as r', [id, T[who]])).rows[0]!.r
