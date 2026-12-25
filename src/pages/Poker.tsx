@@ -209,14 +209,18 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const rules = <p>Mỗi người vào với {chips(s.start)} chip, mù {chips(s.big / 2)}/{chips(s.big)}, {s.turnMs / 1000} giây mỗi lượt.</p>
   const troubles = <>{error && <p className="notice bad" role="alert">{error}</p>}{refused && <p className="notice bad" role="alert">{refused}</p>}{offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, bàn vẫn được giữ.</p>}</>
 
+  const deal = <button className="btn primary big" disabled={busy || here < 2} onClick={() => void attempt(() => startPoker(id))}>{here < 2 ? 'Chia bài (chờ thêm 1 người)' : 'Chia bài'}</button>
+
   if (s.status === 'waiting') return (
     <div className="page narrow setup">
       <h1>{me === null ? (watch ? 'Bàn chưa bắt đầu' : `${s.seats.find(Boolean)?.name ?? 'Bạn của bạn'} mời bạn chơi poker`) : here > 1 ? 'Sẵn sàng chia bài' : 'Gửi link này cho cả nhóm'}</h1>
       {rules}
-      {here > 0 && <ul className="names" aria-label="Người đã vào bàn">{s.seats.map((p, i) => p && <li key={i}><Buddy size={34} rival={i !== me} />{p.name}{i === me && ' (bạn)'}</li>)}</ul>}
+      {here > 0 && <ul className="names" aria-label="Người đã vào bàn">{s.seats.map((p, i) => p && <li key={i}><Buddy size={34} rival={i !== me} />{p.name}{i === me && ' (bạn)'}</li>)}{here === 1 && <li className="vacant"><Buddy size={34} rival />Đang chờ người thứ hai…</li>}</ul>}
       {me === null ? sit || <p className="notice" role="status">Khi có người bấm chia bài, ván sẽ tự hiện ra ở đây.</p> : <>
-        {here > 1 && <button className="btn primary big" disabled={busy} onClick={() => void attempt(() => startPoker(id))}>Chia bài</button>}
+        {here === 1 && <p role="status">Bạn đã ngồi vào bàn. Poker cần ít nhất 2 người: khi có bạn mở link này và ngồi vào, bạn bấm <strong>Chia bài</strong> là chơi.</p>}
+        {here > 1 && deal}
         {here < 8 && <Invite quiet={here > 1} path={path} text="Vào chơi poker với mình nhé" />}
+        {here === 1 && deal}
         <p className="quiet">Mã bàn: <strong>{id}</strong>. Bắt đầu rồi vẫn vào thêm được.</p>
         <div className="row">{leave}<a className="btn" href={href('/huong-dan')}>Cách chơi</a></div>
       </>}

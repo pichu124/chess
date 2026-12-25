@@ -793,6 +793,8 @@ const tests = {
     await a.goto(`${base}#/poker`); await a.getByRole('link', { name: 'Mở bàn' }).click()
     await a.getByLabel('Tên của bạn').fill('An'); await a.getByRole('button', { name: 'Mở bàn' }).click(); await saw(a, 'Gửi link này cho cả nhóm')
     const link = await a.getByLabel('Link mời').inputValue(), id = link.split('/').pop(); assert.match(id, /^5[a-z2-9]{8}$/)
+    // Alone at the table: the page says what is missing.
+    await saw(a, 'Đang chờ người thứ hai'); assert.ok(await a.getByRole('button', { name: 'Chia bài (chờ thêm 1 người)' }).isDisabled()); await shot(a, 'poker-alone')
     // The code alone leads there from another game.
     await b.goto(`${base}#/co-tuong/ban-be`); await b.getByLabel('Có mã phòng hoặc link').fill(id); await b.getByRole('button', { name: 'Vào phòng' }).click()
     await saw(b, 'An mời bạn chơi poker'); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Ngồi vào bàn' }).click()
