@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
 import { type Card, type Did, KINDS, type PokerRoom, around, chips, handName, handOf } from '../lib/poker'
 import { PlayingCard } from './Cards'
+import { Chips, Face, Stool, Tile } from './Faces'
 import { Bubble } from './Talk'
 
 const DID: Record<Did, string> = { small: 'Mù nhỏ', big: 'Mù lớn', fold: 'Bỏ bài', check: 'Xem', call: 'Theo', bet: 'Tố', raise: 'Tố', allin: 'Tất tay' }
@@ -32,11 +33,11 @@ export const wonIn = (s: PokerRoom, seat: number) => (s.seats[seat]?.dealt ? s.r
 /** The best hand of a seat at the showdown. */
 export const showdownHand = (s: PokerRoom, seat: number) => { const own = s.result?.shown[seat]; return own ? handOf([...own, ...s.board]) : null }
 
-function Timer({ ms, since }: { ms: number; since: number }) {
+function Timer({ ms, since, all }: { ms: number; since: number; all: number }) {
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t) }, [])
   const left = Math.max(0, Math.ceil((ms - (now - since)) / 1000))
-  return <span className={`seconds${left <= 5 ? ' low' : ''}`} role="timer" aria-label={`Còn ${left} giây`}>{left}</span>
+  return <><i className="ring" style={{ '--left': Math.max(0, (ms - (now - since)) / all) } as CSSProperties} /><span className={`seconds${left <= 5 ? ' low' : ''}`} role="timer" aria-label={`Còn ${left} giây`}>{left}</span></>
 }
 
 /** `pick` makes the empty seats buttons; `wanted` is the one chosen while a name is still missing. */
@@ -49,35 +50,39 @@ export function PokerTable({ s, at, shown, says, pick, wanted = null, note }: { 
   const mine = s.cards && s.seats[me!]?.live ? handName(handOf([...s.cards, ...board])) : ''
   return (
     <div className="felt" aria-label="Bàn poker">
+      <div className="cloth"><Tile /></div>
       <div className="middle">
-        {note ? <p className="note" role="status">{note}</p> : <><p className="pot">{s.hand > 0 && <>Hũ <strong>{chips(s.pot)}</strong></>}</p>
+        {note ? <p className="note" role="status">{note}</p> : <><p className="pot">{s.hand > 0 && <>{s.pot > 0 && <Chips n={s.pot} big={s.big} />}Hũ <strong>{chips(s.pot)}</strong></>}</p>
         <div className="board5" aria-label="Bài chung">{[0, 1, 2, 3, 4].map((i) => (board[i] === undefined ? <span key={i} className="pc slot" /> : <PlayingCard key={`${s.hand}-${i}`} c={board[i]!} className={`fresh ${lie(board[i]!)}`} />))}</div></>}
       </div>
       <ul className="pods">{places.map((i, place) => {
         const p = s.seats[i]
-        if (!p && pick) return <li key={i} data-seat={i} className={`pod free p${place}`}><button className="tag" aria-pressed={wanted === i} aria-label={`${me === null ? 'Ngồi đây' : 'Đổi chỗ'}, ghế ${i + 1}`} onClick={() => pick(i)}>{me === null ? 'Ngồi đây' : 'Đổi chỗ'}</button></li>
-        if (!p) return s.status === 'waiting' ? <li key={i} data-seat={i} className={`pod free p${place}`}><div className="tag">Trống</div></li> : null
+        if (!p && pick) return <li key={i} data-seat={i} className={`pod free p${place}`}><button className="tag" aria-pressed={wanted === i} aria-label={`${me === null ? 'Ngồi đây' : 'Đổi chỗ'}, ghế ${i + 1}`} onClick={() => pick(i)}><Stool /><span>{me === null ? 'Ngồi đây' : 'Đổi chỗ'}</span></button></li>
+        if (!p) return s.status === 'waiting' ? <li key={i} data-seat={i} className={`pod free p${place}`}><div className="tag"><Stool /><span>Trống</span></div></li> : null
         const own = i === me, open = (p.dealt && s.result?.shown[i]) || null, won = over ? wonIn(s, i) : 0, hand = over && p.dealt ? showdownHand(s, i) : null
         // The chips of a win are kept back until it has been shown.
         const stack = p.stack - (shown !== null ? wonIn(s, i) : 0)
         const held: (Card | null)[] = own && s.cards ? s.cards : p.dealt && p.live ? open ?? [null, null] : []
         const turn = s.status === 'playing' && s.side === i
         const strip = won ? `+${chips(won)}` : hand ? (hand.kind ? handName(hand) : KINDS[0]) : p.gone ? 'Đã rời bàn' : p.away && !p.live ? 'Đang nghỉ' : s.status === 'playing' && !p.dealt ? 'Chờ ván sau'
-          : over && !p.dealt ? '' : p.did ? `${DID[p.did]}${p.bet && p.did !== 'fold' ? ` ${chips(p.bet)}` : ''}` : p.stack === 0 && !p.live ? 'Hết chip' : ''
+          : over && !p.dealt ? '' : p.did ? DID[p.did] : p.stack === 0 && !p.live ? 'Hết chip' : ''
         return (
           <li key={i} data-seat={i} className={`pod p${place}${own ? ' own' : ''}${turn ? ' turn' : ''}${won ? ' won' : ''}${(p.dealt && !p.live) || (!p.dealt && s.hand > 0) ? ' out' : ''}`}>
-            {held.length > 0 && <span className={`held${own && !p.live ? ' folded' : ''}`}>{held.map((c, k) => <PlayingCard key={`${s.hand}-${k}-${c === null}`} c={c} className={`fresh ${c === null ? '' : lie(c)}`} />)}</span>}
-            <div className="tag">
-              <strong title={p.name}>{own ? 'Bạn' : p.name}</strong>
-              <span className="stack">{chips(stack)}</span>
-              <small className={p.did && s.status === 'playing' ? `did-${p.did}` : ''}>{strip || '\u00a0'}</small>
-              {s.button === i && <i className="dealer" title="Người chia bài" aria-label="Người chia bài">D</i>}
-              {turn && <Timer ms={s.limitMs - s.elapsedMs} since={at} />}
+            {held.length > 0 && <span className={`held${own && !p.live ? ' folded' : ''}${held[0] === null ? ' down' : ''}`}>{held.map((c, k) => <PlayingCard key={`${s.hand}-${k}-${c === null}`} c={c} className={`fresh ${c === null ? '' : lie(c)}`} />)}</span>}
+            <div className="who">
+              <span className="seat"><Stool /><Face seat={i} mood={won ? 'joy' : p.gone || p.away || (p.dealt && !p.live) ? 'asleep' : 'awake'} />{turn && <Timer ms={s.limitMs - s.elapsedMs} since={at} all={s.limitMs} />}</span>
+              <div className="tag">
+                <strong title={p.name}>{own ? 'Bạn' : p.name}</strong>
+                <span className="stack">{chips(stack)}</span>
+                {s.status !== 'waiting' && <small className={p.did && s.status === 'playing' ? `did-${p.did}` : ''}>{strip || '\u00a0'}</small>}
+                {s.button === i && <i className="dealer" title="Người chia bài" aria-label="Người chia bài">D</i>}
+              </div>
             </div>
             <Bubble code={says[i]} />
           </li>
         )
       })}</ul>
+      {s.status === 'playing' && places.map((i, place) => { const p = s.seats[i]; return p && p.bet > 0 && <span key={i} className={`put p${place}`} role="img" aria-label={`${i === me ? 'Bạn' : p.name} đặt ${chips(p.bet)}`}><Chips n={p.bet} big={s.big} />{chips(p.bet)}</span> })}
       {mine && <p className="i-have"><span>Bạn có: </span><strong>{mine}</strong></p>}
     </div>
   )
