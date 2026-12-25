@@ -151,7 +151,7 @@ function Table({ s, at, watch, offline, accept, fail, latest }: { s: HorseRoom; 
     <div className="play horses">
       <div className="play-board">
         <HorseBoard show={show} plays={waiting ? s.seats.map(Boolean) : s.plays} horses={s.horses} bottom={me ?? 0} me={me} running={playing || (ended && !over)} places={places} says={says}
-          plates={SIDES.map((x): Plate | null => { const p = s.seats[x]; return p || (s.plays[x] && !waiting) ? { name: !p || p.bot ? 'Máy' : name(x), bot: p?.bot, note: p?.away ? 'Vắng, máy đi hộ' : waiting && x === me ? 'Của bạn' : undefined } : null })}
+          plates={SIDES.map((x): Plate | null => { const p = s.seats[x]; return p || (s.plays[x] && !waiting) ? { name: !p || p.bot ? 'Máy' : name(x), bot: p?.bot, note: p?.away ? 'Vắng, máy đi hộ' : undefined } : null })}
           options={options} onPick={(h) => void send((step) => moveHorse(id, step, h), s.step)} onRoll={ready && !sending ? roll : undefined} spinning={sending && s.die === null}
           clock={playing && show.idle && held && !held.bot && !held.away ? { ms: s.turnMs - s.elapsedMs, since: at } : null} inside={inside} />
         <div className="bar">

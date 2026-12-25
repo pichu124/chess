@@ -574,7 +574,8 @@ const tests = {
       sessionStorage.setItem('set', '1')
       const g = JSON.parse(localStorage.getItem('o-co:xq:bot')); g.moves = ['h2e2', 'h9g7']; localStorage.setItem('o-co:xq:bot', JSON.stringify(g))
     })
-    await page.reload(); await page.locator('.moves .mv').nth(1).waitFor(); await page.waitForTimeout(1500)
+    // The warning compares with the engine's view of the position before the move, so it needs time to form one.
+    await page.reload(); await page.locator('.moves .mv').nth(1).waitFor(); await page.waitForTimeout(5000)
     for (const m of ['e2e6', 'b2b9', 'e6e7', 'a0a2', 'a2d2', 'd2d9']) {
       if (await warned(page, m)) break
     }
