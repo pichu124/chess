@@ -10,10 +10,10 @@ const MOUTH: Record<Mood, string> = {
   happy: 'M41 41q9 9 18 0', joy: 'M39 39h22q-2 13-11 13t-11-13z', think: 'M45 45h9', oops: 'M42 47q4-6 8-2t8-2', rest: 'M46 43q4 3 8 0',
 }
 
-/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro, a card in poker. */
+/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro, a card in poker, a foal in Cá ngựa. */
 export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { mood?: Mood; rank?: number; size?: number; rival?: boolean }) {
   const { id } = useGame()
-  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro', card = id === 'poker'
+  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro', card = id === 'poker', foal = id === 'horses'
   return (
     <svg className={`buddy${rival ? ' rival' : ''}`} viewBox="0 0 100 112" width={size} height={size * 1.12} aria-hidden="true">
       {disc ? <>
@@ -25,6 +25,12 @@ export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { 
         <path className="b-line" d="M38 90v14M62 90v14M30 106h11M59 106h11" />
         <rect className="b-body" x="15" y="5" width="70" height="86" rx="12" />
         <path className="b-heart" d="M27 26c-6-5-8-7-8-10a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 3-2 5-8 10zM73 70c6 5 8 7 8 10a4 4 0 0 1-8 1 4 4 0 0 1-8-1c0-3 2-5 8-10z" />
+      </> : foal ? <>
+        <path className="b-line" d="M36 88v14M64 88v14" /><path className="b-hoof" d="M29 100h13v8H29zM58 100h13v8H58z" />
+        <path className="b-body" d="M22 30L16 4l20 12zM78 30L84 4 64 16z" /><path className="b-trim" d="M24 24L21 11l10 7zM76 24l3-13-10 7z" />
+        <rect className="b-body" x="13" y="14" width="74" height="78" rx="34" />
+        <ellipse className="b-muzzle" cx="50" cy="70" rx="24" ry="16" /><path className="b-lead" d="M42 67v3M58 67v3" />
+        <path className="b-mane" d="M50 24C38 26 34 18 37 8c4 5 7 4 9-3 3 6 6 7 10 2 0 6 3 8 7 6-1 8-6 11-13 11z" />
       </> : pencil ? <>
         <path className="b-line" d="M39 98v8M61 98v8M31 107h11M58 107h11" />
         <path className="b-wood" d="M22 40L50 3l28 37z" /><path className="b-lead" d="M41 15L50 3l9 12q-9 5-18 0z" />
@@ -40,7 +46,7 @@ export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { 
         <circle className="b-body" cx="50" cy="35" r="28" />
         <rect className="b-trim" x="28" y="58" width="44" height="10" rx="5" />
       </>}
-      <g transform={pencil ? 'translate(0 27)' : disc || brick || card ? 'translate(0 9)' : undefined}>
+      <g transform={pencil ? 'translate(0 27)' : foal ? 'translate(0 14)' : disc || brick || card ? 'translate(0 9)' : undefined}>
         <circle className="b-cheek" cx="32" cy="41" r="4.5" /><circle className="b-cheek" cx="68" cy="41" r="4.5" />
         {EYES[mood] ? <path className="b-face" d={EYES[mood]} /> : mood === 'think'
           ? <><circle className="b-eye" cx="43" cy="28" r="4" /><circle className="b-eye" cx="61" cy="28" r="4" /></>
@@ -49,7 +55,7 @@ export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { 
         {rank === 1 && <path className="b-band" d="M23 21q27-13 54 0l-1 6q-26-12-52 0z" />}
         {rank === 2 && <g className="b-glasses"><circle cx="41" cy="31" r="9" /><circle cx="59" cy="31" r="9" /></g>}
       </g>
-      {rank === 3 && <path className="b-crown" d="M31 13l-3-13 11 7L50-3l11 10 11-7-3 13z" transform={`translate(0 ${pencil ? 26 : brick ? 8 : 4})`} />}
+      {rank === 3 && <path className="b-crown" d="M31 13l-3-13 11 7L50-3l11 10 11-7-3 13z" transform={`translate(0 ${pencil ? 26 : brick ? 8 : foal ? 10 : 4})`} />}
     </svg>
   )
 }

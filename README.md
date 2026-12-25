@@ -73,6 +73,13 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - Toàn bộ luật nằm trong cơ sở dữ liệu (`supabase/migrations/20261226000000_poker.sql`): xáo và chia bài bằng nguồn ngẫu nhiên an toàn, kiểm tra từng lần cược, chia hũ chính và hũ phụ. Mỗi trình duyệt chỉ nhận hai lá của người đó; bài của người khác chỉ được gửi đi khi so bài.
 - `tests/poker.test.ts` chấm bài bằng ba chương trình viết riêng rồi so với nhau, và chơi ngẫu nhiên để chắc chip không tự sinh ra hay mất đi. Chơi lâu hơn: `POKER_SECONDS=50 npx vitest run tests/poker`.
 
+## Cá ngựa
+
+- Luật quen thuộc với một xúc xắc: gieo 1 hoặc 6 thì ra chuồng và được gieo thêm, không nhảy qua ngựa nào, dừng đúng ô thì đá, đứng đúng cửa rồi mới lên bậc. Chọn 2, 3 hoặc 4 ngựa mỗi người; ván đủ 4 ngựa cho 4 người cần khoảng 800 lần gieo.
+- Chơi chung một máy (người và máy tùy ý ở bốn chuồng), hoặc mở phòng cho bạn bè. Trong phòng, máy chủ gieo xúc xắc và giữ luật (`supabase/migrations/20261227000000_horses.sql`), đi hộ máy và người hết giờ. Ai rời ván thì máy thay, người khác vào thay máy được.
+- `src/lib/horses.ts` là luật ở phía trình duyệt; `tests/horses.test.ts` chơi trọn nhiều ván trên máy chủ và so từng lượt với luật này, kể cả cách máy chọn ngựa.
+- Hình ngựa do Gemini phác, chỉnh lại bằng tay.
+
 ## Bài học khai cuộc và cờ tàn
 
 Nội dung nằm trong `src/lib/courses.ts`, do app tự soạn. Mỗi nước khai cuộc và mỗi thế cờ tàn đều được máy kiểm: `npm run build`, rồi `node scripts/lessons/check.mjs chess` hoặc `xiangqi`.

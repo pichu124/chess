@@ -4,15 +4,18 @@ import { SportMenu } from './components/SportMenu'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { prepareIsolation } from './lib/fairy'
 import { isFourId } from './lib/online4'
+import { isHorseId } from './lib/onlineHorses'
 import { isPokerId } from './lib/poker'
 import { replaceWith, splitSport, useRoute } from './lib/route'
-import { type Game, GAMES, SPORTS, SportProvider } from './lib/sport'
+import { type Game, GAMES, SPORTS, SportProvider, isSport } from './lib/sport'
 import { store } from './lib/store'
 import { AnalysisPage } from './pages/Analysis'
 import { FourBot } from './pages/Four'
 import { FourReplay } from './pages/FourReplay'
 import { FourFriends, FourRoomPage } from './pages/FourRoom'
 import { Home } from './pages/Home'
+import { HorseFriends, HorseRoomPage } from './pages/HorseRoom'
+import { HorseGuide, HorseHome, HorsePlay, HorseProfile } from './pages/Horses'
 import { Learn } from './pages/Learn'
 import { Friends, Room } from './pages/Online'
 import { OwnTrain } from './pages/Own'
@@ -25,7 +28,8 @@ import { PuzzleHub, PuzzleTrain, Rush } from './pages/Puzzles'
 
 const NAV: [string, string][] = [['the-co', 'Thế cờ'], ['dau-may', 'Đấu máy'], ['ban-be', 'Bạn bè'], ['phan-tich', 'Phân tích'], ['ho-so', 'Hồ sơ']]
 const POKER_NAV: [string, string][] = [['ban-be', 'Bạn bè'], ['huong-dan', 'Hướng dẫn'], ['ho-so', 'Hồ sơ']]
-const navOf = (game: Game) => (game.id === 'poker' ? POKER_NAV : NAV)
+const HORSE_NAV: [string, string][] = [['dau-may', 'Chơi luôn'], ...POKER_NAV]
+const navOf = (game: Game) => (game.id === 'poker' ? POKER_NAV : game.id === 'horses' ? HORSE_NAV : NAV)
 const SECTION: Record<string, string> = { 'bai-hoc': 'the-co', 'tinh-gio': 'the-co', phong: 'ban-be' }
 
 /** Pages that run the xiangqi engine need preparing, with one quick reload the first time. */
@@ -45,7 +49,7 @@ function usePrepared(needed: boolean) {
 const remembered = GAMES.find((s) => s.id === store.get().sport)
 if (typeof window !== 'undefined' && !window.location.hash && remembered?.path) window.history.replaceState(null, '', `#${remembered.path}`)
 
-/** The room of another game under a poker address: that page finds the right game itself. */
+/** The room of another game under an address of poker or Cá ngựa: that page finds the right game itself. */
 function Elsewhere({ to }: { to: string }) {
   useEffect(() => replaceWith(to), [to])
   return null
@@ -60,7 +64,7 @@ export function App() {
   const prepared = usePrepared(id === 'xiangqi' && (section === 'dau-may' || section === 'phan-tich' || a === 'bai-hoc' || (section === 'the-co' && b === 'van-cua-ban')))
   useEffect(() => {
     window.scrollTo(0, 0)
-    document.title = `${section === 'hoc-choi' ? 'Học chơi' : nav.find(([n]) => n === section)?.[1] ?? (id === 'poker' ? 'Chơi với bạn bè' : 'Chơi cờ mỗi ngày')} | ${sport.name} | Ô Cờ`
+    document.title = `${section === 'hoc-choi' ? 'Học chơi' : nav.find(([n]) => n === section)?.[1] ?? (id === 'poker' ? 'Chơi với bạn bè' : id === 'horses' ? 'Gieo xúc xắc, đá ngựa' : 'Chơi cờ mỗi ngày')} | ${sport.name} | Ô Cờ`
   }, [raw, section, sport])
   useEffect(() => {
     document.documentElement.dataset.sport = sport.id
@@ -70,16 +74,24 @@ export function App() {
     store.update(() => ({ sport: s.id }))
     // Stay on the same kind of page, except where the address belongs to one game.
     const exists = navOf(s).some(([n]) => n === section)
-    const keep = !a || !exists ? '/' : a === 'bai-hoc' ? '/the-co' : a === 'phong' ? '/ban-be' : a === 'phan-tich' ? '/phan-tich' : s.id === 'poker' ? `/${section}` : `/${parts.join('/')}`
+    const keep = !a || !exists ? '/' : a === 'bai-hoc' ? '/the-co' : a === 'phong' ? '/ban-be' : a === 'phan-tich' ? '/phan-tich' : !isSport(s) ? `/${section}` : `/${parts.join('/')}`
     window.location.hash = s.path && keep === '/' ? s.path : s.path + keep
   }
 
-  let page = sport.id === 'poker' ? <PokerHome /> : <Home />
-  if (sport.id === 'poker') {
+  let page = sport.id === 'poker' ? <PokerHome /> : sport.id === 'horses' ? <HorseHome /> : <Home />
+  const room = b?.toLowerCase() ?? ''
+  if (a === 'phong' && isPokerId(room)) page = <PokerRoomPage id={room} watch={watch} />
+  else if (a === 'phong' && isHorseId(room)) page = <HorseRoomPage id={room} watch={watch} />
+  else if (a === 'phong' && b && !isSport(sport)) page = <Elsewhere to={`/phong/${parts.slice(1).join('/')}`} />
+  else if (sport.id === 'horses') {
+    if (a === 'dau-may') page = <HorsePlay />
+    else if (a === 'ban-be') page = <HorseFriends />
+    else if (a === 'huong-dan') page = <HorseGuide />
+    else if (a === 'ho-so') page = <HorseProfile />
+  } else if (sport.id === 'poker') {
     if (a === 'ban-be') page = <PokerFriends />
     else if (a === 'huong-dan') page = <PokerGuide />
     else if (a === 'ho-so') page = <PokerProfile />
-    else if (a === 'phong' && b) page = isPokerId(b.toLowerCase()) ? <PokerRoomPage id={b.toLowerCase()} watch={watch} /> : <Elsewhere to={`/phong/${parts.slice(1).join('/')}`} />
   } else if (a === 'the-co') {
     if (b === 'luyen') page = <PuzzleTrain mode="train" theme={query.get('chu-de') ?? undefined} />
     else if (b === 'moi-ngay') page = <PuzzleTrain mode="daily" />
@@ -92,7 +104,7 @@ export function App() {
   else if (a === 'bai-hoc' && COURSES[sport.id]) page = <LessonPage id={b} />
   else if ('lesson' in sport && sport.lesson && a === 'hoc-choi') page = <Learn />
   else if (a === 'ban-be') page = sport.id === 'walls' && b === '4' ? <FourFriends /> : <Friends />
-  else if (a === 'phong' && b) page = isPokerId(b.toLowerCase()) ? <PokerRoomPage id={b.toLowerCase()} watch={watch} /> : isFourId(b.toLowerCase()) ? <FourRoomPage id={b.toLowerCase()} watch={watch} /> : <Room id={b.toLowerCase()} watch={watch} />
+  else if (a === 'phong' && b) page = isFourId(room) ? <FourRoomPage id={room} watch={watch} /> : <Room id={room} watch={watch} />
   else if (a === 'ho-so') page = sport.id === 'walls' && b === '4' && c ? <FourReplay id={c} /> : <Profile />
 
   return (

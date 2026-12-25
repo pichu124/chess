@@ -8,11 +8,12 @@ import { type Color, opposite, winFor } from '../lib/game'
 import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legalPrefix, onlineReady, roomAction, roomLink, roomState, sayIn, sendMove, watchPath } from '../lib/online'
 import { friendsOf, tally } from '../lib/friends'
 import { codeIn, isFourId } from '../lib/online4'
+import { isHorseId } from '../lib/onlineHorses'
 import { isPokerId } from '../lib/poker'
-import { POKER_PATH, WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
+import { HORSE_PATH, POKER_PATH, WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
 import type { Rules } from '../lib/rules'
 import { play } from '../lib/sound'
-import { SPORTS, reasonText, titleOf, useGame, useNav, useSport } from '../lib/sport'
+import { SPORTS, isSport, reasonText, titleOf, useGame, useNav, useSport } from '../lib/sport'
 import { store as settings, useEveryGame, useSettings } from '../lib/store'
 import { TIME_CONTROLS } from '../lib/text'
 import { useSync } from '../lib/useSync'
@@ -63,7 +64,7 @@ export function FriendsPage({ children }: { children: ReactNode }) {
   const enter = () => {
     const id = codeIn(code)
     if (!id) return setWrong(true)
-    goTo(`${isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (game.id === 'poker' ? SPORTS.chess : game)).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
+    goTo(`${isHorseId(id) ? HORSE_PATH : isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (isSport(game) ? game : SPORTS.chess)).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
   }
   return (
     <div className="page narrow setup">
@@ -74,7 +75,7 @@ export function FriendsPage({ children }: { children: ReactNode }) {
         <button className="btn" disabled={!code.trim()}>Vào phòng</button>
       </form>
       {wrong && <p className="notice bad" role="alert">Mã phòng gồm 8 hoặc 9 chữ và số.</p>}
-      {game.id !== 'poker' && <Friendships limit={3} />}
+      {isSport(game) && <Friendships limit={3} />}
     </div>
   )
 }

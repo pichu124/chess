@@ -11,7 +11,7 @@ import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { CARO_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, POKER_PATH } from './route'
+import { CARO_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, HORSE_PATH, POKER_PATH } from './route'
 import { type Pos, type Rules, caroRules, chessRules, wallsRules, xiangqiRules } from './rules'
 import { type AppState, type Store, caroStore, store, useStoreOf, wallsStore, xqStore } from './store'
 import { CARO_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
@@ -47,7 +47,7 @@ export interface Study {
 
 /** What the frame around the pages needs to know of any game. */
 export interface Game {
-  id: Rules['id'] | 'poker'
+  id: Rules['id'] | 'poker' | 'horses'
   name: string
   /** The name inside a sentence. */
   called: string
@@ -213,15 +213,18 @@ export const CARO: Sport = {
 export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS, caro: CARO }
 /** Poker has no board, machine or puzzles: only pages of its own. */
 const POKER: Game = { id: 'poker', name: 'Poker', called: 'poker', path: POKER_PATH }
-export const GAMES: Game[] = [...Object.values(SPORTS), POKER]
+/** Four sides and a die, so nothing made for two players fits it either. */
+const HORSES: Game = { id: 'horses', name: 'Cá ngựa', called: 'cá ngựa', path: HORSE_PATH }
+export const GAMES: Game[] = [...Object.values(SPORTS), HORSES, POKER]
+export const isSport = (game: Game): game is Sport => 'rules' in game
 const Context = createContext<Game>(CHESS)
 export const SportProvider = Context.Provider
 export const useGame = () => useContext(Context)
 /** For the pages of a board game. */
 export function useSport(): Sport {
   const game = useGame()
-  if (game.id === 'poker') throw new Error('This page needs a board game')
-  return SPORTS[game.id]
+  if (!isSport(game)) throw new Error('This page needs a board game')
+  return game
 }
 
 export const useStudy = () => useSport().study

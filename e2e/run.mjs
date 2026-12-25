@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { Race, chooseStep, turnOf } from '../src/lib/horses.ts'
 import { startFake } from './fake-supabase.mjs'
 
 const { chromium } = createRequire('/')('playwright')
@@ -850,6 +851,77 @@ const tests = {
     // The game shown last opens again, and a room of another game under this address still finds its way.
     await page.goto(`${base}#/poker/ban-be`); await saw(page, 'Mở bàn poker'); await page.goto('about:blank'); await page.goto(base); await saw(page, 'Poker với bạn bè')
     await page.goto(`${base}#/poker/phong/abcd2345`); await saw(page, 'Không vào được phòng'); await page.goto(`${base}#/phong/5abcd2345`); await saw(page, 'Không vào được bàn'); assert.match(page.url(), /#\/poker\/phong\/5abcd2345$/)
+    return page
+  },
+  async 'horses: a game on one screen'() {
+    // A whole game played out beforehand, up to the roll that wins it for the person.
+    const kinds = ['me', 'bot', 'me', 'off'], plays = kinds.map((k) => k !== 'off'), rolls = (n) => ((n * 7919 + (n >> 3) * 31 + 17) % 97) % 6 + 1
+    let turns, last, at
+    for (let seed = 1; ; seed += 1000) {
+      const race = new Race(plays, 2, 0); turns = []
+      for (let n = seed; race.winner === null; n++) { const die = rolls(n); last = [die, chooseStep(race, die, race.side === 0 ? 2 : 1)]; at = race.steps(die).findIndex((x) => x.horse === last[1]?.horse); race.play(turnOf(...last)); turns.push(turnOf(...last)) }
+      if (race.winner === 0) break
+    }
+    const page = await open({ viewport: { width: 390, height: 760 }, hasTouch: true })
+    await page.goto(`${base}#/ca-ngua`); await saw(page, 'Chưa biết chơi'); await shot(page, 'horses-home'); await page.getByRole('link', { name: 'Chơi ngay' }).click()
+    await saw(page, 'Ai cưỡi ngựa nào?'); const seat = (n) => page.locator('.riders li').nth(n)
+    for (const n of [1, 2, 3]) await seat(n).getByRole('button', { name: 'Trống' }).click()
+    assert.equal(await page.getByRole('button', { name: 'Bắt đầu ván' }).isDisabled(), true)
+    await seat(1).getByRole('button', { name: 'Máy' }).click(); await shot(page, 'horses-setup'); assert.equal(await wide(page), false)
+    await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    // The person rolls and the machine answers, however the die falls.
+    for (let i = 0, mine = 0; mine < 3 && i < 60; i++) {
+      const can = page.locator('.steed.can'), roll = page.locator('.btn.roll:enabled')
+      if (await can.count()) await can.first().click({ force: true, timeout: 800 }).catch(() => {})
+      else if (await roll.count()) { await roll.click({ timeout: 800 }).then(() => mine++, () => {}) } else await page.waitForTimeout(150)
+    }
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('o-co:horses:here')))
+    assert.ok(saved.turns.length >= 3, 'the game goes on'); await page.reload(); await page.locator('.race').waitFor()
+    assert.ok((await page.evaluate(() => JSON.parse(localStorage.getItem('o-co:horses:here')).turns.length)) >= saved.turns.length, 'and is still there after a reload')
+    await page.evaluate((g) => localStorage.setItem('o-co:horses:here', JSON.stringify(g)), { id: 'end', kinds, horses: 2, level: 1, first: 0, turns: turns.slice(0, -1), die: last[0] })
+    await page.goto('about:blank'); await page.goto(`${base}#/ca-ngua/dau-may`); await saw(page, `Đỏ được ${last[0]}.`); await shot(page, 'horses-choose')
+    await page.locator('.steed.can').nth(at).click({ force: true })
+    await saw(page, 'Đỏ về nhất'); await shot(page, 'horses-end'); assert.equal(await page.locator('.steed.won').count(), 2)
+    await page.goto(`${base}#/ca-ngua/ho-so`); await saw(page, 'Đỏ về nhất'); await page.goto(`${base}#/ca-ngua/huong-dan`); await saw(page, 'Đá ngựa'); assert.equal(await wide(page), false)
+    return page
+  },
+  async 'horses: friends in one room'() {
+    const a = await open({ viewport: { width: 375, height: 667 }, hasTouch: true }), b = await open(), w = await open()
+    await a.goto(`${base}#/ca-ngua/ban-be`); await a.getByRole('button', { name: 'Mở phòng' }).click(); await a.locator('.race').waitFor()
+    const id = /phong\/(6[a-z0-9]{8})/.exec(a.url())[1], url = `${base}#/ca-ngua/phong/${id}`
+    // Choosing a stable asks for a name first, then the board turns so that it lies nearest.
+    await a.getByRole('button', { name: 'Ngồi chuồng xanh lá' }).click(); await a.getByLabel('Tên của bạn').fill('An'); await a.getByRole('button', { name: 'Ngồi vào chuồng' }).click()
+    await a.getByRole('button', { name: 'Thêm máy vàng' }).click(); await a.locator('.plate.s1:not(.vacant)').waitFor(); await shot(a, 'horses-room')
+    await b.goto(`${base}#/phong/${id}`); await saw(b, 'An mời bạn chơi cá ngựa'); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Ngồi chuồng đỏ' }).click()
+    await a.locator('.plate.s0').getByText('Bình').waitFor(); await w.goto(`${url}/xem`); await saw(w, 'ván sẽ tự hiện ra'); assert.equal(await w.locator('.inside').count(), 0)
+    await a.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await b.locator('.steed').first().waitFor()
+    // Whoever's turn it is, the machine plays by itself and the people roll: the game reaches a few turns.
+    const length = async () => (await a.evaluate(() => document.querySelectorAll('.steed').length)) && Number(await fake.count(id))
+    for (let i = 0; i < 80 && (await length()) < 6; i++) for (const p of [a, b]) {
+      if (await p.locator('.steed.can').count()) await p.locator('.steed.can').first().click({ force: true, timeout: 600 }).catch(() => {})
+      else if (await p.locator('.btn.roll:enabled').count()) await p.locator('.btn.roll:enabled').click({ timeout: 600 }).catch(() => {})
+      else await p.waitForTimeout(80)
+    }
+    assert.ok((await length()) >= 6); await shot(b, 'horses-play')
+    // All three screens come to rest on the same board.
+    const where = (p) => p.evaluate(() => [...document.querySelectorAll('[data-horse]')].map((h) => `${h.dataset.horse}:${h.dataset.at}`).sort().join())
+    let same = false; for (let i = 0; i < 60 && !same; i++) { const [x, y, z] = await Promise.all([a, b, w].map(where)); same = x.length > 20 && x === y && y === z; if (!same) await a.waitForTimeout(150) }
+    assert.ok(same, 'the same horses in the same places')
+    await a.getByRole('button', { name: 'Nói một câu' }).click(); await a.getByRole('button', { name: 'Hay quá!' }).click(); await b.locator('.plate.s2 .bubble').getByText('Hay quá!').waitFor()
+    // Bình leaves: a machine takes the horses, and the watcher's link still gives no way in.
+    await b.getByRole('button', { name: 'Rời phòng' }).click(); await b.getByRole('button', { name: 'Chắc chắn rời phòng?' }).click(); await b.getByRole('button', { name: 'Vào chơi thay máy' }).waitFor(); assert.equal(await w.getByRole('button', { name: 'Vào chơi thay máy' }).count(), 0)
+    await b.getByRole('button', { name: 'Vào chơi thay máy' }).click(); await b.getByRole('button', { name: 'Rời phòng' }).waitFor()
+    for (const p of [a, b, w]) assert.equal(await wide(p), false)
+    assert.deepEqual([...b.problems, ...w.problems], [])
+    return a
+  },
+  async 'horses: small screens and the way between rooms'() {
+    const page = await open({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
+    for (const path of ['', '/dau-may', '/ban-be', '/huong-dan', '/ho-so', '/the-co']) { await page.goto(`${base}#/ca-ngua${path}`); await page.locator('h1').waitFor(); assert.equal(await wide(page), false, path) }
+    await page.goto(`${base}#/phong/6abcd2345`); await saw(page, 'Không vào được phòng'); assert.match(page.url(), /#\/ca-ngua\/phong\/6abcd2345$/)
+    await page.goto(`${base}#/ca-ngua/phong/5abcd2345`); await saw(page, 'Không vào được bàn'); await page.goto(`${base}#/ca-ngua/phong/abcd2345`); await page.waitForURL(/#\/phong\/abcd2345$/)
+    await page.goto(`${base}#/ca-ngua/ban-be`); await page.getByLabel('Có mã phòng hoặc link').fill('6abcd2345'); await page.getByRole('button', { name: 'Vào phòng' }).click(); await page.waitForURL(/ca-ngua\/phong\/6abcd2345$/)
     return page
   },
 }

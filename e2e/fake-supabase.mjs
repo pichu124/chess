@@ -32,5 +32,7 @@ export async function startFake(port) {
   await new Promise((r) => server.listen(port, r))
   /** Changes the database as its owner, to move time or set up a position. */
   const admin = (sql, args) => db.transaction(async (tx) => { await tx.query('reset role'); await tx.query(sql, args); await tx.query('set role anon') })
-  return { state, admin, close: () => server.close() }
+  /** How many rolls a room of Cá ngựa has seen. */
+  const count = (id) => db.transaction(async (tx) => { await tx.query('reset role'); const { rows } = await tx.query('select cardinality(turns) as n from private.horse_rooms where id = $1', [id]); await tx.query('set role anon'); return rows[0].n })
+  return { state, admin, count, close: () => server.close() }
 }

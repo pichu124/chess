@@ -1,4 +1,4 @@
-/* Five worlds: chess is celadon and teal, xiangqi is lotus pink and lacquer red, Vượt Tường is a brick-walled garden under a blue sky, caro is a school notebook in purple ink, poker is a green table in a warm room. */
+/* Six worlds: chess is celadon and teal, xiangqi is lotus pink and lacquer red, Vượt Tường is a brick-walled garden under a blue sky, caro is a school notebook in purple ink, poker is a green table in a warm room, Cá ngựa is a highland race day: meadow, indigo cloth and woven bands. */
 :root {
   color-scheme: light dark;
   --bg: #d9ede6; --surface: #ffffff; --soft: #eef7f3; --ink: #10393d; --muted: #47676a; --line: #bcd8ce;
@@ -31,6 +31,11 @@
   --accent: #1f5fa8; --accent-deep: #164679; --link: #1c579b; --tint: #b9daf5; --tile: #e0eefa;
   --body-line: #12304f; --door-a: #c4532f; --door-c: #a9d48a;
 }
+:root[data-sport='horses'] {
+  --bg: #e1efc6; --soft: #f3f8e6; --ink: #232a4d; --muted: #555d78; --line: #c6d8a2;
+  --accent: #31408f; --accent-deep: #212c68; --link: #2f3f93; --tint: #cfe3a6; --tile: #e9f3d4;
+  --body-line: #232a4d; --door-a: #31408f; --door-c: #f2b21b;
+}
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0d2528; --surface: #15363a; --soft: #1b4146; --ink: #e9f5f1; --muted: #a4c4c1; --line: #2d575b;
@@ -48,6 +53,10 @@
   :root[data-sport='poker'] {
     --bg: #26150b; --surface: #3d2415; --soft: #4b2e1c; --ink: #fdf0e3; --muted: #dcb999; --line: #6b452c;
     --accent: #b9561c; --accent-deep: #7b340b; --link: #ffbe85; --tint: #633c22; --tile: #553420; --body-line: #221107;
+  }
+  :root[data-sport='horses'] {
+    --bg: #141a10; --surface: #252d1f; --soft: #2f3927; --ink: #f1f6e6; --muted: #b9c6a2; --line: #4a583a;
+    --accent: #5263c4; --accent-deep: #303c85; --link: #b3c0ff; --tint: #41502f; --tile: #364329; --body-line: #0f150b;
   }
   :root[data-sport='walls'] {
     --bg: #0e2135; --surface: #17324d; --soft: #1e3f60; --ink: #eaf3fc; --muted: #a9c3dc; --line: #315578;
@@ -67,6 +76,12 @@ button, input, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--sun-deep); outline-offset: 2px; }
 .quiet { color: var(--muted); font-size: .92rem; }
 .preparing { text-align: center; padding: 4rem 1rem; color: var(--muted); }
+
+/* The four sides of Cá ngựa: coat, shade, belly, mane; then the colour of their stable. */
+.h0, .s0 { --h: #e8505a; --hd: #b92e3f; --hl: #ffdccf; --m: #5c1420; --c: #d8344a; --cd: #a92237; }
+.h1, .s1 { --h: #f8c545; --hd: #cf8f12; --hl: #fff3cc; --m: #7a4a08; --c: #eba91a; --cd: #b67a06; }
+.h2, .s2 { --h: #55bf77; --hd: #2c8a4c; --hl: #e0f7dc; --m: #14502c; --c: #36995a; --cd: #1f7040; }
+.h3, .s3 { --h: #58a7ec; --hd: #2a6fb8; --hl: #dfefff; --m: #123f75; --c: #2c7fc9; --cd: #1b5a96; }
 
 /* Shell */
 .top { display: flex; align-items: center; gap: 1.5rem; padding: .8rem clamp(1rem, 3vw, 2.5rem); }
@@ -540,4 +555,47 @@ b.up { color: var(--jade); } b.down { color: var(--brick); } .past li { display:
 @keyframes brick-v { 0% { transform: translateX(-7px); opacity: 0; } 80% { transform: none; opacity: 1; } 90% { transform: translateX(-.5px); } }
 @keyframes shake-wall { 20%, 60% { transform: translateX(-1px); } 40%, 80% { transform: translateX(1px); } }
 @keyframes cheer { 25%, 70% { transform: translateY(-34%) scale(.97, 1.05); } 48%, 92% { transform: scale(1.07, .92); } }
+
+/* Cá ngựa */
+.horse { display: block; overflow: visible; }
+.play.horses { --size: min(100%, calc(100dvh - 17.5rem)); } .play.horses .play-board { gap: .55rem; }
+.track { display: grid; gap: .45rem; } .plates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; }
+.plate { position: relative; display: flex; align-items: center; gap: .5rem; min-width: 0; min-height: 3.1rem; padding: .25rem .7rem .25rem .35rem; border-radius: 16px; background: var(--surface); border: 2.5px solid transparent; transition: border-color .2s, box-shadow .2s; }
+.plate .horse { width: 2.3rem; height: 2.76rem; flex: none; margin-top: -.5rem; } .plate > div { display: grid; min-width: 0; flex: 1; line-height: 1.2; } .plate strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plate small { display: flex; align-items: center; gap: .25rem; min-height: 1.05rem; color: var(--muted); font-size: .84rem; white-space: nowrap; overflow: hidden; } .plate small i { width: .62rem; height: .62rem; border-radius: 50%; border: 2px solid var(--c); } .plate small .out { background: linear-gradient(90deg, var(--c) 50%, transparent 50%); } .plate small .in { background: var(--c); }
+.plate.right { flex-direction: row-reverse; text-align: right; padding: .25rem .35rem .25rem .7rem; } .plate.right .horse { transform: scaleX(-1); } .plate.right small { justify-content: flex-end; }
+.plate.active { border-color: var(--c); box-shadow: 0 4px 0 var(--cd); } .plate.vacant { background: transparent; border: 2.5px dashed var(--line); } .plate.vacant .horse { opacity: .3; } .plate.vacant strong { color: var(--muted); font-weight: 400; }
+.plate .left { flex: none; min-width: 2.1rem; padding: .1rem .3rem; border-radius: 10px; background: var(--soft); font: 700 1.15rem/1.4 var(--display); text-align: center; font-variant-numeric: tabular-nums; } .plate .left.low { background: var(--brick); color: #fff; }
+.plate .say-spot { inset: 0 .3rem 0 2.8rem; } .plate.right .say-spot { inset: 0 2.8rem 0 .3rem; justify-content: flex-end; } .plate .bubble { padding: .25rem .6rem; font-size: .92rem; } .plate .bubble .buddy { width: 32px; height: 36px; }
+.race { position: relative; aspect-ratio: 1; container-type: inline-size; border-radius: 5%; box-shadow: 0 .35rem 0 #191d45, 0 .9rem 1.6rem rgba(20, 26, 60, .28); user-select: none; }
+.field-map { position: absolute; inset: 0; width: 100%; height: 100%; } .field-map .edge { fill: #20254f; } .field-map .indigo { fill: #333a80; }
+.w1 { fill: #20254f; } .w2 { fill: #d8344a; } .w3 { fill: #f2b21b; } .w4 { fill: #f6ead0; }
+.stable .wall { fill: var(--c); } .stable .weave { fill: none; stroke: #fff3d9; stroke-width: 1.5; stroke-dasharray: 2.2 1.7; } .stable .hayloft { fill: #f8e6b8; } .hay { fill: none; stroke: #dcb968; stroke-width: .7; stroke-linecap: round; } .stable.shut { filter: saturate(.45) brightness(.72); }
+.spot .under { fill: #20254f; opacity: .55; } .spot .stone { fill: #fdf4e0; } .spot.start .stone { fill: var(--c); } .spot.gate .stone { fill: #fdf4e0; stroke: var(--c); stroke-width: 1.5; } .shoe { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; } .arch { fill: var(--c); }
+.ladder rect { fill: var(--c); } .ladder text { fill: #fff; font: 700 6px var(--display); } .ladder.s1 text { fill: #4a2c02; } .petal { fill: var(--c); stroke: #fff3d9; stroke-width: .5; } .heart { fill: #fff3d9; }
+.herd { position: absolute; inset: 0; }
+.steed, .die-spot { position: absolute; left: 0; top: 0; transform: translate(calc(var(--x) * 1cqw - 50%), calc(var(--y) * 1cqw - 72%)); }
+.steed { width: 8.6cqw; padding: 0; border: 0; background: none; transition: transform .42s cubic-bezier(.4, 0, .3, 1); pointer-events: none; } .steed.walking { transition: transform .13s linear; }
+.steed .body { display: block; transform-origin: 50% 92%; } .steed .horse { width: 100%; height: auto; transform-origin: 50% 92%; } .steed .left .horse { transform: scaleX(-1); }
+.steed.walking .body { animation: race-hop .15s ease-out; } @keyframes race-hop { 40% { transform: translateY(-22%) scale(1.05, .98); } 100% { transform: none; } }
+.steed.kicking .body { animation: race-buck .5s ease-out; } @keyframes race-buck { 0% { transform: translateY(-30%); } 35% { transform: translateY(2%) rotate(-20deg); } 60% { transform: rotate(9deg); } 100% { transform: none; } }
+.steed.flung { transition: transform .8s cubic-bezier(.25, .7, .4, 1); } .steed.flung .body { animation: race-flung .8s ease-in-out; transform-origin: 50% 55%; } @keyframes race-flung { 45% { transform: translateY(-130%) rotate(-400deg) scale(1.35); } 100% { transform: rotate(-720deg); } }
+.steed.can { pointer-events: auto; cursor: pointer; filter: drop-shadow(0 0 .7cqw #fff) drop-shadow(0 0 .5cqw #fff); } .steed.can .body { animation: race-ready .7s ease-in-out infinite alternate; } @keyframes race-ready { to { transform: translateY(-14%); } } .steed.can::after { content: ''; position: absolute; inset: -6% -14%; } .steed:focus-visible { outline: 3px solid #fff; outline-offset: 1px; border-radius: 10px; }
+.steed.won .body { animation: race-ready .4s ease-in-out infinite alternate; } .steed.won:nth-child(even) .body { animation-delay: .2s; }
+.goal { position: absolute; width: 5.6cqw; height: 5.6cqw; margin: -2.8cqw 0 0 -2.8cqw; border-radius: 50%; border: .75cqw dashed var(--cd); background: color-mix(in srgb, var(--h) 45%, transparent); }
+.puff { position: absolute; z-index: 390; } .puff i { position: absolute; width: 1.8cqw; height: 1.8cqw; margin: -.9cqw; border-radius: 50%; background: #fff3d9; transform: rotate(var(--a)) translateX(6cqw) scale(0); animation: race-puff .5s ease-out; } @keyframes race-puff { from { transform: rotate(var(--a)) translateX(1cqw) scale(1.2); } }
+.die-spot { --die: 8.4cqw; z-index: 200; transform: translate(calc(var(--x) * 1cqw - 50%), calc(var(--y) * 1cqw - 50%)); transition: transform .35s ease; pointer-events: none; }
+.die { display: block; width: var(--die); height: var(--die); perspective: 60cqw; } .cube { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .68s cubic-bezier(.2, .7, .3, 1); }
+.die .side { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 13%; border-radius: 18%; background: #fffaf0; box-shadow: inset 0 0 calc(var(--die) * .13) rgba(70, 48, 20, .38); backface-visibility: hidden; } .die .side i { place-self: center; } .die .pip { width: 82%; height: 82%; border-radius: 50%; background: #232a4d; } .die .f1 .pip, .die .f4 .pip { background: #d0243a; } .die .f1 .pip { width: 145%; height: 145%; margin: -23%; }
+.die.spinning .cube { animation: race-spin .7s linear infinite; } @keyframes race-spin { to { transform: rotateX(720deg) rotateY(360deg); } }
+.throw { display: block; padding: 2.2cqw; margin: -2.2cqw; border: 0; border-radius: 28%; background: color-mix(in srgb, var(--c) 30%, transparent); box-shadow: 0 0 0 .8cqw var(--c); pointer-events: auto; cursor: pointer; animation: race-beckon .8s ease-in-out infinite alternate; } @keyframes race-beckon { to { transform: scale(1.09); } }
+.inside { position: absolute; z-index: 210; display: grid; gap: .35rem; width: 27cqw; transform: translate(-50%, -50%); } .inside .btn { min-height: 2.5rem; padding: .2rem .3rem; font-size: clamp(.82rem, 4cqw, 1rem); border-radius: 12px; } .inside .sit-here { min-height: 3.2rem; background: #fff; color: #232a4d; } .inside [aria-pressed=true] { outline: 4px solid var(--sun); }
+.btn.roll { background: var(--c); color: #fff; border-color: var(--c); box-shadow: 0 4px 0 var(--cd); min-width: 14rem; } .btn.roll.s1 { color: #3a2300; }
+.play.horses .bar { min-height: 4rem; } .play.horses .bar:empty { display: none; } .play.horses .play-side section { display: grid; gap: .5rem; } .play.horses .play-side h2 { font-size: 1.25rem; } .howto ul, .tips { margin: 0; padding-left: 1.2rem; display: grid; gap: .4rem; }
+.podium { list-style: none; margin: 0; padding: 0; } .riders { list-style: none; display: grid; gap: .6rem; width: 100%; margin: 0; padding: 0; } .riders li { display: flex; align-items: center; gap: .8rem; padding: .7rem .8rem; border-radius: 18px; background: var(--surface); } .riders .horse { width: 3.4rem; height: 4rem; flex: none; } .riders .off .horse { opacity: .3; } .riders .choice { flex: 1; min-width: 0; } .riders .choice > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; } .riders .choice button { padding-inline: .2rem; }
+.horse-home { justify-items: center; text-align: center; max-width: 42rem; padding-top: 1rem; } .horse-home .row { justify-content: center; }
+.lineup { --die: 3.6rem; display: flex; align-items: flex-end; justify-content: center; margin: 1.4rem 0 1.2rem; } .lineup .horse { width: clamp(4rem, 17vw, 7rem); height: auto; margin-inline: -.5rem; animation: race-ready .45s ease-in-out 6 alternate; } .lineup .horse:nth-child(even) { animation-delay: .2s; } .lineup .die { margin: 0 0 .6rem 1.4rem; perspective: 30rem; } .lineup .cube { transform: rotateX(-20deg) rotateY(145deg) !important; }
+[data-sport='horses'] .buddy .b-body { fill: #f08a4b; } [data-sport='horses'] .buddy .b-trim { fill: #ffd6bd; } [data-sport='horses'] .buddy .b-muzzle { fill: #ffe3cf; } .b-mane { fill: #6b2f12; stroke: var(--body-line); stroke-width: 3; stroke-linejoin: round; } .b-hoof { fill: #6b2f12; } .b-muzzle { stroke: none; }
+.ho-icon .horse { width: 100%; height: 100%; }
+@media (max-width: 860px) { .play.horses { --size: min(100%, calc(100dvh - 21.8rem)); } .play.horses .play-board { min-width: min(100%, 19rem); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; } .burst { display: none; } }

@@ -1,0 +1,189 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Buddy } from '../components/Buddy'
+import { HorseBoard, type Plate } from '../components/HorseBoard'
+import { Talk, useTalk } from '../components/Talk'
+import { Choice, ConfirmButton } from '../components/bits'
+import { RACE_LEVELS, Race, SIDES, SIDE_NAMES, type Side, replayRace } from '../lib/horses'
+import { RoomError, onlineReady, sayIn } from '../lib/online'
+import { type HorseRoom, createHorses, horseState, joinHorses, leaveHorses, moveHorse, rollHorses, seatBot, startHorses, tickHorses } from '../lib/onlineHorses'
+import { HORSE_PATH, replaceWith } from '../lib/route'
+import { play } from '../lib/sound'
+import { useGame, useNav } from '../lib/sport'
+import { horseStore, store as settings } from '../lib/store'
+import { useRace } from '../lib/useRace'
+import { useSync } from '../lib/useSync'
+import { Finish, HowTo, LENGTHS, Prompt } from './Horses'
+import { FriendsPage, Invite, NameField, WatchLink, message } from './Online'
+
+export function HorseFriends() {
+  const { go } = useNav()
+  const [horses, setHorses] = useState(2)
+  const [turn, setTurn] = useState(30)
+  const [level, setLevel] = useState(1)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const create = async () => {
+    setBusy(true); setError('')
+    try { go(`/phong/${(await createHorses(turn, level, horses)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
+  }
+  return (
+    <FriendsPage>
+      <h1>Mở phòng cá ngựa</h1>
+      <p>Cho 2 đến 4 người, không cần tài khoản. Vào bàn rồi chọn chuồng, thiếu người thì thêm máy.</p>
+      <Choice label="Số ngựa mỗi người" value={horses} onChange={setHorses} options={LENGTHS} />
+      <Choice label="Thời gian mỗi lượt" value={turn} onChange={setTurn} options={[15, 30, 60].map((value) => ({ value, label: `${value} giây` }))} />
+      <Choice label="Tính máy, nếu có" value={level} onChange={setLevel} options={RACE_LEVELS} />
+      {error && <p className="notice bad" role="alert">{error}</p>}
+      <button className="btn primary big" disabled={busy} onClick={() => void create()}>{busy ? 'Đang mở phòng…' : 'Mở phòng'}</button>
+    </FriendsPage>
+  )
+}
+
+export function HorseRoomPage({ id, watch }: { id: string; watch: boolean }) {
+  const right = useGame().id === 'horses'
+  useEffect(() => { if (!right) replaceWith(`${HORSE_PATH}/phong/${id}${watch ? '/xem' : ''}`) }, [right, id])
+  if (!right) return null
+  return onlineReady ? <RoomView key={id} id={id} watch={watch} /> : <HorseFriends />
+}
+
+function RoomView({ id, watch }: { id: string; watch: boolean }) {
+  const { href } = useNav()
+  const { room, latest, fatal, offline, accept, fail } = useSync(id, horseState)
+  const s = room?.s, mine = s?.seat != null
+  useEffect(() => {
+    const here = `${HORSE_PATH}/phong/${id}`
+    if (mine && settings.get().room !== here) settings.update(() => ({ room: here }))
+    if (!mine && (s || fatal) && settings.get().room === here) settings.update(() => ({ room: '' }))
+  }, [mine, !!s, fatal])
+  if (fatal) return <div className="page narrow"><Buddy size={120} mood="oops" /><h1>Không vào được phòng</h1><p>{fatal}</p><a className="btn primary" href={href('/ban-be')}>Mở phòng mới</a></div>
+  if (!s) return <div className="page narrow"><Buddy size={120} mood="think" /><h1>Đang mở phòng…</h1>{offline && <p className="notice bad">Không kết nối được máy chủ. Đang thử lại.</p>}</div>
+  return <Table key={s.game} s={s} at={room!.at} watch={watch} offline={offline} accept={accept} fail={fail} latest={latest} />
+}
+
+function Table({ s, at, watch, offline, accept, fail, latest }: { s: HorseRoom; at: number; watch: boolean; offline: boolean; accept: (s: HorseRoom) => void; fail: (e: unknown) => void; latest: { current: HorseRoom | null } }) {
+  const { id, seat: me } = s, rules = { plays: s.plays, horses: s.horses, first: s.first }
+  const show = useRace(s.turns, rules, s.die)
+  const says = useTalk(s.says, me === null ? null : String(me))
+  const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const [wanted, setWanted] = useState<Side | null>(null)
+  const [asking, setAsking] = useState(false)
+  const sitting = useRef<HTMLDivElement>(null), alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const playing = s.status === 'playing', ended = s.status === 'over', over = ended && show.idle
+  const held = s.seats[s.side], myTurn = playing && me === s.side && show.idle && show.side === me
+
+  // Counted from when the board came to rest, so that news arriving meanwhile does not start the wait again.
+  const rest = useRef(0)
+  useEffect(() => { rest.current = Date.now() }, [show.idle, s.step])
+  // The server has no clock of its own: whoever sits here says that a machine is to move or a time is up, one after another.
+  useEffect(() => {
+    if (!playing || me === null || !show.idle || sending) return
+    const queue = SIDES.filter((x) => s.seats[x] && !s.seats[x]!.bot && !s.seats[x]!.away).indexOf(me), wait = queue < 0 ? 3 : queue
+    const passed = s.elapsedMs + Date.now() - at, machine = !held || held.bot || held.away
+    const due = machine ? Math.max(0, 380 + wait * 1500 - (Date.now() - rest.current), 550 - passed) : Math.max(400, s.turnMs - passed + (me === s.side ? 80 : 900 + wait * 700))
+    const t = setTimeout(() => void tickHorses(id, s.step).then(accept, fail), due)
+    return () => clearTimeout(t)
+  }, [s, show.idle, sending])
+
+  /** Kept until it arrives or the game has moved on; the server plays it once however often it comes. */
+  const send = useCallback(async (work: (step: number) => Promise<HorseRoom>, step: number) => {
+    setSending(true); setError('')
+    while (alive.current && latest.current?.step === step && latest.current.status === 'playing') {
+      try { accept(await work(step)); break } catch (e) {
+        if (e instanceof RoomError && !e.retry) { setError(e.message); break }
+        fail(e)
+        await new Promise((r) => setTimeout(r, 1500))
+      }
+    }
+    if (alive.current) setSending(false)
+  }, [accept, fail])
+  const attempt = async (work: () => Promise<HorseRoom>) => {
+    setBusy(true); setError('')
+    try { accept(await work()) } catch (e) { setError(message(e)) }
+    if (alive.current) setBusy(false)
+  }
+
+  useEffect(() => {
+    if (!myTurn) return
+    if (s.die === null) play('good')
+    const title = document.title
+    document.title = 'Đến lượt bạn | Cá ngựa | Ô Cờ'
+    return () => { document.title = title }
+  }, [myTurn, s.step])
+  useEffect(() => { if (me !== null) scrollTo({ top: 0, behavior: 'smooth' }) }, [me])
+  useEffect(() => { if (wanted !== null) sitting.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [wanted])
+
+  const name = (x: Side) => { const p = s.seats[x]; return x === me ? 'Bạn' : !p || p.bot ? `Máy ${SIDE_NAMES[x].toLowerCase()}` : p.name || SIDE_NAMES[x] }
+  const places = over ? replayRace(s.turns, rules).places() : undefined
+  const seen = useRef(!ended)
+  useEffect(() => {
+    if (!places) return
+    if (seen.current) play('end')
+    if (me !== null && s.plays[me]) horseStore.recordRace({ id: `${id}:${s.game}`, at: new Date().toISOString(), kind: 'friend', horses: s.horses, place: places.indexOf(me) + 1, order: places.map(name) })
+  }, [over])
+
+  const taken = s.seats.filter(Boolean).length, people = s.seats.filter((x) => x && !x.bot).length, free = !playing && !(ended && !over)
+  const join = (x: Side | null) => { setWanted(null); void attempt(() => joinHorses(id, settings.get().name.trim(), x)) }
+  // Somebody without a name is asked for one first; the stable stays chosen meanwhile.
+  const choose = (x: Side) => {
+    if (busy) return
+    if (me !== null || settings.get().name.trim() || wanted === x) return join(x)
+    setWanted(x); sitting.current?.querySelector('input')?.focus({ preventScroll: true })
+  }
+  const inside = watch || !free ? undefined : (x: Side) => {
+    const p = s.seats[x]
+    if ((p && !p.bot) || (ended && s.plays[x] && p)) return null
+    if (me === null) return <button className="btn sit-here" aria-pressed={wanted === x} aria-label={`Ngồi chuồng ${SIDE_NAMES[x].toLowerCase()}`} onClick={() => choose(x)}>Ngồi đây</button>
+    return <>
+      {p ? <button className="btn" disabled={busy} aria-label={`Bỏ máy ${SIDE_NAMES[x].toLowerCase()}`} onClick={() => void attempt(() => seatBot(id, x, false))}>Bỏ máy</button>
+        : <button className="btn" disabled={busy} aria-label={`Thêm máy ${SIDE_NAMES[x].toLowerCase()}`} onClick={() => void attempt(() => seatBot(id, x, true))}>Thêm máy</button>}
+      <button className="btn" disabled={busy} aria-label={`Đổi sang chuồng ${SIDE_NAMES[x].toLowerCase()}`} onClick={() => choose(x)}>Đổi chỗ</button>
+    </>
+  }
+  const path = `${HORSE_PATH}/phong/${id}`, invite = <Invite quiet={s.status !== 'waiting' || people > 1} path={path} text="Vào chơi cá ngựa với mình nhé" />
+  const options = myTurn && s.die !== null && !sending ? (() => { const r = new Race(s.plays, s.horses, show.side); r.at = show.at; return r.steps(s.die) })() : []
+  const roll = () => void send((step) => rollHorses(id, step), s.step), ready = myTurn && s.die === null
+  const own = me === null ? null : s.seats[me]!, relief = me === null && !watch && playing && s.seats.some((p, i) => p?.bot && s.plays[i])
+  const waiting = s.status === 'waiting', host = s.seats.find((p) => p && !p.bot)?.name
+  return (
+    <div className="play horses">
+      <div className="play-board">
+        <HorseBoard show={show} plays={waiting ? s.seats.map(Boolean) : s.plays} horses={s.horses} bottom={me ?? 0} me={me} running={playing || (ended && !over)} places={places} says={says}
+          plates={SIDES.map((x): Plate | null => { const p = s.seats[x]; return p || (s.plays[x] && !waiting) ? { name: !p || p.bot ? 'Máy' : name(x), bot: p?.bot, note: p?.away ? 'Vắng, máy đi hộ' : waiting && x === me ? 'Của bạn' : undefined } : null })}
+          options={options} onPick={(h) => void send((step) => moveHorse(id, step, h), s.step)} onRoll={ready && !sending ? roll : undefined} spinning={sending && s.die === null}
+          clock={playing && show.idle && held && !held.bot && !held.away ? { ms: s.turnMs - s.elapsedMs, since: at } : null} inside={inside} />
+        <div className="bar">
+          {playing && <Prompt over={false} ready={ready} busy={sending && s.die === null} choosing={options.length > 0} die={s.die} who={me === show.side ? null : name(show.side)} mine={me === show.side} side={show.side} onRoll={roll} again={s.turns.length > 0 && /^[16]/.test(s.turns.at(-1)!)} />}
+          {own?.away && playing && <><p>Bạn vắng hai lượt nên máy đang đi hộ.</p><button className="btn primary" disabled={busy} onClick={() => void attempt(() => joinHorses(id, ''))}>Chơi tiếp</button></>}
+          {own && !own.away && own.lapses > 0 && myTurn && <p className="quiet" role="alert">Lượt trước bạn hết giờ nên app đã đi hộ.</p>}
+          {free && me !== null && <div className="sit">
+            {taken > 1 ? <button className="btn primary big" disabled={busy} onClick={() => void attempt(() => startHorses(id))}>{ended ? 'Chơi ván nữa' : 'Bắt đầu ván'}</button> : <p>Gửi link cho bạn bè, hoặc thêm máy vào chuồng trống.</p>}
+            {waiting && people < 4 && invite}
+          </div>}
+          {free && me === null && !watch && taken - (s.seats.filter((p) => p?.bot).length) < 4 && <div className="sit" ref={sitting}>
+            {host && <p><strong>{host} mời bạn chơi cá ngựa</strong></p>}
+            <p role="status">{wanted === null ? 'Chạm vào chuồng bạn thích để ngồi.' : `Bạn chọn chuồng ${SIDE_NAMES[wanted].toLowerCase()}. Ghi tên rồi bấm nút bên dưới.`}</p>
+            <NameField />
+            <button className={wanted === null ? 'btn' : 'btn primary big'} disabled={busy} onClick={() => join(wanted)}>{busy ? 'Đang vào…' : wanted === null ? 'Ngồi chuồng bất kỳ' : 'Ngồi vào chuồng'}</button>
+          </div>}
+          {relief && <div className="sit"><NameField /><button className="btn primary" disabled={busy} onClick={() => join(null)}>Vào chơi thay máy</button></div>}
+        </div>
+        {error && <p className="notice bad" role="alert">{error}</p>}
+        {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván vẫn được giữ.</p>}
+      </div>
+      <aside className="play-side">
+        {over && <Finish order={places!.map(name)} won={places![0] === me} side={places![0]!}>{null}</Finish>}
+        {me === null && <p className="notice">{waiting ? (watch ? 'Khi có người bấm bắt đầu, ván sẽ tự hiện ra ở đây.' : 'Trước khi bắt đầu, bạn vẫn đổi chuồng được.') : 'Bạn đang xem ván này.'}</p>}
+        {me !== null && <Talk onSay={(c) => sayIn<HorseRoom>(id, c).then(accept)} />}
+        {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số lần về nhất</h2><ul className="book">{SIDES.filter((x) => s.seats[x]).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{name(x)}</span><small>{SIDE_NAMES[x]}</small><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}
+        {waiting && <p className="quiet">{s.horses} ngựa mỗi người, {s.turnMs / 1000} giây mỗi lượt. Mã phòng: <strong>{id}</strong>.</p>}
+        <HowTo horses={s.horses} />
+        {me !== null && <div className="row"><ConfirmButton confirm="Chắc chắn rời phòng?" disabled={busy} onConfirm={() => void attempt(() => leaveHorses(id))}>Rời phòng</ConfirmButton></div>}
+        {me !== null && !waiting && people < 4 && (asking ? <div className="panel watch"><p>Ai mở link này vào chơi thay máy được ngay, hoặc ngồi chuồng trống ở ván sau.</p>{invite}</div> : <div className="row"><button className="btn" onClick={() => setAsking(true)}>Mời thêm người chơi</button></div>)}
+        {me !== null && <WatchLink path={path} called="cá ngựa" about="Ai mở link này cũng xem được ván, nhưng không gieo và không đi ngựa được." />}
+      </aside>
+    </div>
+  )
+}
