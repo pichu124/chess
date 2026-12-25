@@ -1,4 +1,4 @@
-import { useSport } from '../lib/sport'
+import { useGame } from '../lib/sport'
 
 export type Mood = 'happy' | 'joy' | 'think' | 'oops' | 'rest'
 
@@ -10,10 +10,10 @@ const MOUTH: Record<Mood, string> = {
   happy: 'M41 41q9 9 18 0', joy: 'M39 39h22q-2 13-11 13t-11-13z', think: 'M45 45h9', oops: 'M42 47q4-6 8-2t8-2', rest: 'M46 43q4 3 8 0',
 }
 
-/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro. */
+/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro, a card in poker. */
 export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { mood?: Mood; rank?: number; size?: number; rival?: boolean }) {
-  const { id } = useSport()
-  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro'
+  const { id } = useGame()
+  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro', card = id === 'poker'
   return (
     <svg className={`buddy${rival ? ' rival' : ''}`} viewBox="0 0 100 112" width={size} height={size * 1.12} aria-hidden="true">
       {disc ? <>
@@ -21,6 +21,10 @@ export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { 
         <ellipse className="b-edge" cx="50" cy="55" rx="41" ry="40" />
         <circle className="b-body" cx="50" cy="48" r="41" />
         <circle className="b-ring" cx="50" cy="48" r="34" />
+      </> : card ? <>
+        <path className="b-line" d="M38 90v14M62 90v14M30 106h11M59 106h11" />
+        <rect className="b-body" x="15" y="5" width="70" height="86" rx="12" />
+        <path className="b-heart" d="M27 26c-6-5-8-7-8-10a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 3-2 5-8 10zM73 70c6 5 8 7 8 10a4 4 0 0 1-8 1 4 4 0 0 1-8-1c0-3 2-5 8-10z" />
       </> : pencil ? <>
         <path className="b-line" d="M39 98v8M61 98v8M31 107h11M58 107h11" />
         <path className="b-wood" d="M22 40L50 3l28 37z" /><path className="b-lead" d="M41 15L50 3l9 12q-9 5-18 0z" />
@@ -36,7 +40,7 @@ export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { 
         <circle className="b-body" cx="50" cy="35" r="28" />
         <rect className="b-trim" x="28" y="58" width="44" height="10" rx="5" />
       </>}
-      <g transform={pencil ? 'translate(0 27)' : disc || brick ? 'translate(0 9)' : undefined}>
+      <g transform={pencil ? 'translate(0 27)' : disc || brick || card ? 'translate(0 9)' : undefined}>
         <circle className="b-cheek" cx="32" cy="41" r="4.5" /><circle className="b-cheek" cx="68" cy="41" r="4.5" />
         {EYES[mood] ? <path className="b-face" d={EYES[mood]} /> : mood === 'think'
           ? <><circle className="b-eye" cx="43" cy="28" r="4" /><circle className="b-eye" cx="61" cy="28" r="4" /></>
@@ -57,6 +61,7 @@ const ICONS: Record<string, string> = {
   'phan-tich': 'M4 20V10M10 20V4M16 20v-7M21 20H3',
   'ho-so': 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5c.5-4 3.5-6 7.5-6s7 2 7.5 6',
   'hoc-choi': 'M12 5L2.5 9.5 12 14l9.5-4.5zM6 11.5V17c3 2.5 9 2.5 12 0v-5.5M21.5 9.5V15',
+  'huong-dan': 'M12 6.5C9.5 4.5 6 4 3 4.5v14c3-.5 6.5 0 9 2 2.5-2 6-2.5 9-2v-14c-3-.5-6.5 0-9 2zM12 6.5v14',
   flame: 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-4 0-6 2-9.5z',
   clock: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16M12 9v4l2.5 2M9.5 2h5',
   repeat: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5',

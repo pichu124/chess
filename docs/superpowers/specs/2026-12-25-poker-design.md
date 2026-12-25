@@ -30,8 +30,8 @@
 - 320 px phones, dark mode, slow networks.
 
 ## Plan
-- [ ] Database: seats, dealing, betting, pots, clock; tests with fixed cards and random play
-- [ ] Shared page parts: poker as a game in the menu without machine, puzzles or analysis
-- [ ] Hand names and ranking, table, actions, end of hand
-- [ ] Open a table, join, watch, phrases, standings, profile, guide
+- [x] Database: seats, dealing, betting, pots, clock; tests with fixed cards and random play
+- [x] Shared page parts: poker as a game in the menu without machine, puzzles or analysis
+- [x] Hand names and ranking, table, actions, end of hand
+- [x] Open a table, join, watch, phrases, standings, profile, guide
 - [ ] Browser scenarios, phone screenshots, README, independent review

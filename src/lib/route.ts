@@ -12,9 +12,11 @@ export function parseRoute(raw: string) {
 export const XQ_PATH = '/co-tuong'
 export const WALLS_PATH = '/vuot-tuong'
 export const CARO_PATH = '/co-caro'
-const PREFIX = { [XQ_PATH]: 'xiangqi', [WALLS_PATH]: 'walls', [CARO_PATH]: 'caro' } as const
-export function splitSport(parts: string[]): { sport: 'chess' | 'xiangqi' | 'walls' | 'caro'; parts: string[] } {
-  const sport = (PREFIX as Record<string, 'xiangqi' | 'walls' | 'caro' | undefined>)[`/${parts[0]}`] ?? 'chess'
+export const POKER_PATH = '/poker'
+const PREFIX = { [XQ_PATH]: 'xiangqi', [WALLS_PATH]: 'walls', [CARO_PATH]: 'caro', [POKER_PATH]: 'poker' } as const
+type GameId = 'chess' | (typeof PREFIX)[keyof typeof PREFIX]
+export function splitSport(parts: string[]): { sport: GameId; parts: string[] } {
+  const sport = (PREFIX as Record<string, GameId | undefined>)[`/${parts[0]}`] ?? 'chess'
   return { sport, parts: sport === 'chess' ? parts : parts.slice(1) }
 }
 export const useRoute = () => parseRoute(useSyncExternalStore(subscribe, snapshot))

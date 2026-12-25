@@ -1,0 +1,79 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type Card, type Did, KINDS, type PokerRoom, around, chips, handName, handOf } from '../lib/poker'
+import { PlayingCard } from './Cards'
+import { Bubble } from './Talk'
+
+const DID: Record<Did, string> = { small: 'Mù nhỏ', big: 'Mù lớn', fold: 'Bỏ bài', check: 'Xem', call: 'Theo', bet: 'Tố', raise: 'Tố', allin: 'Tất tay' }
+
+/** When everybody is all in the last cards are turned over one street at a time, and nothing gives the end away
+ *  before that. Says how many cards to show, or null when there is nothing to hold back. Only for those who saw the
+ *  betting: whoever opens the page later gets the end at once. */
+export function useReveal(s: PokerRoom | undefined): number | null {
+  const [shown, setShown] = useState<number | null>(null)
+  const saw = useRef(0)
+  useLayoutEffect(() => {
+    if (!s) return
+    if (s.status === 'playing') { saw.current = s.hand; setShown(null) } else if (saw.current === s.hand) {
+      saw.current = 0
+      if (s.result?.showdown && s.result.from < 5) setShown(s.result.from)
+    }
+  }, [s])
+  useEffect(() => {
+    if (shown === null) return
+    const t = setTimeout(() => setShown(shown === 5 ? null : shown < 3 ? 3 : shown + 1), 1050)
+    return () => clearTimeout(t)
+  }, [shown])
+  return shown
+}
+
+/** The best hand of a seat at the showdown. */
+export const showdownHand = (s: PokerRoom, seat: number) => { const own = s.result?.shown[seat]; return own ? handOf([...own, ...s.board]) : null }
+
+function Timer({ ms, since }: { ms: number; since: number }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t) }, [])
+  const left = Math.max(0, Math.ceil((ms - (now - since)) / 1000))
+  return <span className={`seconds${left <= 5 ? ' low' : ''}`} role="timer" aria-label={`Còn ${left} giây`}>{left}</span>
+}
+
+export function PokerTable({ s, at, shown, says }: { s: PokerRoom; at: number; shown: number | null; says: Record<string, number> }) {
+  const me = s.seat, places = around(me ?? 0), over = s.status === 'between' && shown === null ? s.result : null
+  const board = s.board.slice(0, shown ?? 5)
+  const winners = over ? over.won.flatMap((n, i) => (n > 0 ? [i] : [])) : []
+  const lit = new Set<Card>(winners.flatMap((i) => showdownHand(s, i)?.used ?? []))
+  const lie = (c: Card) => (over?.showdown ? (lit.has(c) ? 'lit' : 'dim') : '')
+  const mine = s.cards && s.seats[me!]?.live ? handName(handOf([...s.cards, ...board])) : ''
+  return (
+    <div className="felt" aria-label="Bàn poker">
+      <div className="middle">
+        <p className="pot">{s.hand > 0 && <>Hũ <strong>{chips(s.pot)}</strong></>}</p>
+        <div className="board5" aria-label="Bài chung">{[0, 1, 2, 3, 4].map((i) => (board[i] === undefined ? <span key={i} className="pc slot" /> : <PlayingCard key={`${s.hand}-${i}`} c={board[i]!} className={`fresh ${lie(board[i]!)}`} />))}</div>
+      </div>
+      <ul className="pods">{places.map((i, place) => {
+        const p = s.seats[i]
+        if (!p) return null
+        const own = i === me, open = s.result?.shown[i] ?? null, won = over?.won[i] ?? 0, hand = over ? showdownHand(s, i) : null
+        // The chips of a win are kept back until it has been shown.
+        const stack = p.stack - (shown !== null ? s.result!.won[i]! : 0)
+        const held: (Card | null)[] = own && s.cards ? s.cards : p.dealt && p.live ? open ?? [null, null] : []
+        const turn = s.status === 'playing' && s.side === i
+        const strip = won ? `+${chips(won)}` : hand ? (hand.kind ? handName(hand) : KINDS[0]) : p.gone ? 'Đã rời bàn' : p.away && !p.live ? 'Đang nghỉ' : s.status === 'playing' && !p.dealt ? 'Chờ ván sau'
+          : over && !p.dealt ? '' : p.did ? `${DID[p.did]}${p.bet && p.did !== 'fold' ? ` ${chips(p.bet)}` : ''}` : p.stack === 0 && !p.live ? 'Hết chip' : ''
+        return (
+          <li key={i} data-seat={i} className={`pod p${place}${own ? ' own' : ''}${turn ? ' turn' : ''}${won ? ' won' : ''}${(p.dealt && !p.live) || (!p.dealt && s.hand > 0) ? ' out' : ''}`}>
+            {held.length > 0 && <span className={`held${own && !p.live ? ' folded' : ''}`}>{held.map((c, k) => <PlayingCard key={`${s.hand}-${k}-${c === null}`} c={c} className={`fresh ${c === null ? '' : lie(c)}`} />)}</span>}
+            <div className="tag">
+              <strong title={p.name}>{own ? 'Bạn' : p.name}</strong>
+              <span className="stack">{chips(stack)}</span>
+              <small className={p.did && s.status === 'playing' ? `did-${p.did}` : ''}>{strip || '\u00a0'}</small>
+              {s.button === i && <i className="dealer" title="Người chia bài" aria-label="Người chia bài">D</i>}
+              {turn && <Timer ms={s.limitMs - s.elapsedMs} since={at} />}
+            </div>
+            <Bubble code={says[i]} />
+          </li>
+        )
+      })}</ul>
+      {mine && <p className="i-have"><span>Bạn có: </span><strong>{mine}</strong></p>}
+    </div>
+  )
+}

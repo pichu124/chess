@@ -8,10 +8,11 @@ import { type Color, opposite, winFor } from '../lib/game'
 import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legalPrefix, onlineReady, roomAction, roomLink, roomState, sayIn, sendMove, watchPath } from '../lib/online'
 import { friendsOf, tally } from '../lib/friends'
 import { codeIn, isFourId } from '../lib/online4'
-import { WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
+import { isPokerId } from '../lib/poker'
+import { POKER_PATH, WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
 import type { Rules } from '../lib/rules'
 import { play } from '../lib/sound'
-import { SPORTS, reasonText, titleOf, useNav, useSport } from '../lib/sport'
+import { SPORTS, reasonText, titleOf, useGame, useNav, useSport } from '../lib/sport'
 import { store as settings, useEveryGame, useSettings } from '../lib/store'
 import { TIME_CONTROLS } from '../lib/text'
 import { useSync } from '../lib/useSync'
@@ -37,15 +38,15 @@ export function Invite({ path, text, quiet, label = 'Gửi link mời' }: { path
 }
 
 /** For those already playing: a link that only lets people watch. */
-export function WatchLink({ path, called }: { path: string; called: string }) {
+export function WatchLink({ path, called, about = 'Ai mở link này cũng xem được ván, nhưng không đi được nước nào.' }: { path: string; called: string; about?: string }) {
   const [open, setOpen] = useState(false)
   if (!open) return <div className="row"><button className="btn" onClick={() => setOpen(true)}>Mời người xem</button></div>
-  return <div className="panel watch"><p>Ai mở link này cũng xem được ván, nhưng không đi được nước nào.</p><Invite quiet path={watchPath(path)} text={`Vào xem ván ${called} của mình`} label="Gửi link xem" /></div>
+  return <div className="panel watch"><p>{about}</p><Invite quiet path={watchPath(path)} text={`Vào xem ván ${called} của mình`} label="Gửi link xem" /></div>
 }
 
 /** What every page for playing with friends has: the way back to a running game, and a place for a code. */
 export function FriendsPage({ children }: { children: ReactNode }) {
-  const sport = useSport()
+  const game = useGame()
   const { href } = useNav()
   const [code, setCode] = useState('')
   const [wrong, setWrong] = useState(false)
@@ -55,14 +56,14 @@ export function FriendsPage({ children }: { children: ReactNode }) {
       <div className="page narrow">
         <h1>Chơi với bạn bè</h1>
         <p className="notice">Phần chơi online chưa được nối với máy chủ. Các phần khác vẫn dùng bình thường.</p>
-        <a className="btn primary" href={href('/dau-may')}>Đấu với máy</a>
+        {game.id !== 'poker' && <a className="btn primary" href={href('/dau-may')}>Đấu với máy</a>}
       </div>
     )
   }
   const enter = () => {
     const id = codeIn(code)
     if (!id) return setWrong(true)
-    goTo(`${isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? sport).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
+    goTo(`${isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (game.id === 'poker' ? SPORTS.chess : game)).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
   }
   return (
     <div className="page narrow setup">
@@ -73,7 +74,7 @@ export function FriendsPage({ children }: { children: ReactNode }) {
         <button className="btn" disabled={!code.trim()}>Vào phòng</button>
       </form>
       {wrong && <p className="notice bad" role="alert">Mã phòng gồm 8 hoặc 9 chữ và số.</p>}
-      <Friendships limit={3} />
+      {game.id !== 'poker' && <Friendships limit={3} />}
     </div>
   )
 }

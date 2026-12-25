@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { LineChart, type Point } from '../components/bits'
 import { Friendships } from '../components/Friendships'
 import { winFor } from '../lib/game'
@@ -48,12 +48,25 @@ const Fours = () => {
   )
 }
 
+/** Settings shared by all games. */
+export function SettingsPanel({ note, children }: { note: string; children?: ReactNode }) {
+  const sound = useSettings((x) => x.sound)
+  const muted = useSettings((x) => x.muted)
+  return (
+    <section className="panel">
+      <h2>Cài đặt</h2>
+      {children}
+      <label className="check"><input type="checkbox" checked={sound} onChange={(e) => store.update(() => ({ sound: e.target.checked }))} /> Bật âm thanh</label>
+      <label className="check"><input type="checkbox" checked={muted} onChange={(e) => store.update(() => ({ muted: e.target.checked }))} /> Ẩn câu nói của người khác trong phòng chơi</label>
+      <p className="quiet">{note}</p>
+    </section>
+  )
+}
+
 export function Profile() {
   const sport = useSport()
   const { href } = useNav()
   const s = useSave((x) => x)
-  const sound = useSettings((x) => x.sound)
-  const muted = useSettings((x) => x.muted)
   const pieces = useSettings((x) => x.pieces)
   const days = useDays()
   const [chart, setChart] = useState<'puzzle' | 'game'>('puzzle')
@@ -98,8 +111,7 @@ export function Profile() {
       </section>
       <Fours />
       <Friendships />
-      <section className="panel">
-        <h2>Cài đặt</h2>
+      <SettingsPanel note="Điểm và ván cờ chỉ lưu trên trình duyệt này. Xóa dữ liệu trình duyệt là mất.">
         {sport.id === 'xiangqi' && (
           <fieldset className="choice piece-choice">
             <legend>Chữ trên quân cờ</legend>
@@ -112,10 +124,7 @@ export function Profile() {
             </div>
           </fieldset>
         )}
-        <label className="check"><input type="checkbox" checked={sound} onChange={(e) => store.update(() => ({ sound: e.target.checked }))} /> Bật âm thanh</label>
-        <label className="check"><input type="checkbox" checked={muted} onChange={(e) => store.update(() => ({ muted: e.target.checked }))} /> Ẩn câu nói của người khác trong phòng chơi</label>
-        <p className="quiet">Điểm và ván cờ chỉ lưu trên trình duyệt này. Xóa dữ liệu trình duyệt là mất.</p>
-      </section>
+      </SettingsPanel>
     </div>
   )
 }

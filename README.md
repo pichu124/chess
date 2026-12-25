@@ -1,6 +1,6 @@
 # Ô Cờ
 
-Ứng dụng web chơi cờ vua, cờ tướng, cờ caro và Vượt Tường bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web chơi cờ vua, cờ tướng, cờ caro và Vượt Tường, có thêm bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
 - **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
 - **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro và Vượt Tường có bài học luật chơi.
@@ -65,6 +65,13 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - Bàn 15x15, X đi trước. Đủ năm quân liền nhau là thắng, trừ khi đúng năm quân mà cả hai đầu đều bị quân đối thủ chặn. Mép bàn không tính là chặn; sáu quân trở lên luôn thắng. Kín bàn thì hòa.
 - Máy chơi viết riêng trong `src/lib/caroSearch.ts`. Khi máy tự đấu, mức dưới thắng mức ngay trên khoảng 5 đến 20% số ván (`node scripts/caro/calibrate.mjs`). Chưa đo với người chơi thật.
 - Thế cờ do app tự tạo từ các ván máy đấu máy: chỉ một ô thắng nhanh nhất, hoặc chỉ một ô còn giữ được. Bài thắng xa từ 4 nước thì việc không có cách thắng khác chậm hơn một nước chỉ do máy kiểm, chưa chứng minh hết. Tạo lại bằng `node scripts/caro/generate.mjs bai.jsonl 1500` rồi `node scripts/caro/build.mjs bai.jsonl`. Điểm khó là ước lượng.
+
+## Poker
+
+- Texas Hold'em không giới hạn cho 2 đến 8 người bạn, không có máy chơi. Chip chỉ là điểm: không mua, không đổi ra tiền.
+- Bàn tự do: vào, nghỉ, rời lúc nào cũng được, hết chip thì xin thêm. Hết giờ thì app tự xem hoặc bỏ bài; hai lần liền thì người đó nghỉ cho tới khi quay lại.
+- Toàn bộ luật nằm trong cơ sở dữ liệu (`supabase/migrations/20261226000000_poker.sql`): xáo và chia bài bằng nguồn ngẫu nhiên an toàn, kiểm tra từng lần cược, chia hũ chính và hũ phụ. Mỗi trình duyệt chỉ nhận hai lá của người đó; bài của người khác chỉ được gửi đi khi so bài.
+- `tests/poker.test.ts` chấm bài bằng ba chương trình viết riêng rồi so với nhau, và chơi ngẫu nhiên để chắc chip không tự sinh ra hay mất đi. Chơi lâu hơn: `POKER_SECONDS=50 npx vitest run tests/poker`.
 
 ## Bài học khai cuộc và cờ tàn
 

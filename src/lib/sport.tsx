@@ -11,7 +11,7 @@ import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { CARO_PATH, WALLS_PATH, XQ_PATH, go, replaceWith } from './route'
+import { CARO_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, POKER_PATH } from './route'
 import { type Pos, type Rules, caroRules, chessRules, wallsRules, xiangqiRules } from './rules'
 import { type AppState, type Store, caroStore, store, useStoreOf, wallsStore, xqStore } from './store'
 import { CARO_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
@@ -45,13 +45,17 @@ export interface Study {
   write(g: { moves: string[]; white: string; black: string; result: string; date: string }): string
 }
 
-/** Everything that differs between the games. Screens ask for it instead of naming a game. */
-export interface Sport {
-  id: Rules['id']
+/** What the frame around the pages needs to know of any game. */
+export interface Game {
+  id: Rules['id'] | 'poker'
   name: string
   /** The name inside a sentence. */
   called: string
   path: string
+}
+/** Everything that differs between the board games. Screens ask for it instead of naming a game. */
+export interface Sport extends Game {
+  id: Rules['id']
   rules: Rules
   store: Store
   sides: Record<Color, string>
@@ -207,9 +211,18 @@ export const CARO: Sport = {
 }
 
 export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS, caro: CARO }
-const Context = createContext<Sport>(CHESS)
+/** Poker has no board, machine or puzzles: only pages of its own. */
+const POKER: Game = { id: 'poker', name: 'Poker', called: 'poker', path: POKER_PATH }
+export const GAMES: Game[] = [...Object.values(SPORTS), POKER]
+const Context = createContext<Game>(CHESS)
 export const SportProvider = Context.Provider
-export const useSport = () => useContext(Context)
+export const useGame = () => useContext(Context)
+/** For the pages of a board game. */
+export function useSport(): Sport {
+  const game = useGame()
+  if (game.id === 'poker') throw new Error('This page needs a board game')
+  return SPORTS[game.id]
+}
 
 export const useStudy = () => useSport().study
 /** Headwear for a bot of this level, 0 to 3. */
@@ -220,7 +233,7 @@ export const botName = (sport: Sport, level: number) => `Máy ${sport.levels ? `
 export function useSave<T>(select: (s: AppState) => T): T { return useStoreOf(useSport().store, select) }
 
 export function useNav() {
-  const { path } = useSport()
+  const { path } = useGame()
   return { href: (to: string) => `#${path}${to}`, go: (to: string) => go(path + to), replace: (to: string) => replaceWith(path + to) }
 }
 

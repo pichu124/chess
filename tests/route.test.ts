@@ -29,3 +29,9 @@ describe('the wall game', () => {
     expect(splitSport(['vuot-tuong'])).toEqual({ sport: 'walls', parts: [] })
   })
 })
+
+describe('poker', () => {
+  it('has its own prefix too', () => {
+    expect(splitSport(['poker', 'phong', '5abcd2345', 'xem'])).toEqual({ sport: 'poker', parts: ['phong', '5abcd2345', 'xem'] })
+  })
+})

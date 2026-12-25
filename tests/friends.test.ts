@@ -73,4 +73,5 @@ describe('saved games for four', () => {
 it('finds the code in a link for watching', () => {
   expect(codeIn('https://x.io/#/co-caro/phong/abcd2345/xem')).toBe('abcd2345')
   expect(codeIn('https://x.io/#/vuot-tuong/phong/4abcd2345/xem/')).toBe('4abcd2345')
+  expect(codeIn('https://x.io/#/poker/phong/5abcd2345')).toBe('5abcd2345')
 })

@@ -785,6 +785,63 @@ const tests = {
     assert.deepEqual(b.problems, [])
     return a
   },
+  async 'poker: a table for friends'() {
+    const code = (x) => '23456789TJQKA'.indexOf(x[0]) * 4 + 'shdc'.indexOf(x[1]), row = (t) => `{${t.split(' ').map((x) => (x === '-' ? 'null' : code(x))).join(',')}}`
+    const deal = (id, holes, board) => fake.admin('update private.poker_rooms set holes = $2::int[], deck = $3::int[] || deck, version = version + 1 where id = $1', [id, row(holes), row(board)])
+    const later = (id, s) => fake.admin("update private.poker_rooms set turn_at = turn_at - $2::int * interval '1 second', next_at = next_at - $2::int * interval '1 second', version = version + 1 where id = $1", [id, s])
+    const a = await open(), b = await open({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }), w = await open()
+    await a.goto(`${base}#/poker`); await a.getByRole('link', { name: 'Mở bàn' }).click()
+    await a.getByLabel('Tên của bạn').fill('An'); await a.getByRole('button', { name: 'Mở bàn' }).click(); await saw(a, 'Gửi link này cho cả nhóm')
+    const link = await a.getByLabel('Link mời').inputValue(), id = link.split('/').pop(); assert.match(id, /^5[a-z2-9]{8}$/)
+    // The code alone leads there from another game.
+    await b.goto(`${base}#/co-tuong/ban-be`); await b.getByLabel('Có mã phòng hoặc link').fill(id); await b.getByRole('button', { name: 'Vào phòng' }).click()
+    await saw(b, 'An mời bạn chơi poker'); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Ngồi vào bàn' }).click()
+    await w.goto(`${link}/xem`); await saw(w, 'Bàn chưa bắt đầu'); assert.equal(await w.getByRole('button', { name: 'Ngồi vào bàn' }).count(), 0)
+    await saw(a, 'Sẵn sàng chia bài'); await shot(a, 'poker-wait'); await a.getByRole('button', { name: 'Chia bài' }).click(); await saw(b, 'Đang chờ An')
+    await deal(id, 'As Kh - - - - - - Qs Qh - - - - - -', 'Ah 7d 2c Kd 3s')
+    // Seat 0 is An and seat 4 Bình. Nobody's page holds a card that is not theirs.
+    const own = (p) => p.locator('.pod.own [data-card]').evaluateAll((l) => l.map((x) => Number(x.dataset.card)))
+    await a.waitForFunction((c) => document.querySelector(`.pod.own [data-card="${c}"]`), code('As')); await b.waitForFunction((c) => document.querySelector(`.pod.own [data-card="${c}"]`), code('Qs'))
+    assert.deepEqual(await own(a), [code('As'), code('Kh')]); assert.deepEqual(await own(b), [code('Qs'), code('Qh')])
+    await saw(w, 'Đang chờ An')
+    for (const [p, n] of [[a, 2], [b, 2], [w, 0]]) assert.equal(await p.locator('.felt [data-card]').count(), n)
+    await saw(b, 'Đôi Q'); assert.equal(await w.locator('.pc.back').count(), 4)
+    await a.getByRole('button', { name: 'Theo 5' }).click(); await b.getByRole('button', { name: 'Xem', exact: true }).click()
+    await saw(b, 'Đôi Q'); await b.getByRole('button', { name: 'Tố', exact: true }).click()
+    // Choosing an amount keeps one's own cards in sight, above the menu at the bottom.
+    await b.waitForTimeout(700); const [top, end, menu] = await b.evaluate(() => [document.querySelector('.pod.own .held').getBoundingClientRect().top, document.querySelector('.acts').getBoundingClientRect().bottom, document.querySelector('.top nav').getBoundingClientRect().top])
+    assert.ok(top > 0 && end <= menu, `${top} ${end} ${menu}`); await b.getByRole('button', { name: 'Cả hũ' }).click(); await shot(b, 'poker-raise-phone')
+    await b.getByRole('button', { name: 'Tố 20' }).click()
+    await saw(a, 'Bạn có: Đôi A'); await shot(a, 'poker-table')
+    await b.getByRole('button', { name: 'Nói một câu' }).click(); await b.locator('.phrases button').first().click(); await a.locator('.pod .bubble').waitFor()
+    await a.getByRole('button', { name: 'Tố', exact: true }).click(); await a.getByRole('button', { name: 'Tất tay' }).click(); await a.getByRole('button', { name: 'Tất tay 990' }).click()
+    // The rest is turned over slowly, and the winner is not given away before.
+    await b.getByRole('button', { name: 'Tất tay 970' }).click(); await saw(b, 'Đang lật bài'); assert.equal(await b.getByText('thắng 2.000').count(), 0)
+    for (const p of [a, b, w]) await p.locator('.outcome').waitFor()
+    await saw(a, 'Bạn thắng 2.000 chip, Hai đôi A và K'); await saw(b, 'An thắng 2.000 chip'); await saw(w, 'An thắng 2.000 chip'); assert.equal(await w.locator('.pc.lit').count(), 5)
+    await shot(b, 'poker-end-phone'); await saw(b, 'Bạn hết chip rồi'); await saw(a, 'Đang chờ đủ hai người')
+    await b.getByRole('button', { name: 'Xin thêm 1.000 chip' }).click(); await saw(a, 'Ván sau trong'); await later(id, 30)
+    await a.waitForFunction(() => document.querySelectorAll('.pod.own .pc').length === 2 && !document.querySelector('.outcome'))
+    // Bình deals now and acts first; out of time means folding.
+    await saw(b, 'Theo 5'); await later(id, 30); await saw(a, 'Bạn thắng 10 chip, mọi người khác đã bỏ bài'); await saw(b, 'Ván sau trong')
+    await a.locator('.play-side').getByRole('button', { name: 'Nghỉ từ ván sau' }).click(); await saw(a, 'Bạn đang nghỉ'); await saw(b, 'Đang chờ đủ hai người')
+    await b.getByRole('button', { name: 'Rời bàn' }).click(); await b.getByRole('button', { name: 'Chắc chắn rời bàn?' }).click(); await saw(b, 'Ngồi vào bàn')
+    await a.goto(`${base}#/poker/ho-so`); await saw(a, '2 ván'); await saw(a, '+1.005'); await shot(a, 'poker-profile'); await a.goto(`${base}#/poker`); await saw(a, 'Quay lại bàn đang chơi')
+    assert.deepEqual([...b.problems, ...w.problems], [])
+    return a
+  },
+  async 'poker: pages, menu and small screens'() {
+    const page = await open({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
+    await page.goto(`${base}#/co-caro/the-co`); await page.getByRole('button', { name: /Đổi môn/ }).click(); await page.getByRole('button', { name: /^Poker/ }).click()
+    await saw(page, 'Poker với bạn bè'); assert.equal(await page.locator('.top nav a').count(), 3)
+    await shot(page, 'poker-home')
+    for (const path of ['', '/ban-be', '/huong-dan', '/ho-so', '/the-co']) { await page.goto(`${base}#/poker${path}`); await page.locator('h1').waitFor(); assert.equal(await wide(page), false, path) }
+    await page.goto(`${base}#/poker/huong-dan`); await shot(page, 'poker-guide'); await page.getByRole('button', { name: /Đổi môn/ }).click(); await page.getByRole('button', { name: /^Cờ vua/ }).click(); await saw(page, 'Thế cờ')
+    // The game shown last opens again, and a room of another game under this address still finds its way.
+    await page.goto(`${base}#/poker/ban-be`); await saw(page, 'Mở bàn poker'); await page.goto('about:blank'); await page.goto(base); await saw(page, 'Poker với bạn bè')
+    await page.goto(`${base}#/poker/phong/abcd2345`); await saw(page, 'Không vào được phòng'); await page.goto(`${base}#/phong/5abcd2345`); await saw(page, 'Không vào được bàn'); assert.match(page.url(), /#\/poker\/phong\/5abcd2345$/)
+    return page
+  },
 }
 
 const only = process.env.ONLY

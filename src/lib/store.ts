@@ -58,6 +58,8 @@ export interface AppState {
   daily: Record<string, 'solved' | 'failed'>
   rush: { three: number; five: number }
   sound: boolean
+  /** Evenings at a poker table, newest first. */
+  tables: PokerEvening[]
   /** Phrases from others stay hidden. */
   muted: boolean
   /** Friend game still open on this device: a path such as /phong/abcd2345. */
@@ -68,9 +70,11 @@ export interface AppState {
   sport: string
 }
 
+export interface PokerEvening { id: string; at: string; hands: number; net: number; names: string[] }
+
 const fresh = (): AppState => ({
   name: '', puzzleRating: START_RATING, puzzleCount: 0, puzzleSolved: 0, puzzleHistory: [],
-  gameRating: START_RATING, gameCount: 0, gameHistory: [], games: [], fours: [], seen: [], mistakes: [], own: [], learned: [], scanned: [],
+  gameRating: START_RATING, gameCount: 0, gameHistory: [], games: [], fours: [], tables: [], seen: [], mistakes: [], own: [], learned: [], scanned: [],
   days: {}, daily: {}, rush: { three: 0, five: 0 }, sound: true, muted: false, room: '', pieces: 'han', sport: 'chess',
 })
 
@@ -175,6 +179,8 @@ export function createStore(backend: Backend | null, storageKey: string = STORAG
       })
     },
     recordFour: (g: FourRecord, now = new Date()) => update((s) => (s.fours.some((x) => x.id === g.id) ? {} : { days: practised(s, now), fours: [g, ...s.fours].slice(0, MAX_FOURS) })),
+    /** One entry for each table, kept up to date while it is played. */
+    recordTable: (t: PokerEvening) => update((s) => ({ tables: [t, ...s.tables.filter((x) => x.id !== t.id)].slice(0, 200) })),
     addOwn: (game: string, list: OwnPuzzle[]) => update((s) => (s.scanned.includes(game) ? {} : { scanned: [game, ...s.scanned].slice(0, MAX_GAMES), own: [...s.own, ...list].slice(0, MAX_OWN) })),
     learn: (id: string) => update((s) => (s.learned.includes(id) ? {} : { learned: [...s.learned, id] })),
     /** Solved without help it is done; otherwise it comes back after the others. */
@@ -194,7 +200,8 @@ export const store = createStore(browserStorage())
 export const xqStore = createStore(browserStorage(), XQ_STORAGE_KEY)
 export const wallsStore = createStore(browserStorage(), WALLS_STORAGE_KEY)
 export const caroStore = createStore(browserStorage(), CARO_STORAGE_KEY)
-const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore]]
+export const pokerStore = createStore(browserStorage(), 'o-co:poker:v1')
+const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore], ['o-co:poker:v1', pokerStore]]
 if (typeof window !== 'undefined') {
   // Another tab saved something: pick it up instead of overwriting it later.
   window.addEventListener('storage', (e) => ALL.find(([key]) => key === e.key)?.[1].reload())
