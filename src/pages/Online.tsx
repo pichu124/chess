@@ -9,8 +9,9 @@ import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legal
 import { friendsOf, tally } from '../lib/friends'
 import { codeIn, isFourId } from '../lib/online4'
 import { isHorseId } from '../lib/onlineHorses'
+import { isBinhId } from '../lib/onlineBinh'
 import { isPokerId } from '../lib/poker'
-import { HORSE_PATH, POKER_PATH, WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
+import { BINH_PATH, HORSE_PATH, POKER_PATH, WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
 import type { Rules } from '../lib/rules'
 import { play } from '../lib/sound'
 import { SPORTS, isSport, reasonText, titleOf, useGame, useNav, useSport } from '../lib/sport'
@@ -65,7 +66,7 @@ export function FriendsPage({ children }: { children: ReactNode }) {
   const enter = () => {
     const id = codeIn(code)
     if (!id) return setWrong(true)
-    goTo(`${isHorseId(id) ? HORSE_PATH : isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (isSport(game) ? game : SPORTS.chess)).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
+    goTo(`${isBinhId(id) ? BINH_PATH : isHorseId(id) ? HORSE_PATH : isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (isSport(game) ? game : SPORTS.chess)).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
   }
   return (
     <div className="page narrow setup">

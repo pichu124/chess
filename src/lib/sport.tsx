@@ -12,7 +12,7 @@ import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { CARO_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, HORSE_PATH, POKER_PATH } from './route'
+import { CARO_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, BINH_PATH, HORSE_PATH, POKER_PATH } from './route'
 import { type Pos, type Rules, caroRules, chessRules, quanRules, wallsRules, xiangqiRules } from './rules'
 import { type AppState, type Store, caroStore, quanStore, store, useStoreOf, wallsStore, xqStore } from './store'
 import { CARO_THEMES, QUAN_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
@@ -53,7 +53,7 @@ export interface Study {
 
 /** What the frame around the pages needs to know of any game. */
 export interface Game {
-  id: Rules['id'] | 'poker' | 'horses'
+  id: Rules['id'] | 'poker' | 'horses' | 'binh'
   name: string
   /** The name inside a sentence. */
   called: string
@@ -250,7 +250,9 @@ export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANG
 const POKER: Game = { id: 'poker', name: 'Poker', called: 'poker', path: POKER_PATH }
 /** Four sides and a die, so nothing made for two players fits it either. */
 const HORSES: Game = { id: 'horses', name: 'Cá ngựa', called: 'cá ngựa', path: HORSE_PATH }
-export const GAMES: Game[] = [...Object.values(SPORTS), HORSES, POKER]
+/** Thirteen cards to lay out: a machine to play against, but no moves to study. */
+const BINH: Game = { id: 'binh', name: 'Bài binh', called: 'bài binh', path: BINH_PATH }
+export const GAMES: Game[] = [...Object.values(SPORTS), HORSES, BINH, POKER]
 export const isSport = (game: Game): game is Sport => 'rules' in game
 const Context = createContext<Game>(CHESS)
 export const SportProvider = Context.Provider

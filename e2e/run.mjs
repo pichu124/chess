@@ -918,6 +918,75 @@ const tests = {
     await page.goto(`${base}#/poker/phong/abcd2345`); await saw(page, 'Không vào được phòng'); await page.goto(`${base}#/phong/5abcd2345`); await saw(page, 'Không vào được bàn'); assert.match(page.url(), /#\/poker\/phong\/5abcd2345$/)
     return page
   },
+  async 'binh: against machines'() {
+    const hand = (t) => t.split(' ').map((x) => '23456789TJQKA'.indexOf(x[0]) * 4 + 'shdc'.indexOf(x[1])), at = (page, i) => page.locator(`[data-at="${i}"]`)
+    const page = await open({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })
+    await page.goto(`${base}#/bai-binh`); await saw(page, 'Chưa biết chơi'); assert.equal(await wide(page), false); await shot(page, 'binh-home'); await page.getByRole('link', { name: 'Đấu với máy' }).click()
+    await page.getByRole('button', { name: '1 máy' }).click(); await shot(page, 'binh-setup'); await page.getByRole('button', { name: 'Chia bài' }).click(); await page.locator('.bi-mat').waitFor()
+    // A known deal: the person can win all three rows.
+    const dealt = [hand('As Ah Ks Qd 7c Qs Qh Jd 9d 8c Kh 5s 3d'), hand('Kd Jc Js Tc 9s 7h 7d 5c 4d 4h 3s 2c 2h')], game = { bots: 1, level: 2, limit: 0, id: 'x', hand: 1, dealt, lay: dealt[0], shown: null, totals: [0, 0], since: 0 }
+    await page.evaluate((g) => localStorage.setItem('o-co:binh:here', JSON.stringify(g)), game); await page.reload(); await saw(page, 'Chạm hai lá để đổi chỗ')
+    // Two taps swap. Without one of its aces the first row is weaker than the second.
+    await at(page, 0).tap(); await at(page, 9).tap(); assert.equal(await at(page, 9).getAttribute('data-card'), String(dealt[0][0])); await saw(page, 'Binh lủng: chi giữa đang mạnh hơn chi đầu'); await shot(page, 'binh-wrong')
+    await page.getByRole('button', { name: 'Xếp xong' }).click(); await saw(page, 'Lủng, vẫn nộp?')
+    // Dragging swaps as well.
+    const [p, q] = [await at(page, 9).boundingBox(), await at(page, 0).boundingBox()]
+    await page.mouse.move(p.x + 15, p.y + 20); await page.mouse.down(); await page.mouse.move(p.x + 40, p.y + 40, { steps: 3 }); await page.mouse.move(q.x + 15, q.y + 20, { steps: 5 }); await shot(page, 'binh-drag'); await page.mouse.up()
+    assert.equal(await at(page, 0).getAttribute('data-card'), String(dealt[0][0])); await saw(page, 'Chạm hai lá để đổi chỗ')
+    await page.getByRole('button', { name: 'Theo chất' }).click(); await page.getByRole('button', { name: 'Gợi ý' }).click(); await shot(page, 'binh-hint'); assert.equal(await page.locator('.bi-row.wrong').count(), 0); assert.equal(await wide(page), false)
+    const mine = await page.locator('[data-at]').evaluateAll((l) => l.map((x) => x.dataset.card)); assert.deepEqual(mine.map(Number).sort((a, b) => b - a), [...dealt[0]].sort((a, b) => b - a))
+    await page.getByRole('button', { name: 'Xếp xong' }).click(); await page.locator('.bi-line.now').first().waitFor(); assert.ok(await page.locator('.bi-hands .pc.back').count() > 0); await page.waitForTimeout(500); await shot(page, 'binh-open')
+    await page.locator('.bi-verdict').waitFor(); await shot(page, 'binh-end'); const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('o-co:binh:here')).totals)
+    const [won, lost] = await kept(); assert.equal(won + lost, 0); assert.ok(won > 0); await saw(page, `Bạn được +${won} điểm`); await saw(page, 'Máy 1')
+    // The hand is still there after a reload, and is counted once.
+    await page.reload(); await saw(page, `Bạn được +${won} điểm`); assert.deepEqual(await kept(), [won, lost])
+    await page.getByRole('button', { name: 'Ván tiếp' }).click(); await page.waitForFunction(() => JSON.parse(localStorage.getItem('o-co:binh:here')).hand === 2)
+    // Out of time: the rows are put in order, whatever lies there.
+    await page.evaluate((g) => localStorage.setItem('o-co:binh:here', JSON.stringify({ ...g, limit: 1, hand: 3, bots: 3, totals: [-4, 1, 1, 2], dealt: [...g.dealt, ...g.more] })), { ...game, more: [hand('Ac Kd Qc Jh Th 9h 8s 7h 6d 5c 4s 3s 2h'), hand('Kc Ts Td 9c 8d 7d 6c 5d 4d 4c 3c 2s 2d')] }); await page.reload()
+    await page.locator('.bi-verdict').waitFor({ timeout: 12_000 }); assert.equal(await page.locator('.bi-hands > li').count(), 4); assert.equal((await kept()).reduce((a, b) => a + b), 0); assert.equal(await wide(page), false); await page.evaluate(() => scrollTo(0, 0)); await shot(page, 'binh-four')
+    await page.getByRole('button', { name: 'Nghỉ chơi' }).click(); await page.getByRole('button', { name: 'Chắc chắn nghỉ?' }).click(); await saw(page, 'Đấu bài binh với máy')
+    await page.goto(`${base}#/bai-binh/ho-so`); await saw(page, 'Các buổi đã chơi'); await shot(page, 'binh-profile')
+    return page
+  },
+  async 'binh: a room for friends'() {
+    const code = (x) => '23456789TJQKA'.indexOf(x[0]) * 4 + 'shdc'.indexOf(x[1]), A = 'As Ah Ks 9d 2c Qs Qh 8d 7c 3s Kh Jd 5c', B = 'Kd Kc Jh 6s 4s Ts Th 9c 6d 2h Qd Jc 8h', C = 'Jh Js 9s 5h 3d 9h 9c 7d 4c 2d Ac Td 6h'
+    const deal = (id, ...some) => { const hands = [0, 1, 2, 3].map((i) => some[i]), v = `{${hands.map((h) => (h ? h.split(' ').map(code).join(',') : Array(13).fill('null').join(','))).join(',')}}`; return fake.admin("update private.binh_rooms set status = 'playing', result = null, next_at = null, turn_at = now(), dealt = $3::boolean[], done = '{f,f,f,f}', cards = private.sorted($2::int[]), laid = $2::int[], version = version + 1 where id = $1", [id, v, `{${hands.map(Boolean).join(',')}}`]) }
+    // Only here: puts thirteen after thirteen in the order in which the server keeps what it dealt.
+    await fake.admin('create or replace function private.sorted(c integer[]) returns integer[] language sql as $$ select array_agg(x order by (n - 1) / 13, x desc) from unnest(c) with ordinality as e(x, n) $$')
+    const later = (id, s) => fake.admin("update private.binh_rooms set turn_at = turn_at - $2::int * interval '1 second', next_at = next_at - $2::int * interval '1 second', version = version + 1 where id = $1", [id, s])
+    const a = await open(), b = await open({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }), c = await open({ viewport: { width: 390, height: 780 }, hasTouch: true }), w = await open()
+    await a.goto(`${base}#/bai-binh/ban-be`); await a.getByRole('button', { name: 'Mở phòng', exact: true }).click()
+    // Straight to the mat, where a seat is chosen.
+    await saw(a, 'Chạm vào một chỗ trống để ngồi'); assert.equal(await a.locator('.bi-seats button').count(), 4); await a.getByRole('button', { name: 'Ngồi chỗ 2' }).click(); await saw(a, 'Bạn chọn chỗ 2'); await a.keyboard.type('An'); await a.getByRole('button', { name: 'Ngồi vào chiếu' }).click()
+    await saw(a, 'Gửi link này cho bạn bè'); await a.getByRole('button', { name: 'Ngồi chỗ 1' }).click(); await a.locator('.bi-seats li:first-child.own').waitFor(); await shot(a, 'binh-alone')
+    const link = await a.getByLabel('Link mời').inputValue(), id = link.split('/').pop(); assert.match(id, /^7[a-z0-9]{8}$/)
+    await b.goto(`${base}#/ban-be`); await b.getByLabel('Có mã phòng hoặc link').fill(id); await b.getByRole('button', { name: 'Vào phòng' }).click()
+    await saw(b, 'An mời bạn chơi bài binh'); await b.getByLabel('Tên của bạn').fill('Bình'); await shot(b, 'binh-seats-phone'); await b.getByRole('button', { name: 'Ngồi chỗ 2' }).click(); await b.locator('.bi-seats .own').waitFor()
+    await c.goto(link); await c.getByLabel('Tên của bạn').fill('Chi'); await c.getByRole('button', { name: 'Ngồi chỗ bất kỳ' }).click(); await c.locator('.bi-seats .own').waitFor(); await w.goto(`${link}/xem`); await saw(w, '3 người đã ngồi vào chiếu')
+    await a.getByRole('button', { name: 'Chia bài' }).click(); await w.waitForFunction(() => !document.body.innerText.includes('đã ngồi vào chiếu'))
+    // A hand that wins as dealt could come up; known cards follow.
+    await deal(id, A, B, C); await a.locator(`[data-at="0"][data-card="${code('As')}"]`).waitFor(); await b.locator(`[data-at="0"][data-card="${code('Kd')}"]`).waitFor(); await c.locator(`[data-at="0"][data-card="${code('Jh')}"]`).waitFor()
+    await saw(w, 'Mọi người đang xếp bài'); assert.equal(await w.locator('.bi-mat .pc').count(), 0); assert.equal(await wide(b), false); await shot(b, 'binh-lay-phone'); await shot(a, 'binh-lay')
+    await a.getByRole('button', { name: 'Xếp xong' }).click(); await saw(a, 'Bạn đã nộp bài'); await b.locator('.bi-seats .ready').waitFor(); await a.getByRole('button', { name: 'Xếp lại' }).click(); await a.getByRole('button', { name: 'Xếp xong' }).click(); await saw(a, 'Bạn đã nộp bài')
+    await b.getByRole('button', { name: 'Xếp xong' }).click(); await c.getByRole('button', { name: 'Xếp xong' }).click(); await saw(a, 'Bạn được +7 điểm'); await saw(b, 'Bạn bị −5 điểm'); await saw(c, 'Bạn bị −2 điểm')
+    await saw(a, 'ăn cả 3 chi, sập làng gấp đôi'); await saw(c, 'ăn chi cuối, thua chi đầu và chi giữa'); assert.equal(await w.locator('.bi-hands .pc:not(.back)').count(), 39); assert.equal(await wide(b), false); await shot(a, 'binh-result'); await b.evaluate(() => scrollTo(0, 0)); await shot(b, 'binh-result-phone')
+    // Everybody has seen enough, so the next hand comes at once. Then a time runs out: Bình's cards lie in order and are handed in; Chi has gone offline.
+    await a.getByRole('button', { name: 'Ván tiếp' }).click(); await saw(a, 'Chờ mọi người xem xong'); await b.getByRole('button', { name: 'Ván tiếp' }).click(); await c.getByRole('button', { name: 'Ván tiếp' }).click(); await a.waitForFunction(() => !document.querySelector('.bi-verdict'))
+    await deal(id, A, B, C); await a.locator(`[data-at="0"][data-card="${code('As')}"]`).waitFor(); await b.locator(`[data-at="0"][data-card="${code('Kd')}"]`).waitFor(); await c.context().close(); await a.getByRole('button', { name: 'Xếp xong' }).click(); await saw(a, 'Bạn đã nộp bài'); await later(id, 92)
+    await a.locator('.bi-verdict').waitFor({ timeout: 25_000 }); await saw(a, 'Ván 2'); assert.equal(await b.getByText('Bạn hết giờ').count(), 0); const book = (await a.locator('.play-side .book:not(.duels) b').allInnerTexts()).map((x) => Number(x.replace('−', '-'))); assert.equal(book.length, 3); assert.equal(book.reduce((x, y) => x + y), 0)
+    // Leaving frees the seat, and the total stays in the book.
+    await b.getByRole('button', { name: 'Rời phòng' }).click(); await b.getByRole('button', { name: 'Chắc chắn rời phòng?' }).click(); await b.locator('.bi-seats button').first().waitFor(); await a.locator('.bi-seats li:nth-child(2).free').waitFor(); assert.equal(await a.locator('.play-side .book:not(.duels) li').count(), 3)
+    assert.deepEqual([...b.problems, ...w.problems], []); return a
+  },
+  async 'binh: pages and small screens'() {
+    const page = await open({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true })
+    await page.goto(`${base}#/co-caro/the-co`); await page.getByRole('button', { name: /Đổi môn/ }).click(); await shot(page, 'binh-menu'); await page.getByRole('button', { name: /^Bài binh/ }).click(); await saw(page, 'Mỗi người 13 lá')
+    for (const path of ['', '/dau-may', '/ban-be', '/huong-dan', '/ho-so', '/the-co']) { await page.goto(`${base}#/bai-binh${path}`); await page.locator('h1').waitFor(); assert.equal(await wide(page), false, path) }
+    await page.goto(`${base}#/bai-binh/huong-dan`); await saw(page, 'Tới trắng'); await (shots && page.screenshot({ path: join(shots, 'binh-guide.png'), fullPage: true }))
+    await page.goto(`${base}#/bai-binh/dau-may`); await page.getByRole('button', { name: 'Chia bài' }).click(); await page.locator('.bi-mat').waitFor(); assert.equal(await wide(page), false); await shot(page, 'binh-small')
+    await page.goto(`${base}#/phong/7abcd2345`); await saw(page, 'Không vào được phòng'); assert.match(page.url(), /#\/bai-binh\/phong\/7abcd2345$/)
+    return page
+  },
   async 'horses: a game on one screen'() {
     // A whole game played out beforehand, up to the roll that wins it for the person.
     const kinds = ['me', 'bot', 'me', 'off'], plays = kinds.map((k) => k !== 'off'), rolls = (n) => ((n * 7919 + (n >> 3) * 31 + 17) % 97) % 6 + 1

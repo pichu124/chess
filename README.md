@@ -1,6 +1,6 @@
 # Ô Cờ
 
-Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, ô ăn quan và Vượt Tường, có thêm cá ngựa và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, ô ăn quan và Vượt Tường, có thêm cá ngựa, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
 - **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
 - **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro, ô ăn quan và Vượt Tường có bài học luật chơi.
@@ -13,7 +13,7 @@
 
 **Cờ caro** chơi trên giấy ô 15x15, đủ các phần như trên với 5 mức máy và 1.038 thế cờ.
 
-**Ô ăn quan** là trò rải dân ăn quan quen thuộc, đủ các phần như trên với 5 mức máy và 737 thế cờ. **Cá ngựa** chơi 2 đến 4 người, máy ngồi vào chuồng trống.
+**Ô ăn quan** là trò rải dân ăn quan quen thuộc, đủ các phần như trên với 5 mức máy và 737 thế cờ. **Cá ngựa** chơi 2 đến 4 người, máy ngồi vào chuồng trống. **Bài binh** chơi 2 đến 4 người với bạn bè hoặc với máy.
 
 ## Chạy trên máy
 
@@ -84,6 +84,14 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - Toàn bộ luật nằm trong cơ sở dữ liệu (`supabase/migrations/20261226000000_poker.sql`): xáo và chia bài bằng nguồn ngẫu nhiên an toàn, kiểm tra từng lần cược, chia hũ chính và hũ phụ. Mỗi trình duyệt chỉ nhận hai lá của người đó; bài của người khác chỉ được gửi đi khi so bài.
 - Nhật ký: ai được chia bài thì xem lại được ván đó, từng vòng cược một. Bài của người khác chỉ có khi họ mở bài lúc so bài; người bỏ bài hay thắng mà không phải mở thì không ai biết, kể cả sau này. Máy chủ lọc theo từng người (`supabase/migrations/20261229000000_poker_journal.sql`) rồi mới gửi, trình duyệt giữ 400 ván gần nhất.
 - `tests/poker.test.ts` chấm bài bằng ba chương trình viết riêng rồi so với nhau, và chơi ngẫu nhiên để chắc chip không tự sinh ra hay mất đi. Chơi lâu hơn: `POKER_SECONDS=50 npx vitest run tests/poker`.
+
+## Bài binh
+
+Mỗi người 13 lá, xếp thành ba chi rồi cùng mở. Người ăn chi được cộng, người thua bị trừ đúng chừng ấy, nên cả bàn lúc nào cũng cộng lại bằng 0. Chỉ có điểm, không có tiền.
+
+- Luật và cách tính điểm có hai bản: `src/lib/binh.ts` cho ván với máy, và `supabase/migrations/20261230000000_binh.sql` cho phòng bạn bè. `tests/binh.test.ts` so hai bản với nhau trên 1.200 bàn.
+- Trong phòng, máy chủ chia bài. Bài của người khác không được gửi xuống trình duyệt nào trước khi mọi người cùng mở.
+- Máy mức khó và nút gợi ý xem hết 72.072 cách xếp, rồi thử những cách tốt nhất với 2.500 bài mẫu trong `src/lib/binhMet.ts`. Làm lại các bài mẫu và đo hai mức: `node scripts/binh/calibrate.mjs 1000 learn`.
 
 ## Cá ngựa
 

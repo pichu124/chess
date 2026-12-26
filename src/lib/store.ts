@@ -59,7 +59,7 @@ export interface AppState {
   daily: Record<string, 'solved' | 'failed'>
   rush: { three: number; five: number }
   sound: boolean
-  /** Evenings at a poker table, newest first. */
+  /** Evenings at a poker table or on the mat of Bài binh, newest first. */
   tables: PokerEvening[]
   races: RaceRecord[]
   /** How long sowing and racing take on the board; see lib/pace. */
@@ -78,7 +78,8 @@ export interface AppState {
 
 /** A finished race of Cá ngựa. `place` counts from 1; null when several people shared one screen. */
 export interface RaceRecord { id: string; at: string; kind: 'here' | 'friend'; horses: number; place: number | null; order: string[] }
-export interface PokerEvening { id: string; at: string; hands: number; net: number; names: string[] }
+/** `bots`: played on this device against machines (Bài binh). */
+export interface PokerEvening { id: string; at: string; hands: number; net: number; names: string[]; bots?: boolean }
 
 const fresh = (): AppState => ({
   name: '', puzzleRating: START_RATING, puzzleCount: 0, puzzleSolved: 0, puzzleHistory: [],
@@ -212,7 +213,8 @@ export const caroStore = createStore(browserStorage(), CARO_STORAGE_KEY)
 export const quanStore = createStore(browserStorage(), QUAN_STORAGE_KEY)
 export const pokerStore = createStore(browserStorage(), 'o-co:poker:v1')
 export const horseStore = createStore(browserStorage(), 'o-co:horses:v1')
-const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore], [QUAN_STORAGE_KEY, quanStore], ['o-co:poker:v1', pokerStore], ['o-co:horses:v1', horseStore]]
+export const binhStore = createStore(browserStorage(), 'o-co:binh:v1')
+const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore], [QUAN_STORAGE_KEY, quanStore], ['o-co:poker:v1', pokerStore], ['o-co:horses:v1', horseStore], ['o-co:binh:v1', binhStore]]
 if (typeof window !== 'undefined') {
   // Another tab saved something: pick it up instead of overwriting it later.
   window.addEventListener('storage', (e) => ALL.find(([key]) => key === e.key)?.[1].reload())

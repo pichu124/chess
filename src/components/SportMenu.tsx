@@ -9,6 +9,7 @@ import { PieceFace } from './XiangqiBoard'
 
 function SportIcon({ id }: { id: Game['id'] }) {
   if (id === 'poker') return <span className="sport-icon pk-icon" aria-hidden="true"><PlayingCard c={49} /></span>
+  if (id === 'binh') return <span className="sport-icon bi-icon" aria-hidden="true"><svg viewBox="0 0 34 34">{[[9.5, 3, 3], [3, 13, 5], [3, 23, 5]].map(([x, y, n]) => Array.from({ length: n! }, (_, i) => <rect key={`${y}-${i}`} x={x! + i * 5.8} y={y} width="4.8" height="8" rx="1.1" />))}</svg></span>
   if (id === 'horses') return <span className="sport-icon ho-icon"><Horse side={0} /></span>
   if (id === 'chess') return <span className="sport-icon cg-wrap"><piece className="knight white" /></span>
   if (id === 'xiangqi') return <span className="sport-icon red"><PieceFace type="k" color="w" viet={false} /></span>
@@ -16,7 +17,7 @@ function SportIcon({ id }: { id: Game['id'] }) {
   if (id === 'caro') return <span className="sport-icon ca-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><g transform="translate(5 5)"><Pen side="w" /></g><g transform="translate(15 15)"><Pen side="b" /></g></svg></span>
   return <span className="sport-icon"><svg viewBox="-6 -6.4 12 12" aria-hidden="true"><Runner color="w" /></svg></span>
 }
-const ABOUT: Record<Game['id'], string> = { chess: 'Thế cờ, đấu máy, phân tích', xiangqi: 'Thế cờ, đấu máy, phân tích', walls: 'Đi quân, đặt tường, học trong 1 phút', caro: 'Năm quân liền nhau là thắng', quan: 'Rải dân, ăn quan, trò chơi dân gian', horses: 'Gieo xúc xắc, đá ngựa, 2 đến 4 người', poker: 'Bàn cho 2 đến 8 người bạn' }
+const ABOUT: Record<Game['id'], string> = { chess: 'Thế cờ, đấu máy, phân tích', xiangqi: 'Thế cờ, đấu máy, phân tích', walls: 'Đi quân, đặt tường, học trong 1 phút', caro: 'Năm quân liền nhau là thắng', quan: 'Rải dân, ăn quan, trò chơi dân gian', horses: 'Gieo xúc xắc, đá ngựa, 2 đến 4 người', binh: 'Xếp 13 lá thành ba chi, ăn từng chi', poker: 'Bàn cho 2 đến 8 người bạn' }
 
 /** The list of games in the header. */
 export function SportMenu({ onChoose }: { onChoose: (s: Game) => void }) {
