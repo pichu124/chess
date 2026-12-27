@@ -716,6 +716,8 @@ const tests = {
     await page.getByRole('button', { name: 'Xanh', exact: true }).click(); await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
     const count = (n) => page.waitForFunction((n) => document.querySelectorAll('.moves .mv').length === n && document.querySelector('.wl.live'), n)
     await step(page, 'e2'); await count(2)
+    // The machine may put its first wall where this test wants one. Then it answers again.
+    while (await page.locator(':is([data-wall^=b], [data-wall^=a], [data-wall^=c], [data-wall^=f], [data-wall^=g], [data-wall^=h])').count()) { await page.getByRole('button', { name: 'Đi lại' }).click(); await page.waitForFunction(() => !document.querySelector('.moves .mv')); await step(page, 'e2'); await count(2) }
     // A wall being placed never goes up by itself, and a tap on a lit cell only puts it away.
     await tapGap(page, 'b4h'); await tapGap(page, 'b4h'); await page.locator('.wl-wall.draft').waitFor()
     await page.locator('.wl-wall.draft[transform*=rotate]').waitFor()

@@ -34,8 +34,9 @@ describe('Ô ăn quan puzzle library', () => {
       expect(quanRules.outcomeOf(s.position(99))?.result, p.id).toBe(s.side === 'w' ? '1-0' : '0-1')
     }
   }, 30_000)
-  it('has one winning move at every turn, proven again for a sample', () => {
-    for (const p of all.filter((_, i) => i % 40 === 0)) for (let i = 1; i < p.moves.length; i += 2) {
+  // In parts, because the proofs together take about a minute.
+  it.each([0, 1, 2, 3])('has one winning move at every turn, proven again for a sample, part %i', (part) => {
+    for (const p of all.filter((_, i) => i % 160 === part * 40)) for (let i = 1; i < p.moves.length; i += 2) {
       const fen = replayQuan(p.moves.slice(0, i), p.fen).fen()
       expect(onlyWin(fen, 2_000_000), p.id).toBe(p.moves[i])
     }
