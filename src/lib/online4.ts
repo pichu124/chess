@@ -1,8 +1,9 @@
 import { RoomError, rpc, seatToken } from './online'
+import type { Hosted } from './host'
 import type { Said } from './says'
 import { type Seat, replayFour } from './walls4'
 
-export interface FourRoom {
+export interface FourRoom extends Omit<Hosted, 'host'> {
   id: string; turnMs: number; level: number; names: string[]; people: boolean[]
   host: Seat; first: Seat; moves: string[]; gone: boolean[]; lapses: number[]; side: Seat
   elapsedMs: number; status: 'waiting' | 'playing' | 'over'; winner: Seat | null; reason: 'goal' | 'threefold' | 'last' | 'empty' | null
@@ -25,10 +26,10 @@ export function moveFour(id: string, moves: readonly string[], first: Seat, move
   return call('move', { p_id: id, p_ply: moves.length, p_move: move, p_reason: o && o.reason !== 'last' ? o.reason : null, p_late: late })
 }
 
-/** A code of nine characters starting with 4 belongs to a room for four, one starting with 5 to a poker table, with 6 to Cá ngựa, with 7 to Bài binh. */
+/** A code of nine characters starting with 4 belongs to a room for four, one starting with 5 to a poker table, with 6 to Cá ngựa, with 7 to Bài binh, with 8 to Bắn tàu. */
 export const isFourId = (id: string) => /^4[a-z0-9]{8}$/.test(id)
 /** The room code in a pasted link or typed by hand. */
-export const codeIn = (text: string) => /(?:^|[^a-z0-9])([4567][a-z0-9]{8}|[a-z0-9]{8})(?:\/xem)?\/?$/i.exec(text.trim())?.[1]?.toLowerCase() ?? null
+export const codeIn = (text: string) => /(?:^|[^a-z0-9])([45678][a-z0-9]{8}|[a-z0-9]{8})(?:\/xem)?\/?$/i.exec(text.trim())?.[1]?.toLowerCase() ?? null
 
 /** Someone else may leave while our move is on its way. It still counts, as long as the board allows it. */
 export function rebase(pending: { ply: number; move: string }, moves: readonly string[], first: Seat, me: Seat): { ply: number; move: string } | null {

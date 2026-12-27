@@ -85,12 +85,19 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - Tiếng nói đi thẳng giữa các trình duyệt bằng WebRTC (`src/lib/voice.ts`), không qua máy chủ và không được ghi lại. Kênh trực tiếp của Supabase chỉ báo ai đang ở đó và cách nối; cơ sở dữ liệu không liên quan.
 - Chưa có máy chủ chuyển tiếp (TURN), nên có mạng sẽ không nối được, hay gặp nhất là 4G hoặc Wi-Fi công ty. Khi đó app báo rõ và cho thử lại. Có TURN thì thêm vào `SERVERS`.
 
+## Chủ phòng
+
+- Ai mở phòng thì là chủ phòng: người đó bấm bắt đầu, chỉnh cài đặt, giao quyền cho người khác hoặc đóng phòng. Chủ phòng vắng 90 giây thì người đang ngồi có thể nhận làm chủ. Phòng chỉ có một người trong 5 phút thì tự đóng.
+- Phần máy chủ ở `supabase/migrations/20270103000000_hosts.sql`, dùng chung cho mọi loại phòng; `tests/hosts.test.ts` chạy cùng bộ kiểm tra trên cả sáu loại. Giao diện ở `src/components/Host.tsx`, `src/lib/host.ts`.
+- Mỗi ván bài mở đầu bằng cảnh chia bài (`src/components/Deal.tsx`). Nhật ký trong phòng cuộn được và tải dần ván cũ (`src/components/LongList.tsx`).
+
 ## Poker
 
 - Texas Hold'em không giới hạn cho 2 đến 8 người bạn, không có máy chơi. Chip chỉ là điểm: không mua, không đổi ra tiền.
 - Bàn tự do: vào, nghỉ, rời lúc nào cũng được, hết chip thì xin thêm. Hết giờ thì app tự xem hoặc bỏ bài; hai lần liền thì người đó nghỉ cho tới khi quay lại.
 - Toàn bộ luật nằm trong cơ sở dữ liệu (`supabase/migrations/20261226000000_poker.sql`): xáo và chia bài bằng nguồn ngẫu nhiên an toàn, kiểm tra từng lần cược, chia hũ chính và hũ phụ. Mỗi trình duyệt chỉ nhận hai lá của người đó; bài của người khác chỉ được gửi đi khi so bài.
-- Nhật ký: ai được chia bài thì xem lại được ván đó, từng vòng cược một. Bài của người khác chỉ có khi họ mở bài lúc so bài; người bỏ bài hay thắng mà không phải mở thì không ai biết, kể cả sau này. Máy chủ lọc theo từng người (`supabase/migrations/20261229000000_poker_journal.sql`) rồi mới gửi, trình duyệt giữ 400 ván gần nhất.
+- Hành động và thuật ngữ ghi bằng tiếng Anh; `namesOf` trong `src/lib/poker.ts` đếm số lần tăng để gọi Raise, 3-bet, 4-bet. Mỗi người tự đặt 4 mức bet nhanh theo % pot hoặc big blind (`src/components/BetLevels.tsx`), lưu trên máy của họ.
+- Nhật ký: ai được chia bài thì xem lại được ván đó, từng vòng cược một. Bài của người khác chỉ có khi họ mở bài lúc showdown; người bỏ bài hay thắng mà không phải mở thì không ai biết, kể cả sau này. Máy chủ lọc theo từng người (`supabase/migrations/20261229000000_poker_journal.sql`) rồi mới gửi, trình duyệt giữ 400 ván gần nhất.
 - `tests/poker.test.ts` chấm bài bằng ba chương trình viết riêng rồi so với nhau, và chơi ngẫu nhiên để chắc chip không tự sinh ra hay mất đi. Chơi lâu hơn: `POKER_SECONDS=50 npx vitest run tests/poker`.
 
 ## Cờ lật

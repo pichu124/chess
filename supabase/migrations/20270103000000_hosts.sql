@@ -115,7 +115,7 @@ create or replace function private.binh_view(r private.binh_rooms, p_token uuid)
 $$;
 alter function private.ship_view(private.ship_rooms, uuid) rename to ship_seen;
 create or replace function private.ship_view(r private.ship_rooms, p_token uuid) returns jsonb language sql stable set search_path = '' as $$
-  select private.ship_seen(r, p_token) || private.hosting(r.owner, r.owner_at, r.alone_at, r.shut, r.setup, r.tokens, p_token)
+  select private.ship_seen(r, p_token) || private.hosting(r.owner, r.owner_at, r.alone_at, r.shut, r.setup, r.tokens, p_token) || jsonb_build_object('shotMs', r.turn_ms)
 $$;
 
 -- As before, but gives back the row as it was stored: the trigger may have changed it.

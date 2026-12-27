@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { type Card, type PokerHand, type PokerRoom, cards, handName, handOf, netOf, rank, sizes, suit } from '../src/lib/poker'
+import { type Card, type PokerHand, type PokerRoom, BET_SIZES, betSizes, cards, handName, handOf, namesOf, netOf, pokerName, rank, sizes, suit } from '../src/lib/poker'
 
 const T = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${n}`.repeat(8) + `-1111-4111-8111-${`${n}`.repeat(12)}`)
 const NAMES = ['An', 'Bình', 'Chi', 'Dũng', 'Em', 'Phúc', 'Giang', 'Hà', 'Inh']
@@ -81,6 +81,8 @@ describe('reading a hand', () => {
       ['As Ah 9d 9c 4s 4h Kd', 'Hai đôi A và 9'], ['Qs Qh 9d 7c 4s 3h 2d', 'Đôi Q'], ['As Jh 9d 7c 4s 3h 2d', 'Mậu thầu, cao nhất A'], ['Kh Kd', 'Đôi K'], ['Kh 9d', 'Mậu thầu, cao nhất K'],
     ]
     for (const [c, name] of names) expect(handName(handOf(cards(c)))).toBe(name)
+    expect(['As Ks Qs Js Ts', '5h 4h 3h 2h Ah', '9s 9h 9d 9c Ks', 'Ks Kh Kd 4c 4s', 'Ah Jh 8h 5h 2h', 'Ts 9h 8d 7c 6s', '7s 7h 7d Ac Ks', 'As Ah 9d 9c Kd', 'Qs Qh 9d 7c 4s', 'Kh 9d'].map((c) => pokerName(handOf(cards(c)))))
+      .toEqual(['Royal flush', 'Straight flush, 5 high', 'Four of a kind, 9s', 'Full house, Ks over 4s', 'Flush, A high', 'Straight, 10 high', 'Three of a kind, 7s', 'Two pair, As and 9s', 'Pair of Qs', 'High card K'])
     expect(handOf(cards('As Ah 9d 9c 4s 4h Kd')).used).toEqual(cards('Ah As 9c 9d Kd'))
     for (const [c] of names) if (c.length > 14) expect(handOf(cards(c)).used).toHaveLength(5)
   })
@@ -414,9 +416,27 @@ describe('thousands of random hands', () => {
 })
 
 describe('sizes to raise to', () => {
+  const at = { pot: 60, level: 20, big: 10 }
   it('counts the pot after calling, and stays within what is allowed', () => {
-    expect(sizes({ pot: 60, level: 20, big: 10, can: { call: 20, min: 40, max: 1000 } })).toEqual([{ label: 'Ít nhất', to: 40 }, { label: 'Nửa hũ', to: 60 }, { label: 'Cả hũ', to: 100 }, { label: 'Tất tay', to: 1000 }])
-    expect(sizes({ pot: 60, level: 20, big: 10, can: { call: 20, min: 35, max: 35 } })).toEqual([{ label: 'Tất tay', to: 35 }])
-    expect(sizes({ pot: 60, level: 20, big: 10, can: { call: 20, min: null, max: 35 } })).toEqual([])
+    expect(sizes({ ...at, can: { call: 20, min: 40, max: 1000 } }, BET_SIZES)).toEqual([{ label: '33%', to: 46 }, { label: '50%', to: 60 }, { label: '75%', to: 80 }, { label: 'Pot', to: 100 }])
+    expect(sizes({ ...at, can: { call: 20, min: 50, max: 80 } }, BET_SIZES).map((x) => x.to)).toEqual([null, 60, null, null])
+    expect(sizes({ ...at, can: { call: 20, min: null, max: 35 } }, BET_SIZES).map((x) => x.to)).toEqual([null, null, null, null])
+  })
+  it('counts big blinds too, and mends what was saved wrong', () => {
+    expect(sizes({ ...at, can: { call: 20, min: 20, max: 1000 } }, [{ n: 2.5, of: 'bb' }])).toEqual([{ label: '2,5 BB', to: 25 }])
+    expect(betSizes([])).toBe(BET_SIZES)
+    expect(betSizes([{ n: 0, of: 'pot' }, ...BET_SIZES.slice(1)])).toBe(BET_SIZES)
+    const own = [{ n: 25, of: 'pot' }, { n: 3, of: 'bb' }, { n: 66, of: 'pot' }, { n: 150, of: 'pot' }]
+    expect(betSizes(own)).toBe(own)
+  })
+})
+
+describe('names of bets', () => {
+  it('counts raises on a street, the big blind being the first bet', () => {
+    expect(namesOf([[0, 'small', 5, 0], [1, 'big', 10, 0], [2, 'call', 10, 0], [3, 'raise', 30, 0], [0, 'raise', 90, 0], [1, 'fold', 10, 0], [2, 'raise', 200, 0], [3, 'allin', 1000, 0], [0, 'call', 1000, 0]]))
+      .toEqual({ names: ['Small blind', 'Big blind', 'Call', 'Raise', '3-bet', 'Fold', '4-bet', 'All-in', 'Call'], bets: 5 })
+    expect(namesOf([[0, 'check', 0, 3], [1, 'bet', 20, 3], [0, 'raise', 60, 3], [1, 'raise', 180, 3]])).toEqual({ names: ['Check', 'Bet', 'Raise', '3-bet'], bets: 3 })
+    // All in for less than the bet is no raise.
+    expect(namesOf([[0, 'bet', 100, 3], [1, 'allin', 40, 3]]).bets).toBe(1)
   })
 })

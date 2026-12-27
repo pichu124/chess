@@ -2,17 +2,20 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Buddy } from '../components/Buddy'
 import { TableSize } from '../components/FourTable'
 import { Friendships } from '../components/Friendships'
+import { Closing, type Field, Gone, HostPanel, LeaveRoom, Opening } from '../components/Host'
 import { Talk, useTalk } from '../components/Talk'
 import { Voice } from '../components/Voice'
 import { Choice, ConfirmButton, MoveList, PaceChoice, PlayerBar } from '../components/bits'
 import { type Color, opposite, winFor } from '../lib/game'
-import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legalPrefix, onlineReady, roomAction, roomLink, roomState, sayIn, sendMove, watchPath } from '../lib/online'
+import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, leaveRoom, legalPrefix, message, onlineReady, roomAction, roomLink, roomState, sayIn, sendMove, startRoom, watchPath } from '../lib/online'
+import { useHere, useWayBack } from '../lib/host'
 import { friendsOf, tally } from '../lib/friends'
 import { codeIn, isFourId } from '../lib/online4'
 import { isHorseId } from '../lib/onlineHorses'
 import { isBinhId } from '../lib/onlineBinh'
+import { isShipId } from '../lib/onlineShips'
 import { isPokerId } from '../lib/poker'
-import { BINH_PATH, HORSE_PATH, POKER_PATH, WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
+import { BINH_PATH, HORSE_PATH, POKER_PATH, SHIP_PATH, WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
 import type { Rules } from '../lib/rules'
 import { play } from '../lib/sound'
 import { SPORTS, isSport, reasonText, titleOf, useGame, useNav, useSport } from '../lib/sport'
@@ -21,7 +24,7 @@ import { TIME_CONTROLS } from '../lib/text'
 import { sown, useLate } from '../lib/useSowing'
 import { useSync } from '../lib/useSync'
 
-export const message = (e: unknown) => (e instanceof RoomError ? (e.retry ? 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.' : e.message) : 'Có lỗi xảy ra. Thử lại.')
+export { message }
 
 export function NameField() {
   const name = useSettings((s) => s.name)
@@ -67,7 +70,7 @@ export function FriendsPage({ children }: { children: ReactNode }) {
   const enter = () => {
     const id = codeIn(code)
     if (!id) return setWrong(true)
-    goTo(`${isBinhId(id) ? BINH_PATH : isHorseId(id) ? HORSE_PATH : isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (isSport(game) ? game : SPORTS.chess)).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
+    goTo(`${isBinhId(id) ? BINH_PATH : isHorseId(id) ? HORSE_PATH : isShipId(id) ? SHIP_PATH : isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (isSport(game) ? game : SPORTS.chess)).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
   }
   return (
     <div className="page narrow setup">
@@ -103,7 +106,7 @@ export function Friends() {
       <div className="pair"><Buddy size={104} mood="happy" /><Buddy size={104} mood="joy" rival /></div>
       <h1>Chơi {sport.called} với bạn bè</h1>
       <TableSize page="ban-be" />
-      <p>Tạo phòng rồi gửi link. Bạn của bạn mở link là chơi được, không cần tài khoản.</p>
+      <p>Tạo phòng rồi gửi link. Bạn của bạn mở link là vào được, không cần tài khoản. Bạn là chủ phòng: bạn bấm bắt đầu và chỉnh được cài đặt.</p>
       <NameField />
       <Choice label="Bạn cầm quân" value={color} onChange={setColor} options={[{ value: 'w', label: sides.w }, { value: 'b', label: sides.b }, { value: 'random', label: 'Ngẫu nhiên' }]} />
       <Choice label="Thời gian mỗi bên" value={time} onChange={setTime} options={TIME_CONTROLS.map((t, i) => ({ value: i, label: t.label }))} />
@@ -152,7 +155,7 @@ export function Room({ id, watch }: { id: string; watch: boolean }) {
 function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const sport = useSport()
   const { rules, store, sides, Board, Extra } = sport
-  const { go, href, replace } = useNav()
+  const { go, replace } = useNav()
   const { room, fatal, offline, pending, setPending, accept, act } = useRoom(id, rules)
   const [view, setView] = useState<number | null>(null)
   const [joining, setJoining] = useState(false)
@@ -204,26 +207,37 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const other = s && (s.sport ?? 'chess') !== sport.id ? SPORTS[s.sport] : null
   useEffect(() => { if (other) replaceWith(`${other.path}/phong/${id}${watch ? '/xem' : ''}`) }, [other])
   const mine = !!s?.seat && s.status !== 'over' && !other
-  useEffect(() => {
-    const here = `${sport.path}/phong/${id}`
-    if (mine && settings.get().room !== here) settings.update(() => ({ room: here }))
-    if (!mine && (s || fatal) && [here, id].includes(settings.get().room)) settings.update(() => ({ room: '' }))
-  }, [mine, !!s, fatal])
+  useWayBack(`${sport.path}/phong/${id}`, mine && !fatal, (!!s && !other) || !!fatal)
+  useHere(id, s?.hosting && s.status !== 'over' && !fatal)
 
-  if (fatal) return <div className="page narrow"><Buddy size={120} mood="oops" /><h1>Không vào được phòng</h1><p>{fatal}</p><a className="btn primary" href={href('/ban-be')}>Tạo phòng mới</a></div>
+  if (fatal) return <Gone why={fatal} />
   // A link can carry the wrong game, for instance a code typed by hand: the server knows which it is.
-  if (!s || (s.sport ?? 'chess') !== sport.id) return <div className="page narrow"><Buddy size={120} mood="think" /><h1>Đang mở phòng…</h1>{offline && <p className="notice bad">Không kết nối được máy chủ. Đang thử lại.</p>}</div>
+  if (!s || (s.sport ?? 'chess') !== sport.id) return <Opening offline={offline} />
 
   const clockText = TIME_CONTROLS.find((t) => t.base * 1000 === s.baseMs && t.inc * 1000 === s.incMs)?.label ?? `${s.baseMs / 60_000} phút`
 
   if (s.status === 'waiting' && s.seat) {
+    const them = opposite(s.seat), foe = s.free ? null : (them === 'w' ? s.white : s.black) || 'Bạn của bạn', others = foe ? [{ seat: them === 'w' ? 0 : 1, name: foe }] : []
+    const start = async () => {
+      setJoining(true); setJoinError('')
+      try { accept(await startRoom(id)) } catch (e) { setJoinError(message(e)) }
+      setJoining(false)
+    }
+    const time = TIME_CONTROLS.findIndex((t) => t.base * 1000 === s.baseMs && t.inc * 1000 === s.incMs)
+    const fields: Field[] = [{ key: 'side', label: 'Bạn cầm quân', options: [{ value: 'w', label: sides.w }, { value: 'b', label: sides.b }] }, { key: 'time', label: 'Thời gian mỗi bên', options: TIME_CONTROLS.map((t, i) => ({ value: i, label: t.label })) }]
     return (
-      <div className="page narrow">
-        <Buddy size={112} mood="happy" />
-        <h1>Gửi link này cho bạn của bạn</h1>
-        <p>Ván sẽ bắt đầu ngay khi người kia vào. Bạn cầm quân {sides[s.seat]}, {clockText}.</p>
-        <Invite path={`${sport.path}/phong/${id}`} text={`Vào đánh với mình một ván ${sport.called}`} />
+      <div className="page narrow setup">
+        <h1>{!foe ? 'Gửi link này cho bạn của bạn' : s.hosting ? `${foe} đã vào phòng` : 'Bạn đã vào phòng'}</h1>
+        <ul className="chairs two" aria-label="Hai bên">{(['w', 'b'] as const).map((c) => <li key={c} className={c === s.seat || foe ? 'filled' : ''}><Buddy size={64} rival={c === 'b'} mood={c === s.seat || foe ? 'happy' : 'think'} /><strong>{c === s.seat ? 'Bạn' : foe ?? 'Còn trống'}</strong><small>{sides[c]}{s.host === (c === 'w' ? 0 : 1) ? ', chủ phòng' : ''}</small></li>)}</ul>
+        <p>Bạn cầm quân {sides[s.seat]}, {clockText}.</p>
+        {!foe ? <Invite path={`${sport.path}/phong/${id}`} text={`Vào đánh với mình một ván ${sport.called}`} />
+          : s.hosting ? <button className="btn primary big" disabled={joining} onClick={() => void start()}>Bắt đầu ván</button> : <p className="notice" role="status">Đang chờ {foe} bấm bắt đầu.</p>}
+        {joinError && <p className="notice bad" role="alert">{joinError}</p>}
         <p className="quiet">Mã phòng: <strong>{id}</strong>. Giữ trang này mở để chờ.</p>
+        <Closing ms={s.closesMs} since={room!.at} />
+        {foe && s.pair && <Voice topic={s.pair} name={s.seat === 'w' ? s.white : s.black} />}
+        <HostPanel s={s} seated others={others} playing={false} accept={accept} fields={fields} value={{ side: s.seat, time }} pack={(v) => ({ side: v.side, base: TIME_CONTROLS[+v.time!]?.base ?? s.baseMs / 1000, inc: TIME_CONTROLS[+v.time!]?.inc ?? s.incMs / 1000 })} />
+        <LeaveRoom s={s} seated others={others} leave={async () => { await leaveRoom(id); settings.update(() => ({ room: '' })); go('/ban-be') }} />
         {offline && <p className="notice bad">Mất kết nối. Đang thử lại.</p>}
       </div>
     )
@@ -233,11 +247,12 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
       <div className="page narrow">
         <Buddy size={112} mood="think" />
         <h1>Ván chưa bắt đầu</h1>
-        <p>{s.white || s.black || 'Chủ phòng'} đang chờ người chơi cùng. Khi hai bên vào bàn, ván sẽ tự hiện ra ở đây.</p>
+        <p>{s.white || s.black || 'Chủ phòng'} đang chờ người chơi cùng. Khi chủ phòng bấm bắt đầu, ván sẽ tự hiện ra ở đây.</p>
         {offline && <p className="notice bad">Mất kết nối. Đang thử lại.</p>}
       </div>
     )
   }
+  if (s.status === 'waiting' && !s.free) return <div className="page narrow"><Buddy size={112} mood="think" /><h1>Phòng này đã đủ hai người</h1><p>Khi chủ phòng bấm bắt đầu, ván sẽ tự hiện ra ở đây cho bạn xem.</p></div>
   if (s.status === 'waiting') {
     const enter = async () => {
       setJoining(true); setJoinError('')

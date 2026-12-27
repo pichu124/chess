@@ -1,8 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Account, Arrange, Clock, Mat, Points, Reveal, Sitters, type Sitter, troubles, useReveal } from '../components/BinhMat'
+import { PastRow, pastHand } from '../components/BinhPast'
 import { PayBox, PayList, lastPay, times } from '../components/BinhPay'
 import { HandRanks, PlayingCard } from '../components/Cards'
-import { Choice, ConfirmButton } from '../components/bits'
+import { Deal, useDeal } from '../components/Deal'
+import { LongList } from '../components/LongList'
+import { Choice, ConfirmButton, MotionNotice } from '../components/bits'
+import type { BinhPast } from '../lib/onlineBinh'
 import { BINH_LEVELS, FOUL, type Lay, PAY, type Pay, SWEEP, WHITES, arrange, byRank, bySuit, dealCards, isPay, samePay, settle, signed, whiteOf } from '../lib/binh'
 import { cards } from '../lib/poker'
 import { BINH_PATH } from '../lib/route'
@@ -32,22 +36,25 @@ export function BinhHome() {
 
 interface Config { bots: number; level: number; limit: number; nextPay: Pay }
 /** `lay` is one's own; the machines lay theirs out when all is opened. `pay` holds for this hand, `nextPay` from the next one on. */
-interface Local extends Config { pay: Pay; id: string; hand: number; dealt: Lay[]; lay: Lay; shown: Lay[] | null; totals: number[]; since: number }
+interface Local extends Config { pay: Pay; id: string; hand: number; dealt: Lay[]; lay: Lay; shown: Lay[] | null; totals: number[]; since: number; past: BinhPast[] }
 const KEY = 'o-co:binh:here'
 const whole = (l: unknown): l is Lay => Array.isArray(l) && l.length === 13 && l.every((c) => Number.isInteger(c) && c >= 0 && c < 52)
 function load(): Local | null {
   try {
     const g = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Local | null
-    return g && whole(g.lay) && g.dealt.length === g.bots + 1 && g.dealt.every(whole) && g.totals.length === g.bots + 1 && (!g.shown || g.shown.every(whole)) ? { ...g, pay: isPay(g.pay) ? g.pay : PAY, nextPay: isPay(g.nextPay) ? g.nextPay : PAY, since: Date.now() } : null
+    return g && whole(g.lay) && g.dealt.length === g.bots + 1 && g.dealt.every(whole) && g.totals.length === g.bots + 1 && (!g.shown || g.shown.every(whole)) ? { ...g, pay: isPay(g.pay) ? g.pay : PAY, nextPay: isPay(g.nextPay) ? g.nextPay : PAY, past: Array.isArray(g.past) ? g.past.filter((h) => isPay(h?.pay) && Array.isArray(h.laid) && h.laid.every(whole)) : [], since: Date.now() } : null
   } catch { return null }
 }
 const save = (g: Local | null) => { try { if (g) localStorage.setItem(KEY, JSON.stringify(g)); else localStorage.removeItem(KEY) } catch { /* resuming is a convenience */ } }
+/** Hands kept for looking back at. */
+const KEEP = 100
+const called = (bots: number) => ['Bạn', ...Array.from({ length: bots }, (_, i) => `Máy ${i + 1}`)]
 const open = (g: Local, lay: Lay): Local => {
   const shown = [lay, ...g.dealt.slice(1).map((c) => arrange(c, g.level, g.pay))], { net } = settle(shown, g.pay)
-  return { ...g, lay, shown, totals: g.totals.map((n, i) => n + net[i]!) }
+  return { ...g, lay, shown, totals: g.totals.map((n, i) => n + net[i]!), past: [{ hand: g.hand, names: called(g.bots), net, laid: shown, pay: g.pay }, ...g.past].slice(0, KEEP) }
 }
 function next(c: Config, before?: Local): Local {
-  const dealt = dealCards(c.bots + 1).map(byRank), g: Local = { bots: c.bots, level: c.level, limit: c.limit, pay: c.nextPay, nextPay: c.nextPay, id: before?.id ?? `${Date.now()}`, hand: (before?.hand ?? 0) + 1, dealt, lay: dealt[0]!, shown: null, totals: before?.totals ?? dealt.map(() => 0), since: Date.now() }
+  const dealt = dealCards(c.bots + 1).map(byRank), g: Local = { bots: c.bots, level: c.level, limit: c.limit, pay: c.nextPay, nextPay: c.nextPay, id: before?.id ?? `${Date.now()}`, hand: (before?.hand ?? 0) + 1, dealt, lay: dealt[0]!, shown: null, totals: before?.totals ?? dealt.map(() => 0), since: Date.now(), past: before?.past ?? [] }
   // A hand that wins as dealt is not laid out, nor is one that has nobody left to beat.
   const white = whiteOf(g.lay, g.pay)
   return white || dealt.slice(1).every((h) => whiteOf(h)) ? open(g, white?.lay ?? arrange(g.lay, 2, g.pay)) : g
@@ -55,8 +62,10 @@ function next(c: Config, before?: Local): Local {
 
 export function BinhPlay() {
   const [game, setGame] = useState<Local | null>(load)
+  // Only a hand dealt here is shown being dealt, not one taken up again.
+  const [fresh, setFresh] = useState(false)
   useEffect(() => save(game), [game])
-  return game ? <Playing game={game} setGame={setGame} /> : <Setup onStart={(c) => setGame(next(c))} />
+  return game ? <Playing game={game} setGame={setGame} fresh={fresh} /> : <Setup onStart={(c) => { setFresh(true); setGame(next(c)) }} />
 }
 
 function Setup({ onStart }: { onStart: (c: Config) => void }) {
@@ -93,10 +102,16 @@ export function LayBar({ lay, dealt, pay = PAY, onLay, onDone, busy, hints = tru
 /** What a hand came to, said in one line. */
 export const verdict = (n: number) => (n > 0 ? `Bạn được ${signed(n)} điểm` : n < 0 ? `Bạn bị ${signed(n)} điểm` : 'Bạn hòa, 0 điểm')
 
-function Playing({ game, setGame }: { game: Local; setGame: (g: Local | null) => void }) {
+/** Thirteen rounds of one card each. Cards that have a place on the mat fly there, the others to where their owner sits. */
+export function BinhDeal({ seats, me }: { seats: number[]; me: number | null }) {
+  return <Deal className="binh-deal" back={<PlayingCard c={null} />} deck={(t) => t.querySelector('.bi-mat')}
+    to={(t) => Array.from({ length: 13 }, (_, k) => seats.map((i) => (i === me ? t.querySelector(`[data-at="${k}"] .pc`) : null) ?? t.querySelectorAll(`.bi-hands [data-seat="${i}"] .pc`)[k] ?? t.querySelector(`.bi-seats li:nth-child(${i + 1})`))).flat()} />
+}
+
+function Playing({ game, setGame, fresh }: { game: Local; setGame: (g: Local | null) => void; fresh: boolean }) {
   const { href } = useNav()
-  const names = ['Bạn', ...Array.from({ length: game.bots }, (_, i) => `Máy ${i + 1}`)], over = !!game.shown
-  const [step, skip] = useReveal(over ? game.hand : 0), net = over ? settle(game.shown!, game.pay).net : null, white = whiteOf(game.dealt[0]!, game.pay)
+  const names = called(game.bots), over = !!game.shown, deal = useDeal(game.hand, 13 * (game.bots + 1), fresh)
+  const [step, skip] = useReveal(over && deal !== 'fly' ? game.hand : 0), net = over ? settle(game.shown!, game.pay).net : null, white = whiteOf(game.dealt[0]!, game.pay)
   useEffect(() => { scrollTo(0, 0) }, [])
   // Counted as soon as the cards are open, whether or not anybody waits for the end.
   useEffect(() => { if (over) binhStore.recordTable({ id: game.id, at: new Date().toISOString(), hands: game.hand, net: game.totals[0]!, names: names.slice(1), bots: true }) }, [over, game.hand])
@@ -106,15 +121,17 @@ function Playing({ game, setGame }: { game: Local; setGame: (g: Local | null) =>
   const done = (lay: Lay) => setGame(open(game, lay))
   return (
     <div className="play binh">
-      <div className="play-board">
+      <div className={`play-board${deal === 'fly' ? ' dealing' : deal ? ' turning' : ''}`}>
+        {deal === 'fly' && <BinhDeal key={game.hand} seats={names.map((_, i) => i)} me={0} />}
         <Sitters seats={seats} me={0} />
         <Mat className={over ? 'open' : ''}>{over ? <Reveal lays={game.shown!} pay={game.pay} names={names} seats={[0, 1, 2, 3]} me={0} step={step} /> : <Arrange key={game.hand} lay={game.lay} pay={game.pay} onLay={(lay) => setGame({ ...game, lay })} />}</Mat>
         <div className="bar">
-          {!over && <>
+          {deal === 'fly' && <p role="status">Đang chia bài…</p>}
+          {!over && deal !== 'fly' && <>
             {game.limit > 0 && <Clock ms={game.limit * 1000} since={game.since} onEnd={() => done(troubles(game.lay).length ? arrange(game.lay, 1) : game.lay)} />}
             <LayBar lay={game.lay} pay={game.pay} dealt={game.dealt[0]!} onLay={(lay) => setGame({ ...game, lay })} onDone={() => done(game.lay)} />
           </>}
-          {over && !ended && <button className="btn" onClick={skip}>Mở hết luôn</button>}
+          {over && !ended && deal !== 'fly' && <button className="btn" onClick={skip}>Mở hết luôn</button>}
           {ended && <><p className="bi-verdict" role="status">{white && <>{WHITES[white.kind].name}! </>}{verdict(net![0]!)}</p><button className="btn primary big" onClick={() => setGame(next(game, game))}>Ván tiếp</button></>}
         </div>
       </div>
@@ -123,6 +140,8 @@ function Playing({ game, setGame }: { game: Local; setGame: (g: Local | null) =>
         {!ended && <Rules pay={game.pay} />}
         <div className="row"><a className="btn" href={href('/ban-be')}>Rủ bạn bè</a>{!over || ended ? <ConfirmButton confirm="Chắc chắn nghỉ?" onConfirm={() => setGame(null)}>Nghỉ chơi</ConfirmButton> : null}</div>
         <PayBox pay={game.nextPay} note={samePay(game.pay, game.nextPay) ? undefined : 'Luật mới dùng từ ván sau.'} onSave={(nextPay) => setGame({ ...game, nextPay })} />
+        {(() => { const past = game.past.filter((h) => !over || ended || h.hand < game.hand); return past.length > 0 && <section><h2>Các ván trước</h2><p className="quiet">Chạm vào ván để xem lại bài mọi người.</p><LongList label="Các ván trước" more={false} onMore={() => {}}>{past.map((h) => <PastRow key={h.hand} h={pastHand(h)} />)}</LongList></section> })()}
+        <MotionNotice what="bài không bay ra chiếu lúc chia" />
         {ended && <Rules pay={game.pay} />}
       </aside>
     </div>

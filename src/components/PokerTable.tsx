@@ -1,10 +1,9 @@
 import { type CSSProperties, useEffect, useState } from 'react'
-import { type Card, type Did, KINDS, type PokerRoom, around, chips, handName, handOf } from '../lib/poker'
+import { type Card, type Did, type PokerRoom, around, chips, didName, handOf, namesOf, pokerName } from '../lib/poker'
 import { PlayingCard } from './Cards'
 import { Chips, Face, Stool, Tile } from './Faces'
+import { Deal } from './Deal'
 import { Bubble } from './Talk'
-
-const DID: Record<Did, string> = { small: 'Mù nhỏ', big: 'Mù lớn', fold: 'Bỏ bài', check: 'Xem', call: 'Theo', bet: 'Tố', raise: 'Tố', allin: 'Tất tay' }
 
 /** When everybody is all in the last cards are turned over one street at a time, and nothing gives the end away
  *  before that. Says how many cards to show, or null when there is nothing to hold back. Only for those who saw the
@@ -41,18 +40,20 @@ function Timer({ ms, since, all }: { ms: number; since: number; all: number }) {
 }
 
 /** `pick` makes the empty seats buttons; `wanted` is the one chosen while a name is still missing. */
-export function PokerTable({ s, at, shown, says, pick, wanted = null, note }: { s: PokerRoom; at: number; shown: number | null; says: Record<string, number>; pick?: (seat: number) => void; wanted?: number | null; note?: string }) {
+export function PokerTable({ s, at, shown, says, pick, wanted = null, note, deal = null }: { s: PokerRoom; at: number; shown: number | null; says: Record<string, number>; pick?: (seat: number) => void; wanted?: number | null; note?: string; deal?: 'fly' | 'turn' | null }) {
   const me = s.seat, places = around(me ?? 0), over = s.status === 'between' && shown === null ? s.result : null
   const board = s.board.slice(0, shown ?? 5)
   const winners = over ? over.won.flatMap((n, i) => (n > 0 ? [i] : [])) : []
   const lit = new Set<Card>(winners.flatMap((i) => showdownHand(s, i)?.used ?? []))
   const lie = (c: Card) => (over?.showdown ? (lit.has(c) ? 'lit' : 'dim') : '')
-  const mine = s.cards && s.seats[me!]?.live ? handName(handOf([...s.cards, ...board])) : ''
+  const mine = s.cards && s.seats[me!]?.live ? pokerName(handOf([...s.cards, ...board])) : ''
+  // The last thing each seat did, by its name on this street.
+  const { names } = namesOf(s.acts), called = (i: number, did: Did) => { const k = s.acts.findLastIndex((a) => a[0] === i); return k >= 0 && s.acts[k]![1] === did ? names[k]! : didName(did) }
   return (
-    <div className="felt" aria-label="Bàn poker">
+    <div className={`felt${deal === 'fly' ? ' dealing' : deal ? ' turning' : ''}`} aria-label="Bàn poker">
       <div className="cloth"><Tile /></div>
       <div className="middle">
-        {note ? <p className="note" role="status">{note}</p> : <><p className="pot">{s.hand > 0 && <>{s.pot > 0 && <Chips n={s.pot} big={s.big} />}Hũ <strong>{chips(s.pot)}</strong></>}</p>
+        {note ? <p className="note" role="status">{note}</p> : <><p className="pot">{s.hand > 0 && <>{s.pot > 0 && <Chips n={s.pot} big={s.big} />}Pot <strong>{chips(s.pot)}</strong></>}</p>
         <div className="board5" aria-label="Bài chung">{[0, 1, 2, 3, 4].map((i) => (board[i] === undefined ? <span key={i} className="pc slot" /> : <PlayingCard key={`${s.hand}-${i}`} c={board[i]!} className={`fresh ${lie(board[i]!)}`} />))}</div></>}
       </div>
       <ul className="pods">{places.map((i, place) => {
@@ -64,8 +65,8 @@ export function PokerTable({ s, at, shown, says, pick, wanted = null, note }: { 
         const stack = p.stack - (shown !== null ? wonIn(s, i) : 0)
         const held: (Card | null)[] = own && s.cards ? s.cards : p.dealt && p.live ? open ?? [null, null] : []
         const turn = s.status === 'playing' && s.side === i
-        const strip = won ? `+${chips(won)}` : hand ? (hand.kind ? handName(hand) : KINDS[0]) : p.gone ? 'Đã rời bàn' : p.away && !p.live ? 'Đang nghỉ' : s.status === 'playing' && !p.dealt ? 'Chờ ván sau'
-          : over && !p.dealt ? '' : p.did ? DID[p.did] : p.stack === 0 && !p.live ? 'Hết chip' : ''
+        const strip = won ? `+${chips(won)}` : hand ? pokerName(hand) : p.gone ? 'Đã rời bàn' : p.away && !p.live ? 'Sit out' : s.status === 'playing' && !p.dealt ? 'Chờ ván sau'
+          : over && !p.dealt ? '' : p.did ? called(i, p.did) : p.stack === 0 && !p.live ? 'Hết chip' : ''
         return (
           <li key={i} data-seat={i} className={`pod p${place}${own ? ' own' : ''}${turn ? ' turn' : ''}${won ? ' won' : ''}${(p.dealt && !p.live) || (!p.dealt && s.hand > 0) ? ' out' : ''}`}>
             {held.length > 0 && <span className={`held${own && !p.live ? ' folded' : ''}${held[0] === null ? ' down' : ''}`}>{held.map((c, k) => <PlayingCard key={`${s.hand}-${k}-${c === null}`} c={c} className={`fresh ${c === null ? '' : lie(c)}`} />)}</span>}
@@ -75,7 +76,7 @@ export function PokerTable({ s, at, shown, says, pick, wanted = null, note }: { 
                 <strong title={p.name}>{own ? 'Bạn' : p.name}</strong>
                 <span className="stack">{chips(stack)}</span>
                 {s.status !== 'waiting' && <small className={p.did && s.status === 'playing' ? `did-${p.did}` : ''}>{strip || '\u00a0'}</small>}
-                {s.button === i && <i className="dealer" title="Người chia bài" aria-label="Người chia bài">D</i>}
+                {s.button === i && <i className="dealer" title="Dealer" aria-label="Dealer">D</i>}
               </div>
             </div>
             <Bubble code={says[i]} />
@@ -83,7 +84,10 @@ export function PokerTable({ s, at, shown, says, pick, wanted = null, note }: { 
         )
       })}</ul>
       {s.status === 'playing' && places.map((i, place) => { const p = s.seats[i]; return p && p.bet > 0 && <span key={i} className={`put p${place}`} role="img" aria-label={`${i === me ? 'Bạn' : p.name} đặt ${chips(p.bet)}`}><Chips n={p.bet} big={s.big} />{chips(p.bet)}</span> })}
-      {mine && <p className="i-have"><span>Bạn có: </span><strong>{mine}</strong></p>}
+      {deal === 'fly' && <Deal key={s.hand} back={<PlayingCard c={null} />} deck={(t) => t.querySelector('.board5')}
+        // Two rounds, one card each, starting to the left of the dealer.
+        to={(t) => [0, 1].flatMap((k) => around(((s.button ?? 0) + 1) % 8).filter((i) => s.seats[i]?.dealt).map((i) => t.querySelectorAll(`[data-seat="${i}"] .held .pc`)[k]))} />}
+      {mine && deal !== 'fly' && <p className="i-have"><span>Bạn có: </span><strong>{mine}</strong></p>}
     </div>
   )
 }

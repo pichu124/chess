@@ -1,9 +1,10 @@
 import type { Side, Turn } from './horses'
 import { rpc, seatToken } from './online'
+import type { Hosted } from './host'
 import type { Said } from './says'
 
 export interface HorseSeat { name: string; bot: boolean; away: boolean; lapses: number; wins: number }
-export interface HorseRoom {
+export interface HorseRoom extends Hosted {
   id: string; turnMs: number; level: number; horses: number; status: 'waiting' | 'playing' | 'over'
   /** Counts the games played in this room. */
   game: number

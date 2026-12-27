@@ -1,4 +1,5 @@
 import { RoomError, rpc, seatToken } from './online'
+import type { Hosted } from './host'
 import type { Said } from './says'
 
 /** rank * 4 + suit; rank 0 is the two, 12 the ace. */
@@ -13,6 +14,8 @@ export const card = (s: string): Card => '23456789TJQKA'.indexOf(s[0]!) * 4 + 's
 export const cards = (s: string): Card[] => s.split(' ').map(card)
 
 export const KINDS = ['Mậu thầu', 'Đôi', 'Hai đôi', 'Sám cô', 'Sảnh', 'Thùng', 'Cù lũ', 'Tứ quý', 'Thùng phá sảnh'] as const
+/** The same in English, as the poker table calls them. */
+export const POKER_KINDS = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'] as const
 export interface Hand {
   /** Place in KINDS; more is better. */
   kind: number
@@ -61,8 +64,34 @@ export function handName({ kind, by }: Hand): string {
   return kind === 0 ? `${name}, cao nhất ${a}` : `${name} đến ${a}`
 }
 
+/** Such as "Pair of Ks" or "Full house, 9s over 4s". */
+export function pokerName({ kind, by }: Hand): string {
+  const [a, b] = by.map(rankName), name = POKER_KINDS[kind]!
+  if (kind === 8 && by[0] === 12) return 'Royal flush'
+  return kind === 0 ? `High card ${a}` : kind === 1 ? `Pair of ${a}s` : kind === 2 ? `Two pair, ${a}s and ${b}s` : kind === 6 ? `Full house, ${a}s over ${b}s` : kind === 3 || kind === 7 ? `${name}, ${a}s` : `${name}, ${a} high`
+}
+
 export interface PokerSeat { name: string; stack: number; bet: number; dealt: boolean; live: boolean; away: boolean; gone: boolean; did: Did | null }
 export type Did = 'small' | 'big' | 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'allin'
+/** Seat, action, chips in on that street by then, cards on the board. */
+export type PokerAct = [number, Did, number, number]
+const WORDS: Record<Did, string> = { small: 'Small blind', big: 'Big blind', fold: 'Fold', check: 'Check', call: 'Call', bet: 'Bet', raise: 'Raise', allin: 'All-in' }
+/** What poker players call a bet by how many came before it on that street: Bet, Raise, 3-bet, 4-bet. The big blind is the first before the flop. */
+export const betName = (before: number) => (before === 0 ? 'Bet' : before === 1 ? 'Raise' : `${before + 1}-bet`)
+/** The name of each action of one street, and how many bets there have been. */
+export function namesOf(acts: readonly PokerAct[]): { names: string[]; bets: number } {
+  let bets = 0, top = 0
+  const names = acts.map(([, did, to]) => {
+    const up = to > top, name = did === 'raise' || did === 'bet' ? betName(bets) : WORDS[did]
+    // A small blind is only half a bet, and calling never adds one, not even all in.
+    if (up && did !== 'small' && did !== 'call') bets++
+    top = Math.max(top, to)
+    return name
+  })
+  return { names, bets }
+}
+export const didName = (did: Did) => WORDS[did]
+
 export interface PokerResult {
   showdown: boolean
   /** How many cards lay on the table when the betting ended. */
@@ -73,7 +102,7 @@ export interface PokerResult {
   shown: Record<string, Card[]>
   names: string[]
 }
-export interface PokerRoom {
+export interface PokerRoom extends Hosted {
   id: string; start: number; big: number; turnMs: number; status: 'waiting' | 'playing' | 'between'; hand: number; step: number
   seat: number | null; button: number | null; side: number | null; board: Card[]; pot: number; level: number
   elapsedMs: number; limitMs: number
@@ -86,6 +115,8 @@ export interface PokerRoom {
   /** On one's turn: what calling costs, and the least and most to raise to. No `min`: raising is not allowed. */
   can: { call: number; min: number | null; max: number } | null
   result: PokerResult | null
+  /** What was done on this street so far. */
+  acts: PokerAct[]
   past: { hand: number; won: { name: string; amount: number; kind: number | null }[] }[]
   book: { name: string; hands: number; net: number; seat: number | null; me: boolean | null }[]
   says: Said[]; version: number
@@ -109,13 +140,21 @@ export const actPoker = (id: string, a: Act) => call('act', { p_id: id, p_hand: 
 /** A code of nine characters starting with 5 belongs to a poker table. */
 export const isPokerId = (id: string) => /^5[a-z0-9]{8}$/.test(id)
 export const chips = (n: number) => n.toLocaleString('vi-VN')
-/** The usual sizes to raise to, kept within what is allowed: half the pot and the pot, counted after calling. */
-export function sizes(s: Pick<PokerRoom, 'pot' | 'level' | 'can' | 'big'>): { label: string; to: number }[] {
+/** One of the four quick amounts: a share of the pot in percent, counted after calling, or a number of big blinds. */
+export interface BetSize { n: number; of: 'pot' | 'bb' }
+export const BET_SIZES: BetSize[] = [{ n: 33, of: 'pot' }, { n: 50, of: 'pot' }, { n: 75, of: 'pot' }, { n: 100, of: 'pot' }]
+export const MOST_OF = { pot: 500, bb: 200 }
+const goodSize = (x: unknown): x is BetSize => { const b = x as BetSize; return !!b && (b.of === 'pot' || b.of === 'bb') && typeof b.n === 'number' && b.n > 0 && b.n <= MOST_OF[b.of] }
+/** Whatever was saved, always four. */
+export const betSizes = (saved: readonly unknown[]): BetSize[] => (saved.length === 4 && saved.every(goodSize) ? saved as BetSize[] : BET_SIZES)
+export const sizeName = ({ n, of }: BetSize) => (of === 'bb' ? `${n.toLocaleString('vi-VN')} BB` : n === 100 ? 'Pot' : `${n}%`)
+/** Where each of them leads right now. `to` is null when that is less than allowed or takes everything one has. */
+export function sizes(s: Pick<PokerRoom, 'pot' | 'level' | 'can' | 'big'>, wanted: readonly BetSize[]): { label: string; to: number | null }[] {
   const { call: owe, min, max } = s.can!
-  if (min === null) return []
-  const at = (share: number) => Math.min(max, Math.max(min, s.level + Math.round((s.pot + owe) * share)))
-  const list = [{ label: 'Ít nhất', to: min }, { label: 'Nửa hũ', to: at(.5) }, { label: 'Cả hũ', to: at(1) }, { label: 'Tất tay', to: max }]
-  return list.filter((x, i) => x.label === 'Tất tay' || (x.to < max && !list.slice(0, i).some((y) => y.to === x.to)))
+  return wanted.map((b) => {
+    const to = b.of === 'bb' ? Math.round(b.n * s.big) : s.level + Math.round((s.pot + owe) * b.n / 100)
+    return { label: sizeName(b), to: min === null || to < min || to >= max ? null : to }
+  })
 }
 /** Seats going round to the left, starting with the one at the bottom of the screen. */
 export const around = (bottom: number) => Array.from({ length: 8 }, (_, i) => (bottom + i) % 8)
@@ -123,12 +162,13 @@ export const around = (bottom: number) => Array.from({ length: 8 }, (_, i) => (b
 /** One hand as the journal keeps it: what this person saw of it. Lists are by seat, null for those not dealt in. */
 export interface PokerHand {
   hand: number; big: number; button: number; board: Card[]
-  /** Seat, action, chips in on that street by then, cards on the board. */
-  acts: [number, Did, number, number][]
+  acts: PokerAct[]
   result: PokerResult; names: (string | null)[]
   /** What each one had before the hand, and what they put in. */
   stacks: (number | null)[]; paid: number[]
   at: string; seat: number; cards: Card[]
 }
+/** Up to thirty hands before that one, newest first, with no more than the table heard at the time. */
+export const pokerPast = (id: string, before: number) => rpc<PokerRoom['past']>('poker_past', { p_id: id, p_before: before })
 export const pokerHands = (id: string, after: number) => rpc<PokerHand[]>('poker_hands', { p_id: id, p_token: seatToken(), p_after: after })
 export const netOf = (h: PokerHand, seat = h.seat) => h.result.won[seat]! - h.paid[seat]!

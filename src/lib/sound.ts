@@ -30,6 +30,19 @@ export function play(name: keyof typeof NOTES) {
     }
   } catch { /* sound is optional */ }
 }
+/** A card sliding off the deck. */
+export function flick(delay = 0) {
+  if (!store.get().sound || typeof AudioContext === 'undefined') return
+  try {
+    ctx ??= new AudioContext()
+    void ctx.resume()
+    const t = ctx.currentTime + delay, n = Math.floor(ctx.sampleRate * .06), grain = ctx.createBuffer(1, n, ctx.sampleRate), d = grain.getChannelData(0)
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / n) ** 2
+    const swish = ctx.createBufferSource(), high = ctx.createBiquadFilter(), loud = ctx.createGain()
+    swish.buffer = grain; swish.playbackRate.value = .9 + Math.random() * .3; high.type = 'highpass'; high.frequency.value = 2600; loud.gain.value = .13
+    swish.connect(high).connect(loud).connect(ctx.destination); swish.start(t)
+  } catch { /* sound is optional */ }
+}
 /** Something hard knocking on wood: [seconds from now, how hard from 0 to 1] each. */
 export function clack(knocks: [number, number][]) {
   if (!store.get().sound || typeof AudioContext === 'undefined') return

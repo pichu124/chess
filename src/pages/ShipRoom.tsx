@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Clock } from '../components/BinhMat'
 import { Buddy } from '../components/Buddy'
+import { Closing, type Field, Fields, Gone, HostPanel, LeaveRoom, Opening, type Values } from '../components/Host'
 import { seen } from '../components/Sea'
 import { Bubble, Talk, useTalk } from '../components/Talk'
 import { Voice } from '../components/Voice'
-import { Choice, ConfirmButton } from '../components/bits'
+import { ConfirmButton } from '../components/bits'
+import { useHere, useWayBack } from '../lib/host'
 import { onlineReady, sayIn } from '../lib/online'
-import { type ShipRoom, againShips, createShips, joinShips, leaveShips, placeShips, shipState, shootShips, tickShips } from '../lib/onlineShips'
+import { type ShipRoom, againShips, createShips, joinShips, leaveShips, placeShips, shipState, shootShips, startShips, tickShips } from '../lib/onlineShips'
 import { SHIP_PATH, replaceWith } from '../lib/route'
 import { play } from '../lib/sound'
 import { useGame, useNav } from '../lib/sport'
@@ -16,23 +18,25 @@ import { useSync } from '../lib/useSync'
 import { FriendsPage, Invite, NameField, WatchLink, message } from './Online'
 import { Placing, Seas, ShipRules, tell } from './Ships'
 
+const ROOM: Field[] = [
+  { key: 'turn', label: 'Thời gian mỗi phát bắn', options: [{ value: 15, label: '15 giây' }, { value: 30, label: '30 giây' }, { value: 60, label: '1 phút' }] },
+  { key: 'again', label: 'Bắn trúng thì', options: [{ value: 0, label: 'Đổi lượt' }, { value: 1, label: 'Bắn tiếp' }] },
+]
 export function ShipFriends() {
   const { go } = useNav()
-  const [turn, setTurn] = useState(30)
-  const [again, setAgain] = useState(0)
+  const [set, setSet] = useState<Values>({ turn: 30, again: 0 })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const create = async () => {
     setBusy(true); setError('')
-    try { go(`/phong/${(await createShips(settings.get().name.trim(), turn, !!again)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
+    try { go(`/phong/${(await createShips(settings.get().name.trim(), +set.turn!, !!set.again)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
   }
   return (
     <FriendsPage>
       <h1>Bắn tàu với bạn bè</h1>
-      <p>Cho 2 người, không cần tài khoản. Máy chủ giữ vị trí tàu nên không ai xem trộm được.</p>
+      <p>Cho 2 người, không cần tài khoản. Máy chủ giữ vị trí tàu nên không ai xem trộm được. Bạn là chủ phòng: bạn bấm bắt đầu và chỉnh được cài đặt.</p>
       <NameField />
-      <Choice label="Thời gian mỗi phát bắn" value={turn} onChange={setTurn} options={[{ value: 15, label: '15 giây' }, { value: 30, label: '30 giây' }, { value: 60, label: '1 phút' }]} />
-      <Choice label="Bắn trúng thì" value={again} onChange={setAgain} options={[{ value: 0, label: 'Đổi lượt' }, { value: 1, label: 'Bắn tiếp' }]} />
+      <Fields of={ROOM} value={set} onChange={setSet} />
       {error && <p className="notice bad" role="alert">{error}</p>}
       <button className="btn primary big" disabled={busy} onClick={() => void create()}>{busy ? 'Đang mở phòng…' : 'Mở phòng'}</button>
     </FriendsPage>
@@ -47,16 +51,12 @@ export function ShipRoomPage({ id, watch }: { id: string; watch: boolean }) {
 }
 
 function RoomView({ id, watch }: { id: string; watch: boolean }) {
-  const { href } = useNav()
   const { room, fatal, offline, accept, fail } = useSync(id, shipState)
   const s = room?.s, mine = s?.seat != null
-  useEffect(() => {
-    const here = `${SHIP_PATH}/phong/${id}`
-    if (mine && settings.get().room !== here) settings.update(() => ({ room: here }))
-    if (!mine && (s || fatal) && settings.get().room === here) settings.update(() => ({ room: '' }))
-  }, [mine, !!s, fatal])
-  if (fatal) return <div className="page narrow"><Buddy size={120} mood="oops" /><h1>Không vào được phòng</h1><p>{fatal}</p><a className="btn primary" href={href('/ban-be')}>Mở phòng mới</a></div>
-  if (!s) return <div className="page narrow"><Buddy size={120} mood="think" /><h1>Đang mở phòng…</h1>{offline && <p className="notice bad">Không kết nối được máy chủ. Đang thử lại.</p>}</div>
+  useWayBack(`${SHIP_PATH}/phong/${id}`, (mine || !!s?.hosting) && !fatal, !!s || !!fatal)
+  useHere(id, s?.hosting && !fatal)
+  if (fatal) return <Gone why={fatal} />
+  if (!s) return <Opening offline={offline} />
   return <Room s={s} at={room!.at} watch={watch} offline={offline} accept={accept} fail={fail} />
 }
 
@@ -112,7 +112,8 @@ function Room({ s, at, watch, offline, accept, fail }: { s: ShipRoom; at: number
     shipStore.recordGame({ id: `${id}-${round}`, at: new Date().toISOString(), kind: 'friend', moves: shots, white: s.names[me], black: s.names[them], me: 'w', result: s.winner === me ? '1-0' : '0-1', reason: s.reason ?? 'sunk', rated: false })
   }, [over, me])
 
-  const path = `${SHIP_PATH}/phong/${id}`, host = s.names.find((n, i) => s.here[i] && n), full = s.here[0] && s.here[1]
+  const path = `${SHIP_PATH}/phong/${id}`, full = s.here[0] && s.here[1], waiting = status === 'waiting', others = ([0, 1] as const).filter((i) => s.here[i] && i !== me).map((i) => ({ seat: i, name: nameOf(i) })), host = others.find((p) => p.seat === s.host)?.name ?? others[0]?.name
+  const set = { turn_ms: s.shotMs, again: s.again, ...s.setup }
   const clock = <Clock ms={s.turnMs - s.elapsedMs} since={at} />
   const talk = (i: 0 | 1) => says[String(i)] !== undefined && <div className={`ship-bubble s${i === side ? 'me' : 'foe'}`}><strong>{i === me ? 'Bạn' : nameOf(i)}</strong><Bubble code={says[String(i)]} /></div>
   const invite = <Invite path={path} text="Vào bắn tàu với mình nhé" />
@@ -123,14 +124,15 @@ function Room({ s, at, watch, offline, accept, fail }: { s: ShipRoom; at: number
   return (
     <div className={`play ships${laying ? ' laying' : ''}`}>
       <div className="play-board">
-        {laying && me !== null && fleet && <Placing fleet={fleet} onFleet={(f) => setDraft({ round, fleet: f })} locked={out || busy} title={out ? (full ? `Chờ ${foeName} xếp tàu` : 'Chờ bạn của bạn vào') : 'Giấu tàu của bạn'}>
+        {laying && me !== null && fleet && <Placing fleet={fleet} onFleet={(f) => setDraft({ round, fleet: f })} locked={out || busy} title={out ? (full && !waiting ? `Chờ ${foeName} xếp tàu` : full ? 'Sẵn sàng ra khơi' : 'Chờ bạn của bạn vào') : 'Giấu tàu của bạn'}>
+          {waiting && full && (s.hosting ? <button className="btn primary big" disabled={busy} onClick={() => void attempt(() => startShips(id))}>Bắt đầu ván</button> : <p role="status">Đang chờ {host} bấm bắt đầu.</p>)}
           {status === 'placing' && clock}
           {out ? <button className="btn" disabled={busy} onClick={() => { setDraft({ round, fleet }); void attempt(() => placeShips(id, round, null)) }}>Xếp lại</button>
             : <div className="row"><button className="btn" disabled={busy} onClick={() => { play('drop'); setDraft({ round, fleet: randomFleet() }) }}>Xếp ngẫu nhiên</button><button className="btn primary big" disabled={busy} onClick={() => { play('good'); void attempt(() => placeShips(id, round, fleet)) }}>Ra khơi</button></div>}
           {status === 'placing' && !out && s.placed[them] && <p className="quiet" role="status">{foeName} đã sẵn sàng, đang chờ bạn.</p>}
         </Placing>}
         {laying && me === null && <div className="ship-wait"><Buddy size={112} mood={full ? 'think' : 'happy'} />
-          {full || watch ? <><h1>{full ? 'Hai bên đang giấu tàu' : 'Đang chờ người chơi'}</h1><p>Trận đấu sẽ tự hiện ra ở đây.</p></> : <><h1>{host ? `${host} mời bạn chơi bắn tàu` : 'Phòng đang trống'}</h1><p>{s.turnMs / 1000} giây mỗi phát, {s.again ? 'trúng thì được bắn tiếp' : 'mỗi lượt một phát'}.</p><NameField /><button className="btn primary big" disabled={busy} onClick={() => void attempt(() => joinShips(id, settings.get().name.trim()))}>{busy ? 'Đang vào…' : 'Vào chơi'}</button></>}
+          {full || watch ? <><h1>{full && waiting ? 'Ván sắp bắt đầu' : full ? 'Hai bên đang giấu tàu' : 'Đang chờ người chơi'}</h1><p>Trận đấu sẽ tự hiện ra ở đây.</p></> : <><h1>{host ? `${host} mời bạn chơi bắn tàu` : 'Phòng đang trống'}</h1><p>{s.shotMs / 1000} giây mỗi phát, {s.again ? 'trúng thì được bắn tiếp' : 'mỗi lượt một phát'}.</p><NameField /><button className="btn primary big" disabled={busy} onClick={() => void attempt(() => joinShips(id, settings.get().name.trim()))}>{busy ? 'Đang vào…' : 'Vào chơi'}</button></>}
         </div>}
         {!laying && <Seas foe={s.seas[them]} mine={s.seas[side]} foeName={`Biển của ${foeName}`} myName={me === null ? `Biển của ${nameOf(side as 0 | 1)}` : undefined} turn={!playing ? null : s.turn === side ? 'me' : 'foe'} onShoot={mineNow && quiet && aimed === null && !busy ? shoot : undefined} waiting={aimed}>
           {ended ? <><Buddy size={64} mood={me === null ? 'happy' : s.winner === me ? 'joy' : 'oops'} /><h2>{me === null ? `${nameOf(s.winner!)} thắng` : s.winner === me ? 'Bạn thắng!' : 'Bạn thua'}</h2><p>{why}</p>
@@ -142,14 +144,15 @@ function Room({ s, at, watch, offline, accept, fail }: { s: ShipRoom; at: number
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván của bạn vẫn được giữ.</p>}
       </div>
       <aside className="play-side">
-        {me !== null && !full && status !== 'over' && <section><h2>Mời một người bạn</h2><p>Gửi link này. Trong lúc chờ, bạn cứ giấu tàu trước.</p>{invite}<p className="quiet">Mã phòng: <strong>{id}</strong></p></section>}
+        {me !== null && !full && status !== 'over' && <section><h2>Mời một người bạn</h2><p>Gửi link này. Trong lúc chờ, bạn cứ giấu tàu trước.</p>{invite}<p className="quiet">Mã phòng: <strong>{id}</strong></p><Closing ms={s.closesMs} since={at} /></section>}
+        <HostPanel s={s} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} value={{ turn: +set.turn_ms / 1000, again: set.again ? 1 : 0 }} pack={(v) => ({ turn: v.turn, again: !!v.again })} />
         {me === null && !laying && <p className="notice">{watch || full ? 'Bạn đang xem ván này. Tàu chưa chìm thì không ai thấy ngoài chủ của nó.' : 'Có một chỗ trống trong phòng này.'}</p>}
         {me === null && over && !full && !watch && <><NameField /><button className="btn primary" disabled={busy} onClick={() => void attempt(() => joinShips(id, settings.get().name.trim()))}>Vào chơi</button></>}
         {(s.wins[0] > 0 || s.wins[1] > 0) && <section><h2>Tỉ số</h2><ul className="book">{([side, them] as (0 | 1)[]).map((i) => <li key={i}><span>{i === me ? 'Bạn' : nameOf(i)}</span><b>{s.wins[i]}</b></li>)}</ul></section>}
         {me !== null && <Voice topic={id} name={s.names[me]} />}
         {me !== null && full && <Talk onSay={(c) => sayIn<ShipRoom>(id, c).then(accept)} />}
         <ShipRules again={s.again} />
-        {me !== null && <div className="row">{playing ? <ConfirmButton confirm="Chắc chắn đầu hàng?" disabled={busy} onConfirm={() => void attempt(() => leaveShips(id))}>Đầu hàng</ConfirmButton> : <ConfirmButton confirm="Chắc chắn rời phòng?" disabled={busy} onConfirm={() => void attempt(() => leaveShips(id))}>Rời phòng</ConfirmButton>}</div>}
+        {me !== null && <div className="row">{playing ? <ConfirmButton confirm="Chắc chắn đầu hàng?" disabled={busy} onConfirm={() => void attempt(() => leaveShips(id))}>Đầu hàng</ConfirmButton> : <LeaveRoom s={s} seated others={others} busy={busy} leave={async () => accept(await leaveShips(id))} />}</div>}
         {me !== null && full && <WatchLink path={path} called="bắn tàu" about="Ai mở link này cũng xem được trận đấu, nhưng không thấy tàu nào trước khi nó chìm." />}
       </aside>
     </div>

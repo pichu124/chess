@@ -1,4 +1,4 @@
-import { KINDS, type Card, cardName, cards, handOf, rank, rankName, suit } from '../lib/poker'
+import { KINDS, POKER_KINDS, type Card, cardName, cards, handOf, rank, rankName, suit } from '../lib/poker'
 
 const SUIT_PATHS = [
   'M12 2C6 8 3 11 3 14.5A4.5 4.5 0 0 0 11 17l-2 5h6l-2-5a4.5 4.5 0 0 0 8-2.5C21 11 18 8 12 2z',
@@ -24,13 +24,13 @@ const EXAMPLES: [string, string][] = [
   ['As Ah 9d 9c 4s', 'Hai đôi khác nhau'], ['Qs Qh 9d 7c 4s', 'Hai lá cùng số'], ['As Jh 9d 7c 4s', 'Không có gì ở trên, so lá lớn nhất'],
 ]
 /** Every kind of hand, strongest first. */
-export function HandRanks() {
+export function HandRanks({ english }: { english?: boolean }) {
   return (
     <ol className="ranks">{EXAMPLES.map(([text, about], i) => {
       const five = cards(text), kind = 8 - i
       // The cards that only break ties are paler.
       const main = kind === 0 ? five.slice(0, 1) : [1, 2, 3, 7].includes(kind) ? five.filter((c) => five.filter((x) => rank(x) === rank(c)).length > 1) : handOf(five).used
-      return <li key={text}><div><strong>{KINDS[kind]}</strong><small>{about}</small></div><span className="fan">{five.map((c) => <PlayingCard key={c} c={c} className={main.includes(c) ? '' : 'dim'} />)}</span></li>
+      return <li key={text}><div><strong>{(english ? POKER_KINDS : KINDS)[kind]}</strong><small>{about}</small></div><span className="fan">{five.map((c) => <PlayingCard key={c} c={c} className={main.includes(c) ? '' : 'dim'} />)}</span></li>
     })}</ol>
   )
 }

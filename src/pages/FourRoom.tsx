@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Buddy } from '../components/Buddy'
-import { Choice, ConfirmButton } from '../components/bits'
+import { Closing, type Field, Gone, HostPanel, LeaveRoom, Opening } from '../components/Host'
+import { Choice } from '../components/bits'
+import { useHere, useWayBack } from '../lib/host'
 import { Face, FourMoves, FourTable, SEAT_NAMES, Sides, TableSize } from '../components/FourTable'
 import { Talk, useTalk } from '../components/Talk'
 import { Voice } from '../components/Voice'
@@ -18,6 +20,10 @@ import { askFour } from '../lib/walls4Engine'
 import { TURN_TIMES, fourReason, fourTitle } from './Four'
 import { FriendsPage, Invite, NameField, WatchLink, message } from './Online'
 
+const ROOM: Field[] = [
+  { key: 'teams', label: 'Kiểu chơi', options: [{ value: 0, label: 'Ai chơi nấy' }, { value: 1, label: '2 đấu 2' }] },
+  { key: 'turn', label: 'Thời gian mỗi lượt', options: TURN_TIMES }, { key: 'level', label: 'Sức của máy ngồi ghế trống', options: FOUR_LEVELS },
+]
 export function FourFriends() {
   const { go } = useNav()
   const [time, setTime] = useState(60)
@@ -94,13 +100,12 @@ function useFour(id: string) {
     }, Math.max(passed > due ? 400 : 0, due - passed))
     return () => { alive = false; clearTimeout(t) }
   }, [room, pending])
-  const act = useCallback((send: (id: string) => Promise<FourRoom>) => send(id).then(accept, fail), [id, accept, fail])
-  return { room, fatal, offline, pending, setPending, accept, act }
+  return { room, fatal, offline, pending, setPending, accept }
 }
 
 function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const { go, href } = useNav()
-  const { room, fatal, offline, pending, setPending, accept, act } = useFour(id)
+  const { room, fatal, offline, pending, setPending, accept } = useFour(id)
   const [view, setView] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -134,14 +139,11 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   useEffect(() => { if (s?.status === 'playing') watched.current = true; if (over && watched.current) play('end') }, [s?.status])
   // Remember an unfinished game so the Friends page can lead back to it.
   const mine = me !== null && !over && !out
-  useEffect(() => {
-    const here = `${WALLS_PATH}/phong/${id}`
-    if (mine && settings.get().room !== here) settings.update(() => ({ room: here }))
-    if (!mine && (s || fatal) && settings.get().room === here) settings.update(() => ({ room: '' }))
-  }, [mine, !!s, fatal])
+  useWayBack(`${WALLS_PATH}/phong/${id}`, mine && !fatal, !!s || !!fatal)
+  useHere(id, s?.hosting && !fatal && !over)
 
-  if (fatal) return <div className="page narrow"><Buddy size={120} mood="oops" /><h1>Không vào được phòng</h1><p>{fatal}</p><a className="btn primary" href={href('/ban-be/4')}>Tạo phòng mới</a></div>
-  if (!s) return <div className="page narrow"><Buddy size={120} mood="think" /><h1>Đang mở phòng…</h1>{offline && <p className="notice bad">Không kết nối được máy chủ. Đang thử lại.</p>}</div>
+  if (fatal) return <Gone why={fatal} back="/ban-be/4" />
+  if (!s) return <Opening offline={offline} />
 
   const called = (x: Seat) => (s.people[x] ? s.names[x] || SEAT_NAMES[x] : `Máy ${SEAT_NAMES[x]}`)
   /** Runs one request at a time and says what went wrong. */
@@ -151,6 +153,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
     setBusy(false)
   }
 
+  const others = SEATS.filter((x) => s.people[x] && !s.gone[x] && x !== me).map((x) => ({ seat: x, name: called(x) }))
   if (s.status === 'waiting') {
     const move = (x: Seat) => void attempt(async () => accept(await sitFour(id, x)))
     const here = s.people.filter(Boolean).length, host = me === s.host
@@ -173,7 +176,9 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
           {host ? <button className={here > 1 ? 'btn primary big' : 'btn'} disabled={busy} onClick={() => void attempt(async () => accept(await startFour(id)))}>{here === 4 ? 'Bắt đầu ván' : `Bắt đầu luôn với ${4 - here} máy`}</button>
             : <p className="notice" role="status">Đang chờ {called(s.host)} bấm bắt đầu.</p>}
           <p className="quiet">Mã phòng: <strong>{id}</strong>. Giữ trang này mở để chờ.</p>
-          <ConfirmButton confirm="Chắc chắn rời phòng?" onConfirm={() => void attempt(async () => { await leaveFour(id); settings.update(() => ({ room: '' })); go('/ban-be/4') })}>Rời phòng</ConfirmButton>
+          <Closing ms={s.closesMs} since={room.at} />
+          <HostPanel s={s} seated others={others} playing={false} accept={accept} fields={ROOM} value={{ teams: teams ? 1 : 0, turn: s.turnMs / 1000, level: s.level }} pack={(v) => ({ ...v, teams: !!v.teams })} />
+          <LeaveRoom s={s} seated others={others} back="/ban-be/4" busy={busy} leave={async () => { await leaveFour(id); settings.update(() => ({ room: '' })); go('/ban-be/4') }} />
         </>}
         {error && <p className="notice bad" role="alert">{error}</p>}
         {offline && <p className="notice bad">Mất kết nối. Đang thử lại.</p>}
@@ -216,7 +221,8 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
         {me !== null && !out && <Talk onSay={(c) => sayIn<FourRoom>(id, c).then(accept)} />}
         <FourMoves pos={pos} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
         {!live && <button className="btn" onClick={() => setView(null)}>Về thế hiện tại</button>}
-        {!over && me !== null && !out && <div className="row"><ConfirmButton confirm="Chắc chắn rời ván?" onConfirm={() => void act(leaveFour)}>Rời ván</ConfirmButton></div>}
+        {!over && me !== null && !out && <HostPanel s={s} seated others={others} playing accept={accept} />}
+        {!over && me !== null && !out && <div className="row"><LeaveRoom s={s} seated others={others} label="Rời ván" back="/ban-be/4" leave={async () => accept(await leaveFour(id))} /></div>}
         {!over && me !== null && !out && <WatchLink path={`${WALLS_PATH}/phong/${id}`} called="Vượt Tường 4 người" />}
       </aside>
     </div>

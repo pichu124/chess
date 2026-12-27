@@ -2,8 +2,9 @@ import { type RealtimeChannel, type SupabaseClient, createClient } from '@supaba
 import type { Color, EndReason, Result } from './game'
 import { type Rules, chessRules } from './rules'
 import type { Said } from './says'
+import type { Hosted } from './host'
 
-export interface RoomState {
+export interface RoomState extends Hosted {
   id: string; baseMs: number; incMs: number; white: string; black: string; moves: string[]
   whiteMs: number; blackMs: number; elapsedMs: number; running: boolean
   status: 'waiting' | 'playing' | 'over'; result: Result | null; reason: EndReason | null
@@ -24,7 +25,7 @@ let client: SupabaseClient | null = null
 const supabase = () => (client ??= createClient(url!, key!, { auth: { persistSession: false, autoRefreshToken: false } }))
 
 const MESSAGES: Record<string, string> = {
-  ROOM_NOT_FOUND: 'Không tìm thấy phòng. Link có thể sai hoặc phòng đã quá 7 ngày.',
+  ROOM_NOT_FOUND: 'Không tìm thấy phòng. Link có thể sai hoặc phòng đã đóng.',
   ROOM_FULL: 'Phòng này đã đủ hai người.',
   FOUR_FULL: 'Phòng này đã đủ bốn người.',
   ROOM_STARTED: 'Ván này đã bắt đầu nên không vào thêm được.',
@@ -32,14 +33,24 @@ const MESSAGES: Record<string, string> = {
   TOO_MANY_ROOMS: 'Đang có quá nhiều phòng được tạo. Thử lại sau một phút.',
   SEAT_TAKEN: 'Ghế này vừa có người ngồi. Bạn chọn ghế khác nhé.',
   POKER_FULL: 'Bàn này đã đủ tám người.',
+  NOT_HOST: 'Chỉ chủ phòng làm được việc này.',
+  HOST_BACK: 'Chủ phòng vừa quay lại rồi.',
+  SEAT_EMPTY: 'Người đó vừa rời đi. Chọn người khác nhé.',
+  ROOM_CLOSED: 'Sau 5 phút không có ai vào nên phòng đã tự đóng.',
+  ROOM_SHUT: 'Chủ phòng đã đóng phòng này.',
   BAD_BET: 'Mức cược này không được. Chọn lại nhé.',
   BAD_INPUT: 'Máy chủ không nhận yêu cầu này. Tải lại trang rồi thử lại.',
 }
+/** Whether this message is about a room that was open and no longer is. */
+export const isClosed = (text: string) => [MESSAGES.ROOM_CLOSED, MESSAGES.ROOM_SHUT].includes(text)
 export class RoomError extends Error {
   constructor(readonly code: string) { super(MESSAGES[code] ?? 'Mất kết nối tới máy chủ. Đang thử lại…') }
   /** Network trouble is worth retrying; a refusal from the server is not. */
   get retry() { return !(this.code in MESSAGES) }
 }
+
+/** What to tell somebody whose request failed. */
+export const message = (e: unknown) => (e instanceof RoomError ? (e.retry ? 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.' : e.message) : 'Có lỗi xảy ra. Thử lại.')
 
 export async function rpc<T = RoomState>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase().rpc(name, args)
@@ -70,8 +81,11 @@ export function seatToken(): string {
 }
 
 export const createRoom = (name: string, base: number, inc: number, color: Color | 'random', sport: Rules['id']) =>
-  rpc('create_room', { p_token: seatToken(), p_name: name, p_base: base, p_inc: inc, p_color: color, p_sport: sport })
+  rpc('create_room', { p_token: seatToken(), p_name: name, p_base: base, p_inc: inc, p_color: color, p_sport: sport, p_hosted: true })
 export const joinRoom = (id: string, name: string) => rpc('join_room', { p_id: id, p_token: seatToken(), p_name: name })
+export const startRoom = (id: string) => rpc('room_start', { p_id: id, p_token: seatToken() })
+/** Only before the start; later one resigns. */
+export const leaveRoom = (id: string) => rpc('room_leave', { p_id: id, p_token: seatToken() })
 export const roomState = (id: string) => rpc('room_state', { p_id: id, p_token: seatToken() })
 export const sendMove = (id: string, ply: number, move: string, result: Result | null, reason: EndReason | null, bare: boolean) =>
   rpc('play_move', { p_id: id, p_token: seatToken(), p_ply: ply, p_move: move, p_result: result, p_reason: reason, p_bare: bare })

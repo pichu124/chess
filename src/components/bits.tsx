@@ -84,13 +84,20 @@ export function Choice<T extends string | number>({ label, value, options, onCha
   )
 }
 
+/** For a device that asks for less movement: what is missing because of it, and a switch for this app. */
+export function MotionNotice({ what }: { what: string }) {
+  const motion = useSettings((s) => s.motion)
+  if (!deviceStill()) return null
+  return <div className="notice"><p>{motion ? 'Máy bạn đang bật giảm chuyển động, nhưng ở đây vẫn diễn đủ.' : `Máy bạn đang bật giảm chuyển động, nên ${what}.`}</p>
+    <button className="btn" onClick={() => settings.update(() => ({ motion: !motion }))}>{motion ? 'Tắt chuyển động' : 'Bật chuyển động'}</button></div>
+}
+
 /** How fast stones are sown and horses run. */
 export function PaceChoice() {
-  const now = useSettings((s) => s.pace), motion = useSettings((s) => s.motion)
+  const now = useSettings((s) => s.pace)
   return <>
     <Choice label="Tốc độ diễn trên bàn" value={now} onChange={(value) => settings.update(() => ({ pace: value }))} options={PACES} />
-    {deviceStill() && <div className="notice"><p>{motion ? 'Máy bạn đang bật giảm chuyển động, nhưng ở đây vẫn diễn đủ.' : 'Máy bạn đang bật giảm chuyển động, nên xúc xắc và quân không bay trên bàn.'}</p>
-      <button className="btn" onClick={() => settings.update(() => ({ motion: !motion }))}>{motion ? 'Tắt chuyển động' : 'Bật chuyển động'}</button></div>}
+    <MotionNotice what="xúc xắc và quân không bay trên bàn" />
   </>
 }
 

@@ -1,11 +1,14 @@
 import { rpc, seatToken } from './online'
+import type { Hosted } from './host'
 import type { Said } from './says'
 import type { Fleet, Sea } from './ships'
 
-export interface ShipRoom {
+export interface ShipRoom extends Hosted {
   id: string; again: boolean; status: 'waiting' | 'placing' | 'playing' | 'over'; round: number
   /** The limit for what is going on now: laying out the ships, or one shot. */
   turnMs: number; elapsedMs: number
+  /** The limit for one shot, whatever is going on. */
+  shotMs: number
   names: [string, string]
   /** Whether somebody still sits there; a name stays after they left. */
   here: [boolean, boolean]
@@ -19,7 +22,8 @@ export interface ShipRoom {
   says: Said[]; version: number
 }
 const call = (name: string, args: Record<string, unknown>) => rpc<ShipRoom>(`ship_${name}`, { ...args, p_token: seatToken() })
-export const createShips = (name: string, turn: number, again: boolean) => call('create', { p_name: name, p_turn: turn, p_again: again })
+export const createShips = (name: string, turn: number, again: boolean) => call('create', { p_name: name, p_turn: turn, p_again: again, p_hosted: true })
+export const startShips = (id: string) => call('start', { p_id: id })
 export const shipState = (id: string) => call('state', { p_id: id })
 export const joinShips = (id: string, name: string) => call('join', { p_id: id, p_name: name })
 export const placeShips = (id: string, round: number, fleet: Fleet | null) => call('place', { p_id: id, p_round: round, p_fleet: fleet })
