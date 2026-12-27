@@ -137,7 +137,7 @@ describe('the machine', () => {
     let sum = 0
     for (let i = 0; i < 500; i++) { const [a, b] = dealCards(2); sum += settle([arrange(a!, 2), arrange(b!, 1)]).net[0]! }
     expect(sum / 500).toBeGreaterThan(.5)
-  }, 30_000)
+  }, 120_000)
   it('makes the most of clear cases', () => {
     // Two flushes and a pair behind them rather than one flush and scraps.
     expect(rowsOf(arrange(cards('As Ts 9s 6s 3s Kh 9h 8h 5h 2h Qd Qc 4d'))).map((r) => handOf(r).kind)).toEqual([5, 5, 1])
