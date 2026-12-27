@@ -3,6 +3,7 @@ import { Account, Arrange, Clock, Mat, Points, Reveal, Sitters, type Sitter, tro
 import { PayBox, lastPay } from '../components/BinhPay'
 import { Buddy } from '../components/Buddy'
 import { Talk, useTalk } from '../components/Talk'
+import { Voice } from '../components/Voice'
 import { Choice, ConfirmButton } from '../components/bits'
 import { type Lay, type Pay, WHITES, samePay, settle, whiteOf } from '../lib/binh'
 import { onlineReady, sayIn } from '../lib/online'
@@ -167,6 +168,7 @@ function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at
       <aside className="play-side">
         {ended && mine !== null && <section><h2>Ván {s.hand}</h2><Account lays={r!.laid} pay={s.pay} names={names} me={mine} /></section>}
         {me === null && watch && <p className="notice">{waiting ? 'Khi có người bấm chia bài, ván sẽ tự hiện ra ở đây.' : 'Bạn đang xem chiếu này. Bài chỉ hiện khi mọi người cùng mở.'}</p>}
+        {me !== null && <Voice topic={id} name={s.seats[me]?.name ?? ''} />}
         {me !== null && <Talk onSay={(c) => sayIn<BinhRoom>(id, c).then(accept)} />}
         {s.book.length > 0 && (ended || !between) && <section><h2>Tổng điểm</h2><ul className="book">{s.book.map((b, i) => <li key={i}><span>{b.me ? 'Bạn' : b.name || 'Một người'}</span><small>{b.hands} ván</small><Points n={b.net} /></li>)}</ul></section>}
         {s.past.length > 0 && (ended || !between) && <section><h2>Các ván trước</h2><ul className="past">{s.past.map((p) => <li key={p.hand}><span>Ván {p.hand}</span><span>{p.net.map((x, i) => <span key={i}>{i > 0 && ', '}{x.name || 'Một người'} <Points n={x.net} /></span>)}</span></li>)}</ul></section>}

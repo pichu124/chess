@@ -3,6 +3,8 @@ import { Buddy } from '../components/Buddy'
 import { Choice, ConfirmButton } from '../components/bits'
 import { Face, FourMoves, FourTable, SEAT_NAMES, Sides, TableSize } from '../components/FourTable'
 import { Talk, useTalk } from '../components/Talk'
+import { Voice } from '../components/Voice'
+import { voice } from '../lib/voice'
 import { onlineReady, sayIn } from '../lib/online'
 import { type FourRoom, RoomError, createFour, fourAgain, fourState, joinFour, leaveFour, moveFour, rebase, sitFour, startFour } from '../lib/online4'
 import { WALLS_PATH, replaceWith } from '../lib/route'
@@ -156,6 +158,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
     return (
       <div className="page narrow setup">
         <h1>{watch && me === null ? 'Ván chưa bắt đầu' : me === null ? `${called(s.host)} mời bạn chơi 4 người` : host ? 'Gửi link này cho cả nhóm' : 'Bạn đã vào phòng'}</h1>
+        {me !== null && <Voice topic={id} name={called(me)} />}
         {teams && <p>2 đấu 2: hai ghế cạnh nhau dưới đây là một đội. {me !== null && here > 1 ? 'Đổi chỗ để chọn đồng đội.' : ''}</p>}
         <ul className={`chairs${teams ? ' teams' : ''}`} aria-label="Bốn ghế">{(teams ? [0, 2, 1, 3] as Seat[] : SEATS).map((x) => (
           <li key={x} className={s.people[x] ? 'filled' : ''} data-chair={x}><Face seat={x} /><strong>{s.people[x] ? s.names[x] || SEAT_NAMES[x] : 'Còn trống'}</strong><small>{x === me ? 'bạn' : x === s.host ? 'chủ phòng' : s.people[x] ? 'đã vào' : 'máy ngồi thay'}</small>
@@ -182,7 +185,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const ply = view ?? moves.length, live = ply === moves.length
   const broken = received.length < s.moves.length
   const result = over && s.reason !== 'empty' && s.reason ? { winner: s.winner, reason: s.reason } as FourOutcome : null
-  const again = () => void attempt(async () => go(`/phong/${(await fourAgain(id)).id}`))
+  const again = () => void attempt(async () => { const next = (await fourAgain(id)).id; voice.next(next); go(`/phong/${next}`) })
   return (
     <div className="play">
       <FourTable pos={live ? pos : replayFour(moves.slice(0, ply), first)} over={over} bottom={me ?? 0} me={me} teams={teams} says={says} names={names} movable={myTurn && !stuck && live} lastMove={moves[ply - 1]}
@@ -209,6 +212,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
         {!over && me === null && <p className="notice">{watch ? 'Bạn đang xem ván này.' : 'Bạn đang xem. Ván này đã bắt đầu.'}</p>}
         {!over && out && <p className="notice">Bạn đã rời ván. Những người khác vẫn đang chơi.</p>}
         {myTurn && s.lapses[me!]! > 0 && <p className="notice" role="alert">Lượt trước bạn hết giờ nên app đã đi hộ. Hết giờ lần nữa là {teams ? 'máy chơi thay bạn' : 'rời ván'}.</p>}
+        {me !== null && !out && <Voice topic={id} name={s.names[me] ?? ''} heir={s.nextId} />}
         {me !== null && !out && <Talk onSay={(c) => sayIn<FourRoom>(id, c).then(accept)} />}
         <FourMoves pos={pos} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
         {!live && <button className="btn" onClick={() => setView(null)}>Về thế hiện tại</button>}

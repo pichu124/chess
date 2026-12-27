@@ -77,6 +77,12 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - Máy chơi viết riêng trong `src/lib/quanSearch.ts`. Năm mức được so bằng `node scripts/quan/calibrate.mjs`: mức dưới thắng mức ngay trên khoảng 13 đến 33% số ván. Chưa đo với người chơi thật.
 - Thế cờ do app tự tạo, mỗi bài được chứng minh chỉ có một cách rải thắng ở mỗi lượt của người giải. Tạo lại bằng `node scripts/quan/generate.mjs bai.jsonl 1200` rồi `node scripts/quan/build.mjs bai.jsonl`. Điểm khó là ước lượng, dựa trên việc các mức máy yếu có tìm ra không.
 
+## Nói chuyện trong phòng
+
+- Mọi phòng bạn bè đều có nút Voice ở đầu trang, chỉ hiện với người đang ngồi chơi. Không vào thì không nghe ai và không ai nghe mình; vào rồi thì bật tắt micro và tắt tiếng cả bàn riêng từng thứ. Tải lại trang là ra ngoài.
+- Tiếng nói đi thẳng giữa các trình duyệt bằng WebRTC (`src/lib/voice.ts`), không qua máy chủ và không được ghi lại. Kênh trực tiếp của Supabase chỉ báo ai đang ở đó và cách nối; cơ sở dữ liệu không liên quan.
+- Chưa có máy chủ chuyển tiếp (TURN), nên có mạng sẽ không nối được, hay gặp nhất là 4G hoặc Wi-Fi công ty. Khi đó app báo rõ và cho thử lại. Có TURN thì thêm vào `SERVERS`.
+
 ## Poker
 
 - Texas Hold'em không giới hạn cho 2 đến 8 người bạn, không có máy chơi. Chip chỉ là điểm: không mua, không đổi ra tiền.

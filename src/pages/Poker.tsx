@@ -4,6 +4,7 @@ import { HandRanks, PlayingCard } from '../components/Cards'
 import { HandRow, Net } from '../components/PokerHand'
 import { PokerTable, showdownHand, useReveal, wonIn } from '../components/PokerTable'
 import { Talk, useTalk } from '../components/Talk'
+import { Voice } from '../components/Voice'
 import { Choice, ConfirmButton } from '../components/bits'
 import { type Kept, keepHands, lastKept, useHands } from '../lib/journal'
 import { onlineReady, sayIn } from '../lib/online'
@@ -274,6 +275,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
       </div>
       <aside className="play-side">
         {me === null && <p className="notice">{waiting ? (watch ? 'Khi có người bấm chia bài, ván sẽ tự hiện ra ở đây.' : 'Chạm vào một ghế trống trên bàn để ngồi. Trước ván đầu bạn vẫn đổi chỗ được.') : watch ? 'Bạn đang xem bàn này. Bài úp của mọi người không hiện ở đây.' : `${lost ? 'Bàn đã đầy mà bạn vắng mặt, nên ghế của bạn được nhường cho người khác. ' : ''}Chạm vào một ghế trống để chơi từ ván sau. ${here}/8 ghế đã có người.`}</p>}
+        {me !== null && <Voice topic={id} name={s.seats[me]?.name ?? ''} />}
         {mine && <Talk onSay={(c) => sayIn<PokerRoom>(id, c).then(accept)} />}
         {waiting ? <>{rules}<p className="quiet">Mã bàn: <strong>{id}</strong>. Bắt đầu rồi vẫn vào thêm được.</p></> : <section><h2>Lãi lỗ buổi này</h2>
           <ul className="book">{[...s.book].map((b) => ({ ...b, net: b.net - (shown !== null && b.seat !== null ? wonIn(s, b.seat) : 0) })).sort((a, b) => b.net - a.net).map((b, i) => <li key={i} className={b.me ? 'me' : ''}><span>{b.name}{b.me ? ' (bạn)' : ''}</span><small>{b.hands} ván{b.seat === null ? ', đã rời' : ''}</small><Net n={b.net} /></li>)}</ul>

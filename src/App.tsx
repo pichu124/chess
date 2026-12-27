@@ -125,6 +125,7 @@ export function App() {
         <nav aria-label="Chính">
           {nav.map(([n, label]) => <a key={n} href={`#${sport.path}/${n}`} aria-current={section === n ? 'page' : undefined}><Icon id={n} /><span>{label}</span></a>)}
         </nav>
+        <div id="voice-spot" />
         <SportMenu onChoose={choose} />
       </header>
       <main><ErrorBoundary key={sport.id + raw}>{prepared ? page : <p className="preparing">Đang bày bàn cờ…</p>}</ErrorBoundary></main>

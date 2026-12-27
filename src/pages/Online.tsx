@@ -3,6 +3,7 @@ import { Buddy } from '../components/Buddy'
 import { TableSize } from '../components/FourTable'
 import { Friendships } from '../components/Friendships'
 import { Talk, useTalk } from '../components/Talk'
+import { Voice } from '../components/Voice'
 import { Choice, ConfirmButton, MoveList, PaceChoice, PlayerBar } from '../components/bits'
 import { type Color, opposite, winFor } from '../lib/game'
 import { type RoomAction, RoomError, type RoomState, createRoom, joinRoom, legalPrefix, onlineReady, roomAction, roomLink, roomState, sayIn, sendMove, watchPath } from '../lib/online'
@@ -303,6 +304,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
             <div className="row"><button className="btn primary" onClick={() => void act('draw')}>Đồng ý hòa</button><button className="btn" onClick={() => void act('decline')}>Từ chối</button></div>
           </div>
         )}
+        {me && s.pair && <Voice topic={s.pair} name={me === 'w' ? s.white : s.black} heir={s.nextId && s.pair} />}
         {me && <Talk onSay={(c) => sayIn<RoomState>(id, c).then(accept)} />}
         <MoveList sans={sans} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
         {!live && <button className="btn" onClick={() => setView(null)}>Về thế hiện tại</button>}

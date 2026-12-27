@@ -1,4 +1,4 @@
-import { type SupabaseClient, createClient } from '@supabase/supabase-js'
+import { type RealtimeChannel, type SupabaseClient, createClient } from '@supabase/supabase-js'
 import type { Color, EndReason, Result } from './game'
 import { type Rules, chessRules } from './rules'
 import type { Said } from './says'
@@ -87,6 +87,10 @@ export function watchRoom(id: string, onChange: () => void, onLink: (live: boole
     .subscribe((status) => { onLink(status === 'SUBSCRIBED'); if (status === 'SUBSCRIBED') onChange() })
   return () => void supabase().removeChannel(channel)
 }
+
+/** Where browsers at one table find each other to talk. The database has no part in it. */
+export const voiceChannel = (topic: string): RealtimeChannel => supabase().channel(`voice:${topic}`, { config: { broadcast: { self: false } } })
+export const closeChannel = (c: RealtimeChannel) => supabase().removeChannel(c)
 
 /** The server does not know the rules, so each browser checks the moves it receives. */
 export function legalPrefix(moves: readonly string[], rules: Rules = chessRules): string[] {

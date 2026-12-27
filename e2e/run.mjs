@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { Race, chooseStep, turnOf } from '../src/lib/horses.ts'
+import { fakeRealtime } from './fake-realtime.mjs'
 import { startFake } from './fake-supabase.mjs'
 
 const { chromium } = createRequire('/')('playwright')
@@ -19,7 +20,8 @@ assert.equal(built.status, 0, built.stderr)
 const fake = await startFake(4274)
 const server = await preview({ build: { outDir }, preview: { port: 4273, strictPort: true }, logLevel: 'silent' })
 const base = 'http://localhost:4273/'
-const browser = await chromium.launch()
+// The pretend microphone beeps once a second, and every page may use it.
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 
 async function open(opts = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, ...opts })
@@ -1084,6 +1086,68 @@ const tests = {
     await page.goto(`${base}#/ca-ngua/phong/5abcd2345`); await saw(page, 'Không vào được bàn'); await page.goto(`${base}#/ca-ngua/phong/abcd2345`); await page.waitForURL(/#\/phong\/abcd2345$/)
     await page.goto(`${base}#/ca-ngua/ban-be`); await page.getByLabel('Có mã phòng hoặc link').fill('6abcd2345'); await page.getByRole('button', { name: 'Vào phòng' }).click(); await page.waitForURL(/ca-ngua\/phong\/6abcd2345$/)
     return page
+  },
+  async 'talking at the table: speaking, only listening, staying out, and muting the whole table'() {
+    const live = fakeRealtime(), size = { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }
+    const a = await open(), b = await open(size), c = await open(), w = await open()
+    for (const p of [a, b, c, w]) { await live(p.context()); await p.addInitScript(() => { window.links = 0; window.voices = []; const S = Audio; window.Audio = class extends S { constructor() { super(); window.voices.push(this) } }; const R = RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(x) { super({ ...x, iceServers: [] }); window.links++ } } }) }
+    await b.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError')) })
+    const now = (p) => p.locator('.voice-now'), row = (p, name) => p.locator('#voice-box li').filter({ has: p.getByText(name, { exact: true }) }), flip = (p, name) => p.getByRole('switch', { name })
+    await a.goto(`${base}#/bai-binh/ban-be`); await a.getByRole('button', { name: 'Mở phòng', exact: true }).click(); await a.getByRole('button', { name: 'Ngồi chỗ 1' }).click(); assert.equal(await now(a).count(), 0)
+    await a.getByLabel('Tên của bạn').fill('An'); await a.getByRole('button', { name: 'Ngồi vào chiếu' }).click(); await now(a).waitFor()
+    const link = await a.getByLabel('Link mời').inputValue()
+    for (const [p, name] of [[b, 'Bình'], [c, 'Chi']]) { await p.goto(link); await p.getByLabel('Tên của bạn').fill(name); await p.getByRole('button', { name: 'Ngồi chỗ bất kỳ' }).click(); await now(p).waitFor() }
+    await w.goto(`${link}/xem`); await saw(w, 'ngồi vào chiếu'); assert.equal(await now(w).count(), 0, 'whoever only watches is not at the table')
+    await now(a).click(); await shot(a, 'voice-out'); await a.getByRole('button', { name: 'Vào nói chuyện' }).click(); await flip(a, 'Micro của bạn').waitFor(); await a.waitForFunction(() => document.querySelector('[role=switch]').ariaChecked === 'true'); await saw(a, 'Chưa có ai khác')
+    // Everybody sees that someone is talking, and hears nothing before choosing to.
+    await c.locator('.voice-now b').waitFor(); assert.equal(await c.locator('.voice-now b').innerText(), '1'); assert.equal(await c.evaluate(() => window.links), 0)
+    await now(b).click(); await row(b, 'An').waitFor(); await b.getByRole('button', { name: 'Chỉ nghe' }).click()
+    await row(b, 'An').getByText('Đang nói').waitFor(); await row(a, 'Bình').getByText('Chỉ nghe').waitFor(); assert.equal(await flip(b, 'Micro của bạn').getAttribute('aria-checked'), 'false'); assert.equal(await wide(b), false); await shot(b, 'voice-phone'); await shot(a, 'voice')
+    assert.deepEqual(await b.evaluate(() => window.voices.filter((x) => x.srcObject).map((x) => x.muted || x.paused)), [false])
+    // Not listening to the table; the others can tell.
+    await flip(b, 'Nghe cả bàn').click(); await row(a, 'Bình').getByText('Đang tắt tiếng và micro').waitFor(); await b.keyboard.press('Escape'); assert.match(await now(b).getAttribute('aria-label'), /đang tắt tiếng bàn/); assert.deepEqual(await b.evaluate(() => window.voices.filter((x) => x.srcObject).map((x) => x.muted)), [true]); await now(b).click()
+    await flip(b, 'Nghe cả bàn').click(); await row(a, 'Bình').getByText('Chỉ nghe').waitFor()
+    // No permission for the microphone: listening goes on.
+    await flip(b, 'Micro của bạn').click(); await saw(b, 'Trình duyệt chưa cho dùng micro'); await row(b, 'An').getByText('Đang nói').waitFor()
+    await flip(a, 'Micro của bạn').click(); await row(b, 'An').getByText('Chỉ nghe').waitFor(); await flip(a, 'Micro của bạn').click(); await row(b, 'An').getByText('Đang nói').waitFor()
+    // Someone who reloads starts outside again, and can come back.
+    await b.reload(); await now(b).waitFor(); await a.waitForFunction(() => document.querySelectorAll('#voice-box li').length === 1)
+    await now(b).click(); await b.getByRole('button', { name: 'Chỉ nghe' }).click(); await row(b, 'An').getByText('Đang nói').waitFor()
+    await a.getByRole('button', { name: 'Rời voice' }).click(); await b.waitForFunction(() => document.querySelectorAll('#voice-box li').length === 1); await a.getByRole('button', { name: 'Vào nói chuyện' }).waitFor()
+    await a.getByRole('button', { name: 'Vào nói chuyện' }).click(); await row(b, 'An').getByText('Đang nói').waitFor()
+    // Leaving the page ends it.
+    await a.goto(`${base}#/bai-binh`); await b.waitForFunction(() => document.querySelectorAll('#voice-box li').length === 1); assert.equal(await now(a).count(), 0)
+    assert.deepEqual([...b.problems, ...c.problems, ...w.problems], [])
+    return a
+  },
+  async 'talking in every game, and on into the next game of the same two'() {
+    const live = fakeRealtime()
+    const a = await open(), b = await open(), w = await open()
+    for (const p of [a, b, w]) { await live(p.context()); await p.addInitScript(() => { const R = RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(x) { super({ ...x, iceServers: [] }) } } }) }
+    const now = (p) => p.locator('.voice-now'), row = (p, name) => p.locator('#voice-box li').filter({ has: p.getByText(name, { exact: true }) })
+    for (const [path, open, sit, go] of [['poker', 'Mở bàn', 'Ngồi đây, ghế 1', 'Ngồi vào bàn'], ['ca-ngua', 'Mở phòng', 'Ngồi chuồng xanh lá', 'Ngồi vào chuồng']]) {
+      await a.goto(`${base}#/${path}/ban-be`); await a.getByRole('button', { name: open, exact: true }).click(); await a.getByRole('button', { name: sit }).click()
+      if (path === 'poker') { await a.getByLabel('Tên của bạn').fill('An'); await a.getByRole('button', { name: go }).click() }
+      await now(a).waitFor()
+    }
+    await a.goto(`${base}#/vuot-tuong/ban-be/4`); await a.getByRole('button', { name: 'Tạo phòng' }).click()
+    const four = await a.getByLabel('Link mời').inputValue(); await b.goto(four); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Vào phòng' }).click()
+    for (const p of [a, b]) { await now(p).click(); await p.getByRole('button', { name: 'Vào nói chuyện' }).click() }
+    await row(a, 'Bình').getByText('Đang nói').waitFor(); await a.getByRole('button', { name: 'Bắt đầu luôn' }).click(); await a.locator('.wl').waitFor()
+    // A new game is another room; those who talked go on talking there.
+    await fake.admin("update private.four_rooms set status = 'over', winner = 0, reason = 'last', version = version + 1 where id = $1", [four.split('/').pop()])
+    await a.getByRole('button', { name: 'Chơi ván nữa' }).click(); await a.waitForURL((u) => u.href !== four); await b.getByRole('button', { name: 'Vào ván mới' }).click(); await b.waitForURL((u) => u.href !== four)
+    await now(b).click(); await row(b, 'An').getByText('Đang nói').waitFor(); await row(b, 'Bạn').getByText(/Đang/).waitFor(); await b.getByRole('button', { name: 'Rời voice' }).click(); await b.keyboard.press('Escape')
+    await a.goto(`${base}#/co-caro/ban-be`); await a.getByRole('button', { name: 'X', exact: true }).click(); await a.getByRole('button', { name: 'Tạo phòng' }).click()
+    const link = await a.getByLabel('Link mời').inputValue(); await b.goto(link); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Vào chơi' }).click(); await now(a).waitFor(); await w.goto(`${link}/xem`)
+    for (const p of [a, b]) { await now(p).click(); await p.getByRole('button', { name: 'Vào nói chuyện' }).click() }
+    await row(a, 'Bình').getByText('Đang nói').waitFor(); await row(b, 'An').getByText('Đang nói').waitFor(); assert.equal(await now(w).count(), 0)
+    await a.keyboard.press('Escape'); await b.keyboard.press('Escape'); await pen(a, 'h8'); await stone(b, 'h8'); await pen(b, 'i8'); await stone(a, 'i8')
+    await a.getByRole('button', { name: 'Đầu hàng' }).click(); await a.getByRole('button', { name: /^Chắc chắn/ }).click()
+    await a.getByRole('button', { name: /^Đấu lại/ }).click(); await b.getByRole('button', { name: 'Nhận lời đấu lại' }).click(); await a.waitForURL((u) => !u.href.endsWith(link.split('/').pop())); await b.waitForURL((u) => !u.href.endsWith(link.split('/').pop()))
+    await b.waitForTimeout(1500); await now(b).click(); await row(b, 'An').getByText('Đang nói').waitFor(); assert.equal(await b.locator('#voice-box [role=switch]').first().getAttribute('aria-checked'), 'true')
+    assert.deepEqual([...b.problems, ...w.problems], [])
+    return a
   },
 }
 

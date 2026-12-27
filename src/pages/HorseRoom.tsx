@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Buddy } from '../components/Buddy'
 import { HorseBoard, type Plate } from '../components/HorseBoard'
 import { Talk, useTalk } from '../components/Talk'
+import { Voice } from '../components/Voice'
 import { Choice, ConfirmButton, PaceChoice } from '../components/bits'
 import { RACE_LEVELS, Race, SIDES, SIDE_NAMES, type Side, replayRace } from '../lib/horses'
 import { RoomError, onlineReady, sayIn } from '../lib/online'
@@ -177,6 +178,7 @@ function Table({ s, at, watch, offline, accept, fail, latest }: { s: HorseRoom; 
       <aside className="play-side">
         {over && <Finish order={places!.map(name)} won={places![0] === me} side={places![0]!}>{null}</Finish>}
         {me === null && <p className="notice">{waiting ? (watch ? 'Khi có người bấm bắt đầu, ván sẽ tự hiện ra ở đây.' : 'Trước khi bắt đầu, bạn vẫn đổi chuồng được.') : 'Bạn đang xem ván này.'}</p>}
+        {me !== null && <Voice topic={id} name={s.seats[me]?.name ?? ''} />}
         {me !== null && <Talk onSay={(c) => sayIn<HorseRoom>(id, c).then(accept)} />}
         {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số lần về nhất</h2><ul className="book">{SIDES.filter((x) => s.seats[x]).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{name(x)}</span><small>{SIDE_NAMES[x]}</small><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}
         {waiting && <p className="quiet">{s.horses} ngựa mỗi người, {s.turnMs / 1000} giây mỗi lượt. Mã phòng: <strong>{id}</strong>.</p>}
