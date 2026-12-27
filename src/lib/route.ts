@@ -16,8 +16,9 @@ export const QUAN_PATH = '/o-an-quan'
 export const FLIP_PATH = '/co-lat'
 export const POKER_PATH = '/poker'
 export const HORSE_PATH = '/ca-ngua'
+export const SHIP_PATH = '/ban-tau'
 export const BINH_PATH = '/bai-binh'
-const PREFIX = { [XQ_PATH]: 'xiangqi', [WALLS_PATH]: 'walls', [CARO_PATH]: 'caro', [QUAN_PATH]: 'quan', [FLIP_PATH]: 'flip', [POKER_PATH]: 'poker', [HORSE_PATH]: 'horses', [BINH_PATH]: 'binh' } as const
+const PREFIX = { [XQ_PATH]: 'xiangqi', [WALLS_PATH]: 'walls', [CARO_PATH]: 'caro', [QUAN_PATH]: 'quan', [FLIP_PATH]: 'flip', [POKER_PATH]: 'poker', [HORSE_PATH]: 'horses', [BINH_PATH]: 'binh', [SHIP_PATH]: 'ships' } as const
 type GameId = 'chess' | (typeof PREFIX)[keyof typeof PREFIX]
 export function splitSport(parts: string[]): { sport: GameId; parts: string[] } {
   const sport = (PREFIX as Record<string, GameId | undefined>)[`/${parts[0]}`] ?? 'chess'

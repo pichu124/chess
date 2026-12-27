@@ -1,4 +1,4 @@
-/* Nine worlds: chess is celadon and teal, xiangqi is lotus pink and lacquer red, Vượt Tường is a brick-walled garden under a blue sky, caro is a school notebook in purple ink, poker is a green table in a warm room, Cá ngựa is a highland race day: meadow, indigo cloth and woven bands, Ô ăn quan is chalk on a brick yard in the noon sun, by the bamboo, Bài binh is a woven reed mat on the veranda on a moonlit night. */
+/* Ten worlds: chess is celadon and teal, xiangqi is lotus pink and lacquer red, Vượt Tường is a brick-walled garden under a blue sky, caro is a school notebook in purple ink, poker is a green table in a warm room, Cá ngựa is a highland race day: meadow, indigo cloth and woven bands, Ô ăn quan is chalk on a brick yard in the noon sun, by the bamboo, Bài binh is a woven reed mat on the veranda on a moonlit night. */
 :root {
   color-scheme: light dark;
   --bg: #d9ede6; --surface: #ffffff; --soft: #eef7f3; --ink: #10393d; --muted: #47676a; --line: #bcd8ce;
@@ -46,6 +46,11 @@
   --accent: #2c3a86; --accent-deep: #1b2660; --link: #2c3a86; --tint: #ffe39a; --tile: #dcf1f5;
   --body-line: #1b2554; --door-a: #2c3a86; --door-c: #ffb48f;
 }
+:root[data-sport='ships'] {
+  --bg: #ffe0d1; --soft: #fff3ec; --ink: #16324a; --muted: #56687a; --line: #f0c2ac;
+  --accent: #0e6480; --accent-deep: #0a475c; --link: #0c5b75; --tint: #ffccb3; --tile: #ffe9de;
+  --body-line: #16324a; --door-a: #0e6480; --door-c: #a8dcd9;
+}
 :root[data-sport='binh'] {
   --bg: #dde4ef; --soft: #f1f4f9; --ink: #1f2540; --muted: #525b78; --line: #c1cbdd;
   --accent: #a01e5b; --accent-deep: #741241; --link: #941952; --tint: #f3cfde; --tile: #e8edf5;
@@ -72,6 +77,10 @@
   :root[data-sport='flip'] {
     --bg: #0d1630; --surface: #1a2547; --soft: #233058; --ink: #edf2ff; --muted: #aebcdf; --line: #38477a;
     --accent: #4d62c9; --accent-deep: #2b3a86; --link: #b3c4ff; --tint: #47406b; --tile: #27345f; --body-line: #080e20;
+  }
+  :root[data-sport='ships'] {
+    --bg: #0b1c29; --surface: #15303f; --soft: #1c3c4e; --ink: #eef7fb; --muted: #a5c2d0; --line: #2f5568;
+    --accent: #1c86a8; --accent-deep: #0d4d63; --link: #93daf0; --tint: #5b3a30; --tile: #214658; --body-line: #07141d;
   }
   :root[data-sport='binh'] {
     --bg: #12162a; --surface: #20263f; --soft: #2a3150; --ink: #eef1fa; --muted: #b1bad6; --line: #414b70;
@@ -690,6 +699,37 @@ body .board.empty.fl { display: grid; grid-template: 1fr / 1fr; background: #4fa
 .fl-icon { position: relative; } .sport-icon.fl-icon svg { position: absolute; width: 68%; height: 68%; right: 0; bottom: 0; } .sport-icon.fl-icon svg + svg { left: 0; top: 0; right: auto; bottom: auto; }
 [data-sport='flip'] .buddy .b-body { fill: #ffd257; } .b-dusk { fill: #3a4a9c; } .b-round { fill: none; stroke: var(--body-line); stroke-width: 3.5; } .b-star { fill: #fff0b3; } .b-patch { fill: #fff6dc; } [data-sport='flip'] .buddy.rival .b-body { fill: #ff9d73; } .buddy.rival .b-dusk { fill: #1d6d74; } .buddy.rival .b-patch { fill: #ffeadd; }
 :root[data-sport=flip] .evalbar { background: #ffc42e; } :root[data-sport=flip] .evalbar div { background: #2c3a86; } .with-eval:has(.flip) .evalbar { height: calc(100% - 4.5rem); } :root[data-sport=flip] .wingraph .black { fill: #ffd87a; } :root[data-sport=flip] .wingraph .white { fill: #6b7bc9; }
+
+/* Bắn tàu: toy ships on a sea of ten by ten. */
+.ship-home { justify-items: center; text-align: center; max-width: 40rem; padding-top: 1rem; } .ship-home .row { justify-content: center; } .regatta { width: min(100%, 34rem); margin-bottom: .6rem; }
+.sea-deep { fill: #1d86a8; } .sea-waves { stroke: #57b6cf; } .sea-water pattern path, .crests { fill: none; stroke: #63bcd3; stroke-width: .7; stroke-linecap: round; opacity: .75; } .sea-lines { stroke: #0f6d8d; stroke-width: .35; opacity: .75; } .sea-names text { fill: #cdeef6; font: 700 4px var(--body); text-anchor: middle; }
+.ship-body .hull { stroke: #14293c; stroke-width: .7; stroke-linejoin: round; } .ship-body .line { fill: none; stroke: #fff; stroke-width: .7; } .ship-body .house { fill: #fdfaf2; stroke: #14293c; stroke-width: .45; } .ship-body .funnel { fill: #14293c; } .ship-body .gun { stroke: #14293c; stroke-width: .75; stroke-linecap: round; } .ship-body .turret { fill: #fff; stroke: #14293c; stroke-width: .5; } .ship-body .jet { fill: #14293c; } .ship-body .flag { fill: #ff7a59; stroke: #14293c; stroke-width: .4; }
+.sea { position: relative; aspect-ratio: 1; border-radius: 18px; background: #0d5a76; box-shadow: 0 5px 0 #083f54; user-select: none; -webkit-user-select: none; } .sea svg { position: absolute; inset: 0; width: 100%; height: 100%; } .sea-water { overflow: hidden; border-radius: inherit; }
+.sea-cells { position: absolute; left: 6.542%; top: 6.542%; width: 93.458%; height: 93.458%; display: grid; grid-template: repeat(10, 1fr) / repeat(10, 1fr); } .sea-cells button { min-width: 0; padding: 0; border: 0; border-radius: 18%; background: none; cursor: crosshair; touch-action: manipulation; } .sea-cells button[aria-disabled=true] { cursor: default; }
+@media (hover: hover) { .sea-cells button:not([aria-disabled=true]):hover { background: rgb(255 255 255 / .34); box-shadow: inset 0 0 0 2px #fff; } } .sea-cells button:active:not([aria-disabled=true]) { background: rgb(255 255 255 / .45); } .sea-cells button:focus-visible { outline: 3px solid #ffd95c; outline-offset: -3px; }
+.sea-last { fill: none; stroke: #ffe27a; stroke-width: .8; } .aimed { fill: none; stroke: #fff; stroke-width: 1; stroke-dasharray: 3 2; animation: sh-aim 1.2s linear infinite; } @keyframes sh-aim { to { transform: rotate(360deg); } }
+.mark .ring { fill: none; stroke: #e9fbff; stroke-width: .75; opacity: .75; } .mark .foam { fill: #f4feff; } .mark .scorch { fill: #14293c; opacity: .62; } .mark .flame { fill: #ff6a2b; stroke: #7a1f08; stroke-width: .4; } .mark .core { fill: #ffd95c; } .mark .wreck { stroke: #ffd2c2; stroke-width: 1.5; stroke-linecap: round; fill: none; } .mark .flame { transform-origin: 0 4px; animation: sh-burn .9s ease-in-out infinite alternate; } @keyframes sh-burn { from { transform: scale(.94, 1); } to { transform: scale(1.03, 1.12); } }
+.ship.down { opacity: .8; filter: saturate(.45) brightness(.72); } .ship.sinking { animation: sh-sink 1.1s .55s ease-out backwards; transform-box: fill-box; transform-origin: center; } @keyframes sh-sink { from { opacity: 0; transform: scale(1.12) rotate(4deg); filter: none; } 45% { opacity: 1; transform: scale(1.04) rotate(-3deg); filter: none; } }
+.fresh .left { animation: sh-show .16s .52s backwards; } @keyframes sh-show { from { opacity: 0; transform: scale(.4); } }
+.drop .shell { fill: #14293c; stroke: #fff; stroke-width: .5; animation: sh-fall .52s cubic-bezier(.5, 0, .9, .6) forwards; } @keyframes sh-fall { from { transform: translate(-9px, -46px) scale(3); opacity: 0; } 25% { opacity: 1; } 98% { opacity: 1; } to { transform: none; opacity: 0; } }
+.drop .aim { fill: none; stroke: #fff; stroke-width: .7; animation: sh-lock .52s ease-in forwards; } @keyframes sh-lock { from { transform: scale(1.8); opacity: 0; } 85% { opacity: .9; } to { transform: scale(.4); opacity: 0; } }
+.drop .flash { fill: #ffe27a; opacity: 0; animation: sh-flash .42s .52s ease-out; } @keyframes sh-flash { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.7); opacity: 0; } } .sank .drop .flash { animation-duration: .8s; animation-name: sh-blast; } @keyframes sh-blast { from { transform: scale(.3); opacity: 1; } to { transform: scale(4); opacity: 0; } }
+.drop .spark { stroke: #ffb340; stroke-width: 1.2; stroke-linecap: round; opacity: 0; animation: sh-spark .5s .52s ease-out; } @keyframes sh-spark { from { transform: rotate(var(--a)) translateY(0); opacity: 1; } to { transform: rotate(var(--a)) translateY(-8px); opacity: 0; } }
+.drop .smoke { fill: #dfe7ec; opacity: 0; animation: sh-smoke 1.5s .6s ease-out; } .drop .smoke.late { animation-delay: .85s; } @keyframes sh-smoke { from { transform: none; opacity: .85; } to { transform: translate(3px, -14px) scale(2.3); opacity: 0; } }
+.drop .wave { fill: none; stroke: #fff; stroke-width: .8; opacity: 0; animation: sh-wave .9s .52s ease-out; } .drop .w1 { animation-delay: .7s; } @keyframes sh-wave { from { transform: scale(.3); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
+.drop .bead { fill: #f4feff; opacity: 0; animation: sh-bead .62s .52s ease-out; } @keyframes sh-bead { from { transform: none; opacity: 1; } 55% { transform: translate(var(--x), var(--y)); opacity: 1; } to { transform: translate(calc(var(--x) * 1.6), 2px); opacity: 0; } }
+:root[data-still] .drop { display: none; }
+.sea-ships { overflow: visible; } .dock { cursor: grab; touch-action: none; outline: none; } .dock .grab { fill: transparent; } .dock:focus-visible .grab { stroke: #ffd95c; stroke-width: 1; } .dock.held { cursor: grabbing; filter: drop-shadow(0 1.6px 1px rgb(4 30 42 / .55)); } .dock.held .grab { fill: rgb(255 255 255 / .28); } .dock.wrong .grab { fill: rgb(230 50 50 / .6); } .harbor.locked .dock { cursor: default; pointer-events: none; }
+.afloat { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem .45rem; align-items: center; } .afloat li { width: calc(var(--n) * .6rem); } .afloat svg { display: block; width: 100%; } .afloat .down { opacity: .32; filter: grayscale(1); } .guide .afloat li { width: calc(var(--n) * 1.1rem); }
+.placing { display: grid; gap: .6rem; justify-items: center; text-align: center; width: min(100%, 30rem, calc(100dvh - 21rem)); min-width: min(100%, 16rem); margin-inline: auto; } .placing h1 { font-size: clamp(1.6rem, 5vw, 2.2rem); } .placing .sea { width: 100%; } .placing .row { justify-content: center; } .ships-page { max-width: 40rem; }
+.play.ships { --size: 100%; grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); } .play.ships .play-side section { display: grid; gap: .5rem; } .play.ships .play-side h2 { font-size: 1.25rem; }
+.seas { display: grid; grid-template: auto auto 1fr / minmax(0, 1.5fr) minmax(0, 1fr); gap: .8rem 1.4rem; align-items: start; width: min(100%, calc((100dvh - 9.5rem) * 1.62)); min-width: min(100%, 34rem); justify-self: end; } .seas .foe { grid-row: 1 / 4; } .seas section { display: grid; gap: .45rem; min-width: 0; } .seas header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem .8rem; min-height: 2rem; padding-inline: .2rem; } .seas header h2 { font-size: 1.15rem; overflow-wrap: anywhere; } .seas .sea { transition: box-shadow .25s; } .seas .active .sea { box-shadow: 0 5px 0 #083f54, 0 0 0 4px var(--sun); }
+.seas .bar { min-height: 7.4rem; } .seas .bar .row { justify-content: center; } .ship-said { min-height: 1.5em; font: 700 1.15rem/1.3 var(--display); } .ship-turn { min-height: 1.4em; color: var(--muted); }
+.ship-wait { display: grid; justify-items: center; gap: .8rem; text-align: center; max-width: 26rem; margin: 1.5rem auto; } .ship-wait .field { width: 100%; text-align: left; } .ship-bubble { display: flex; align-items: center; gap: .6rem; justify-self: center; } .ship-bubble .say-spot { position: static; }
+.sh-icon svg { width: 100%; height: 100%; } .b-band2 { fill: #ff7452; } .b-hole { fill: #fff6ec; stroke: var(--body-line); stroke-width: 3.5; } .b-cap { fill: #fff; stroke: var(--body-line); stroke-width: 3.5; stroke-linejoin: round; } .b-brim { fill: #0e6480; stroke: var(--body-line); stroke-width: 3; stroke-linejoin: round; } [data-sport='ships'] .buddy .b-body { fill: #fff; } .buddy.rival .b-band2 { fill: #2f9e8f; } .buddy.rival .b-brim { fill: #b5303a; }
+@media (max-width: 860px) {
+  .play.ships { grid-template-columns: minmax(0, 1fr); } .seas { grid-template: auto auto / minmax(0, 1fr) minmax(0, 1fr); gap: .6rem .9rem; width: 100%; max-width: 34rem; min-width: 0; justify-self: center; margin-inline: auto; } .seas .foe { grid-area: 1 / 1 / 2 / 3; justify-self: center; width: min(100%, calc(100dvh - 24rem)); min-width: min(100%, 17rem); } .seas .mine header .afloat { display: none; } .seas .mine header { min-height: 0; } .seas .mine header h2 { font-size: 1rem; } .seas .bar { align-content: center; }
+}
 
 /* Bài binh. The mat is reed, dyed in stripes at its edge; cards are sized by the font size of their row. */
 .bi-icon rect { fill: #fff; stroke: #a01e5b; stroke-width: 1.4; }

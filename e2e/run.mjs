@@ -1197,6 +1197,67 @@ const tests = {
     assert.deepEqual([...b.problems, ...w.problems], [])
     return a
   },
+  'bat tau alone: hiding the fleet, sinking every ship, records and small phones': async () => {
+    const page = await open({ viewport: { width: 1280, height: 800 } }), here = () => page.evaluate(() => JSON.parse(localStorage.getItem('o-co:ships:here')))
+    await page.goto(base); await pickSport(page, /Bắn tàu/); await page.getByRole('heading', { name: 'Bắn tàu', level: 1 }).waitFor(); await shot(page, 'sh-home')
+    await page.getByRole('link', { name: 'Xem hướng dẫn' }).click(); await page.getByRole('heading', { name: 'Cách chơi bắn tàu' }).waitFor(); await shot(page, 'sh-guide')
+    await page.getByRole('link', { name: 'Chơi thử một ván' }).click(); await page.getByRole('button', { name: 'Khó', exact: true }).click(); await page.getByRole('button', { name: 'Bắn tiếp', exact: true }).click(); await shot(page, 'sh-setup'); await page.getByRole('button', { name: 'Xếp tàu' }).click()
+    // A fleet that is known: drag one ship, tap one to turn it, and move one with the keys.
+    await page.evaluate(() => { const k = 'o-co:ships:here', g = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...g, first: true, mine: [0, 20, 40, 60, 80], foe: [0, 20, 40, 60, 80] })) }); await page.reload()
+    const at = async (x, y) => { const b = await page.locator('.harbor').boundingBox(), u = b.width / 107; return [b.x + u * (7 + 10 * x + 5), b.y + u * (7 + 10 * y + 5)] }
+    await page.locator('.harbor [data-ship="4"]').waitFor(); await page.mouse.move(...await at(0, 4)); await page.mouse.down(); await page.mouse.move(...await at(3, 7), { steps: 5 }); await page.mouse.move(...await at(6, 8), { steps: 5 }); await page.mouse.up()
+    assert.equal((await here()).mine[4], 86 * 2)
+    await page.mouse.click(...await at(6, 8)); assert.equal((await here()).mine[4] % 2, 1); await shot(page, 'sh-place')
+    // Let go on top of another ship, it goes to the nearest free water.
+    await page.mouse.move(...await at(0, 3)); await page.mouse.down(); await page.mouse.move(...await at(0, 1), { steps: 6 }); await page.mouse.up(); assert.notEqual((await here()).mine[3], 20)
+    await page.locator('.harbor [data-ship="0"]').focus(); await page.keyboard.press('ArrowRight'); assert.equal((await here()).mine[0], 2)
+    await page.setViewportSize({ width: 320, height: 568 }); assert.equal(await wide(page), false); await shot(page, 'sh-place-320'); await page.setViewportSize({ width: 1280, height: 800 })
+    await page.getByRole('button', { name: 'Ra khơi' }).click()
+    const fire = (cell) => page.locator(`.foe.active .live button[data-cell="${cell}"]`).click({ timeout: 40_000 })
+    await saw(page, 'Lượt bạn: chọn một ô để bắn'); await fire(40); await page.locator('.foe [data-shot="40"][data-hit=true]').waitFor(); await page.waitForTimeout(650); await shot(page, 'sh-hit'); await saw(page, 'Trúng rồi, ô A5!')
+    await fire(41); await saw(page, 'Chìm tàu tuần tra!'); await page.locator('.foe .ship.down').waitFor(); await fire(99); await page.waitForTimeout(700); await shot(page, 'sh-miss')
+    await page.locator('.mine [data-shot]').first().waitFor({ timeout: 20_000 }); await page.reload(); await page.locator('.foe [data-shot="99"][data-hit=false]').waitFor()
+    await fire(0); await shot(page, 'sh-play'); await page.keyboard.press('ArrowRight'); await page.locator('.foe.active .live').waitFor(); await page.keyboard.press('Enter'); await page.locator('.foe [data-shot="1"]').waitFor()
+    for (const [w, h] of [[320, 568], [390, 844]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(200); assert.equal(await wide(page), false); await shot(page, `sh-play-${w}`) }
+    for (const c of [2, 3, 4, 10, 11, 12, 13, 20, 21, 22, 30, 31, 32]) await fire(c)
+    await page.getByRole('heading', { name: 'Bạn thắng!' }).waitFor({ timeout: 20_000 }); await shot(page, 'sh-won-390'); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, 'sh-won')
+    await page.getByRole('button', { name: 'Ván nữa' }).click(); await page.getByRole('button', { name: 'Xếp ngẫu nhiên' }).click(); await page.getByRole('button', { name: 'Ra khơi' }).click()
+    await page.getByRole('button', { name: 'Đầu hàng' }).click(); await page.getByRole('button', { name: /^Chắc chắn/ }).click(); await page.getByRole('heading', { name: 'Bạn thua' }).waitFor()
+    await page.goto(`${base}#/ban-tau/ho-so`); await page.getByRole('heading', { name: 'Hồ sơ bắn tàu' }).waitFor(); assert.equal(await page.locator('.book li').count(), 2); await saw(page, 'trên 2 ván')
+    await page.setViewportSize({ width: 320, height: 568 })
+    for (const p of ['', '/huong-dan', '/ho-so', '/ban-be', '/dau-may']) { await page.goto(`${base}#/ban-tau${p}`); await page.locator('h1').first().waitFor(); assert.equal(await wide(page), false, p) }
+    return page
+  },
+  'bat tau with a friend: hidden ships, shots on both screens, a watcher, another round': async () => {
+    const [a, b, w] = [await open({ viewport: { width: 1280, height: 800 } }), await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), await open()], sent = []
+    b.on('response', async (r) => { if (/rpc\/ship_/.test(r.url())) sent.push(await r.text().catch(() => '')) })
+    await a.goto(`${base}#/ban-tau/ban-be`); await a.getByLabel('Tên của bạn').fill('An'); await shot(a, 'sh-friends'); await a.getByRole('button', { name: 'Mở phòng' }).click()
+    const link = await a.getByLabel('Link mời').inputValue(), id = link.split('/').pop(), now = async (sql) => fake.admin(sql, [id]); await shot(a, 'sh-lobby')
+    await a.getByRole('button', { name: 'Ra khơi' }).click(); await a.getByRole('heading', { name: 'Chờ bạn của bạn vào' }).waitFor()
+    await w.goto(`${link}/xem`); await w.getByRole('heading', { name: 'Đang chờ người chơi' }).waitFor()
+    await b.goto(link); await b.getByRole('heading', { name: 'An mời bạn chơi bắn tàu' }).waitFor(); await b.getByLabel('Tên của bạn').fill('Bình'); await shot(b, 'sh-invited'); await b.getByRole('button', { name: 'Vào chơi' }).click()
+    await saw(b, 'An đã sẵn sàng, đang chờ bạn.'); await now("update private.ship_rooms set fleets[1:5] = '{0,20,40,60,80}', first = 1, version = version + 1 where id = $1"); await b.getByRole('button', { name: 'Ra khơi' }).click()
+    await now("update private.ship_rooms set fleets = '{0,20,40,60,80,0,20,40,60,80}', version = version + 1 where id = $1")
+    const fire = (p, cell) => p.locator(`.foe.active .live button[data-cell="${cell}"]`).click({ timeout: 25_000 }), hit = (p, sea, cell, yes) => p.locator(`${sea} [data-shot="${cell}"][data-hit=${yes}]`).waitFor()
+    await fire(a, 40); for (const [p, sea] of [[a, '.foe'], [b, '.mine'], [w, '.mine, .foe']]) await p.locator(`:is(${sea}) [data-shot="40"][data-hit=true]`).waitFor()
+    await saw(b, 'An bắn ô A5, trúng tàu bạn'); await fire(b, 99); await hit(a, '.mine', 99, false); await fire(a, 41); await saw(a, 'Chìm tàu tuần tra!'); await saw(b, 'An bắn chìm tàu tuần tra của bạn'); await shot(a, 'sh-room'); await shot(b, 'sh-room-390')
+    // Neither the friend's browser nor a watcher's was ever told where a ship is that has not gone down.
+    for (const s of sent.filter((x) => x.includes('"playing"'))) assert.deepEqual(JSON.parse(s).seas[0].ships, [null, null, null, null, null])
+    assert.equal(await w.locator('.ship').count(), 1); await shot(w, 'sh-watch')
+    await a.locator('.play-side').getByRole('button', { name: /Nói|nói/ }).first().waitFor()
+    // Down to the last cell of An's last ship.
+    await now("update private.ship_rooms set shots = shots || array[200,201,202,203,204,210,211,212,213,220,221,222,230,231,232,240], version = version + 1 where id = $1")
+    await hit(b, '.foe', 0, true); await fire(b, 41); await b.getByRole('heading', { name: 'Bạn thắng!' }).waitFor(); await a.getByRole('heading', { name: 'Bạn thua' }).waitFor(); await w.getByRole('heading', { name: 'Bình thắng' }).waitFor(); await shot(a, 'sh-lost')
+    await a.getByRole('button', { name: 'Ván nữa' }).click(); await saw(a, 'Chờ Bình đồng ý chơi tiếp.'); await b.getByRole('button', { name: 'Chơi tiếp với An' }).click()
+    for (const p of [a, b]) await p.getByRole('button', { name: 'Ra khơi' }).click()
+    // Bình fires first now, and leaves it too long.
+    await b.locator('.foe.active .live').waitFor(); await now("update private.ship_rooms set turn_at = now() - interval '1 hour', version = version + 1 where id = $1"); await a.locator('.foe.active .live').waitFor({ timeout: 15_000 })
+    await b.getByRole('button', { name: 'Đầu hàng' }).click(); await b.getByRole('button', { name: /^Chắc chắn/ }).click(); await saw(a, 'Bình đã đầu hàng.'); assert.equal(await wide(b), false)
+    await b.getByRole('button', { name: 'Rời phòng' }).click(); await b.getByRole('button', { name: /^Chắc chắn/ }).click(); await a.getByRole('button', { name: 'Chờ người mới' }).click(); await a.getByLabel('Link mời').waitFor()
+    await a.goto(`${base}#/ban-tau/ho-so`); await saw(a, 'trên 2 ván')
+    assert.deepEqual([...b.problems, ...w.problems], [])
+    return a
+  },
 }
 
 const only = process.env.ONLY

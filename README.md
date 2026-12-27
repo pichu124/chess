@@ -1,9 +1,9 @@
 # Ô Cờ
 
-Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, ô ăn quan và Vượt Tường, có thêm cá ngựa, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, cờ lật, ô ăn quan và Vượt Tường, có thêm bắn tàu, cá ngựa, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
 - **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
-- **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro, ô ăn quan và Vượt Tường có bài học luật chơi.
+- **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro, cờ lật, ô ăn quan và Vượt Tường có bài học luật chơi.
 - **Đấu với máy:** 14 mức từ 1200 đến 2500. Chế độ luyện tập có gợi ý, đi lại và cảnh báo nước hỏng.
 - **Chơi với bạn bè:** tạo phòng, gửi link, không cần tài khoản. Trong ván có câu nói và biểu cảm sẵn, link cho người khác vào xem, và bảng thắng thua với từng người bạn.
 - **Phân tích ván:** độ chính xác, chất lượng từng nước, nước tốt nhất, tên khai cuộc. Cờ vua dán được PGN từ nơi khác.
@@ -12,6 +12,8 @@
 **Vượt Tường** là trò đua về bờ bên kia, vừa đi vừa đặt tường cản nhau. Trò này có bài học 4 bước, 5 mức máy từ Dễ đến Rất khó, và đủ các phần thế cờ, bài mỗi ngày, chơi với bạn bè, phân tích ván như hai môn kia. Có thêm bàn 4 người: đấu với ba máy, hoặc gửi một link cho cả nhóm (máy ngồi vào ghế trống), chơi mỗi người một phe hoặc 2 đấu 2.
 
 **Cờ caro** chơi trên giấy ô 15x15, đủ các phần như trên với 5 mức máy và 1.038 thế cờ.
+
+**Cờ lật** kẹp quân đối thủ để lật thành quân mình trên bàn 8x8, đủ các phần như trên với 5 mức máy và 900 thế cờ. **Bắn tàu** giấu năm con tàu rồi thay nhau đoán ô, đấu với máy 3 mức hoặc với một người bạn.
 
 **Ô ăn quan** là trò rải dân ăn quan quen thuộc, đủ các phần như trên với 5 mức máy và 737 thế cờ. **Cá ngựa** chơi 2 đến 4 người, máy ngồi vào chuồng trống. **Bài binh** chơi 2 đến 4 người với bạn bè hoặc với máy.
 
@@ -90,6 +92,18 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - Toàn bộ luật nằm trong cơ sở dữ liệu (`supabase/migrations/20261226000000_poker.sql`): xáo và chia bài bằng nguồn ngẫu nhiên an toàn, kiểm tra từng lần cược, chia hũ chính và hũ phụ. Mỗi trình duyệt chỉ nhận hai lá của người đó; bài của người khác chỉ được gửi đi khi so bài.
 - Nhật ký: ai được chia bài thì xem lại được ván đó, từng vòng cược một. Bài của người khác chỉ có khi họ mở bài lúc so bài; người bỏ bài hay thắng mà không phải mở thì không ai biết, kể cả sau này. Máy chủ lọc theo từng người (`supabase/migrations/20261229000000_poker_journal.sql`) rồi mới gửi, trình duyệt giữ 400 ván gần nhất.
 - `tests/poker.test.ts` chấm bài bằng ba chương trình viết riêng rồi so với nhau, và chơi ngẫu nhiên để chắc chip không tự sinh ra hay mất đi. Chơi lâu hơn: `POKER_SECONDS=50 npx vitest run tests/poker`.
+
+## Cờ lật
+
+- Luật ở `src/lib/flip.ts`, máy ở `src/lib/flipSearch.ts`, 5 mức ở `src/lib/flipLevels.ts`. Cho hai mức liền nhau đấu thử, mức dưới ăn được khoảng 9 đến 18% số ván: `node scripts/flip/calibrate.mjs`.
+- Thế cờ trong `public/puzzles-flip` được tìm và chứng minh bằng `scripts/flip` (`generate.mjs` rồi `build.mjs`).
+- Phòng bạn bè cần `supabase/migrations/20270101000000_flip.sql`.
+
+## Bắn tàu
+
+- Luật và máy ở `src/lib/ships.ts`. Máy chỉ nhận những gì người chơi cũng thấy: các ô đã bắn và những tàu đã chìm. Trung bình mức dễ cần khoảng 66 phát để thắng, mức vừa 52, mức khó 44.
+- Phòng bạn bè ở `supabase/migrations/20270102000000_ships.sql`. Máy chủ giữ vị trí tàu và chỉ trả về tàu của chính người hỏi cùng những tàu đã chìm; hết ván mới lộ hết. `tests/ships.test.ts` kiểm tra điều này.
+- Hết giờ thì mất lượt, hết giờ ba lượt liền thì thua ván. Chưa xếp tàu sau 2 phút thì máy chủ xếp hộ.
 
 ## Bài binh
 

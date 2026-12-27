@@ -3,7 +3,7 @@ import type { Color, EndReason, Result } from './game'
 
 export const REASON: Record<EndReason, string> = {
   checkmate: 'chiếu hết', stalemate: 'hết nước đi', threefold: 'lặp lại thế cờ 3 lần',
-  perpetual: 'chiếu dai', goal: 'sang tới bờ bên kia', five: 'năm quân liền nhau', full: 'kín bàn cờ', cleared: 'hết quan, tàn dân, thu quân, kéo về', most: 'có hơn nửa số điểm', still: 'thế trên bàn lặp lại 3 lần, quân trước mặt ai người ấy thu', counted: 'hết nước đi, đếm quân', insufficient: 'không đủ quân để chiếu hết', fifty: 'luật 50 nước', timeout: 'hết giờ',
+  perpetual: 'chiếu dai', goal: 'sang tới bờ bên kia', five: 'năm quân liền nhau', full: 'kín bàn cờ', cleared: 'hết quan, tàn dân, thu quân, kéo về', most: 'có hơn nửa số điểm', still: 'thế trên bàn lặp lại 3 lần, quân trước mặt ai người ấy thu', counted: 'hết nước đi, đếm quân', sunk: 'chìm hết tàu', insufficient: 'không đủ quân để chiếu hết', fifty: 'luật 50 nước', timeout: 'hết giờ',
   'timeout-insufficient': 'hết giờ, đối thủ không đủ quân để thắng', resign: 'đầu hàng', agreement: 'hai bên đồng ý hòa', aborted: 'ván bị hủy',
 }
 

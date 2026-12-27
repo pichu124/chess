@@ -216,7 +216,8 @@ export const flipStore = createStore(browserStorage(), FLIP_STORAGE_KEY)
 export const pokerStore = createStore(browserStorage(), 'o-co:poker:v1')
 export const horseStore = createStore(browserStorage(), 'o-co:horses:v1')
 export const binhStore = createStore(browserStorage(), 'o-co:binh:v1')
-const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore], [QUAN_STORAGE_KEY, quanStore], [FLIP_STORAGE_KEY, flipStore], ['o-co:poker:v1', pokerStore], ['o-co:horses:v1', horseStore], ['o-co:binh:v1', binhStore]]
+export const shipStore = createStore(browserStorage(), 'o-co:ships:v1')
+const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore], [QUAN_STORAGE_KEY, quanStore], [FLIP_STORAGE_KEY, flipStore], ['o-co:poker:v1', pokerStore], ['o-co:horses:v1', horseStore], ['o-co:binh:v1', binhStore], ['o-co:ships:v1', shipStore]]
 if (typeof window !== 'undefined') {
   // Another tab saved something: pick it up instead of overwriting it later.
   window.addEventListener('storage', (e) => ALL.find(([key]) => key === e.key)?.[1].reload())

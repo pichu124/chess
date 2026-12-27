@@ -13,7 +13,7 @@ import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { CARO_PATH, FLIP_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, BINH_PATH, HORSE_PATH, POKER_PATH } from './route'
+import { CARO_PATH, FLIP_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, BINH_PATH, HORSE_PATH, POKER_PATH, SHIP_PATH } from './route'
 import { type Pos, type Rules, caroRules, chessRules, flipRules, quanRules, wallsRules, xiangqiRules } from './rules'
 import { type AppState, type Store, caroStore, flipStore, quanStore, store, useStoreOf, wallsStore, xqStore } from './store'
 import { CARO_THEMES, FLIP_THEMES, QUAN_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
@@ -58,7 +58,7 @@ export interface Study {
 
 /** What the frame around the pages needs to know of any game. */
 export interface Game {
-  id: Rules['id'] | 'poker' | 'horses' | 'binh'
+  id: Rules['id'] | 'poker' | 'horses' | 'binh' | 'ships'
   name: string
   /** The name inside a sentence. */
   called: string
@@ -283,7 +283,9 @@ const POKER: Game = { id: 'poker', name: 'Poker', called: 'poker', path: POKER_P
 const HORSES: Game = { id: 'horses', name: 'Cá ngựa', called: 'cá ngựa', path: HORSE_PATH }
 /** Thirteen cards to lay out: a machine to play against, but no moves to study. */
 const BINH: Game = { id: 'binh', name: 'Bài binh', called: 'bài binh', path: BINH_PATH }
-export const GAMES: Game[] = [...Object.values(SPORTS), HORSES, BINH, POKER]
+/** Each side hides something from the other, so there is no position to share, solve or analyse. */
+const SHIPS: Game = { id: 'ships', name: 'Bắn tàu', called: 'bắn tàu', path: SHIP_PATH }
+export const GAMES: Game[] = [...Object.values(SPORTS), SHIPS, HORSES, BINH, POKER]
 export const isSport = (game: Game): game is Sport => 'rules' in game
 const Context = createContext<Game>(CHESS)
 export const SportProvider = Context.Provider
