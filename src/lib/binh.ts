@@ -28,8 +28,18 @@ export function weigh(cards: readonly Card[]): number {
 const UNIT = 13 ** 5
 const kindOf = (weight: number) => Math.floor(weight / UNIT)
 
+/** What wins how many points. People count differently, so each table can have its own; the server keeps them in this order too. Any other row counts one.
+ *  First row: four of a kind, straight flush. Second: full house, four of a kind, straight flush. Last: three of a kind.
+ *  How often all three rows count, and all three of rows in the wrong order. Then the hands that win as dealt, as in WHITES. */
+export type Pay = readonly number[]
+export const PAY: Pay = [4, 5, 2, 8, 10, 3, 2, 2, 26, 13, 6, 6, 6]
+/** Nothing but the rows: a hand that wins as dealt counts as all three. */
+export const PLAIN: Pay = [1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3]
+export const SWEEP = 6, FOUL = 7, FIRST_WHITE = 8, MOST = 99
+export const samePay = (a: Pay, b: Pay) => a.every((n, i) => n === b[i])
+export const isPay = (p: unknown): p is Pay => Array.isArray(p) && p.length === PAY.length && p.every((n, i) => Number.isInteger(n) && n >= 1 && n <= (i === SWEEP || i === FOUL ? 3 : MOST))
 /** What a row is worth when it wins: rare hands count for more than one. */
-export const worth = (row: number, kind: number) => (row === 0 ? (kind === 8 ? 5 : kind === 7 ? 4 : 1) : row === 1 ? (kind === 8 ? 10 : kind === 7 ? 8 : kind === 6 ? 2 : 1) : kind === 3 ? 3 : 1)
+export const worth = (row: number, kind: number, pay: Pay = PAY) => (row === 0 ? (kind === 8 ? pay[1]! : kind === 7 ? pay[0]! : 1) : row === 1 ? (kind === 8 ? pay[4]! : kind === 7 ? pay[3]! : kind === 6 ? pay[2]! : 1) : kind === 3 ? pay[5]! : 1)
 /** Rows in the wrong order: a later one beats the one before it. */
 export function foul(lay: Lay): boolean {
   const [a, b, c] = rowsOf(lay).map(weigh)
@@ -37,23 +47,26 @@ export function foul(lay: Lay): boolean {
 }
 
 export type White = 'royal' | 'dragon' | 'pairs' | 'flushes' | 'straights'
-/** Hands that win as they are dealt, and what each other player owes for them. */
-export const WHITES: Record<White, { name: string; about: string; points: number }> = {
-  royal: { name: 'Sảnh rồng đồng chất', about: 'Đủ 13 số từ 2 đến A, cùng một chất', points: 26 },
-  dragon: { name: 'Sảnh rồng', about: 'Đủ 13 số từ 2 đến A', points: 13 },
-  pairs: { name: 'Sáu đôi', about: 'Sáu đôi và một lá lẻ', points: 6 },
-  flushes: { name: 'Ba thùng', about: 'Cả ba chi đều cùng chất', points: 6 },
-  straights: { name: 'Ba sảnh', about: 'Cả ba chi đều là các số liền nhau', points: 6 },
+/** Hands that win as they are dealt. */
+export const WHITES: Record<White, { name: string; about: string }> = {
+  royal: { name: 'Sảnh rồng đồng chất', about: 'Đủ 13 số từ 2 đến A, cùng một chất' },
+  dragon: { name: 'Sảnh rồng', about: 'Đủ 13 số từ 2 đến A' },
+  pairs: { name: 'Sáu đôi', about: 'Sáu đôi và một lá lẻ' },
+  flushes: { name: 'Ba thùng', about: 'Cả ba chi đều cùng chất' },
+  straights: { name: 'Ba sảnh', about: 'Cả ba chi đều là các số liền nhau' },
 }
+const whitePoints = (kind: White, pay: Pay) => pay[FIRST_WHITE + Object.keys(WHITES).indexOf(kind)]!
 const runs = (size: number) => Array.from({ length: 14 - size + 1 }, (_, low) => Array.from({ length: size }, (_, i) => (low + i + 12) % 13).reverse())
 const FIVES = runs(5), THREES = runs(3)
-/** The winning hand among thirteen cards, laid out to show it. */
-export function whiteOf(cards: readonly Card[]): { kind: White; lay: Lay } | null {
+/** The winning hand among thirteen cards, laid out to show it. Of several, the one that pays most here. */
+export const whiteOf = (cards: readonly Card[], pay: Pay = PAY) => whitesOf(cards).reduce<{ kind: White; lay: Lay } | null>((a, b) => (a && whitePoints(a.kind, pay) >= whitePoints(b.kind, pay) ? a : b), null)
+function whitesOf(cards: readonly Card[]): { kind: White; lay: Lay }[] {
+  const found: { kind: White; lay: Lay }[] = []
   const down = [...cards].sort((a, b) => b - a), of = (r: number) => down.filter((c) => rank(c) === r), n = Array.from({ length: 13 }, (_, r) => of(r).length)
-  if (n.every((x) => x === 1)) return { kind: down.every((c) => suit(c) === suit(down[0]!)) ? 'royal' : 'dragon', lay: down }
+  if (n.every((x) => x === 1)) found.push({ kind: down.every((c) => suit(c) === suit(down[0]!)) ? 'royal' : 'dragon', lay: down })
   if (n.reduce((t, x) => t + (x >> 1), 0) === 6) {
     const odd = down.find((c) => n[rank(c)]! % 2 && c === of(rank(c)).at(-1))!
-    return { kind: 'pairs', lay: [...down.filter((c) => c !== odd), odd] }
+    found.push({ kind: 'pairs', lay: [...down.filter((c) => c !== odd), odd] })
   }
   const suits = [0, 1, 2, 3].map((s) => down.filter((c) => suit(c) === s)).sort((a, b) => b.length - a.length)
   if (suits.every((l) => [0, 3, 5, 8, 10, 13].includes(l.length))) {
@@ -61,31 +74,33 @@ export function whiteOf(cards: readonly Card[]): { kind: White; lay: Lay } | nul
     let three: Card[] = []
     for (const l of suits) { let at = 0; while (l.length - at >= 5) { fives.push(l.slice(at, at + 5)); at += 5 } if (at < l.length) three = l.slice(at) }
     fives.sort((a, b) => weigh(b) - weigh(a))
-    return { kind: 'flushes', lay: [...fives.flat(), ...three] }
+    found.push({ kind: 'flushes', lay: [...fives.flat(), ...three] })
   }
   // Highest first, so that the strongest row comes out in front.
   for (let a = FIVES.length - 1; a >= 0; a--) for (let b = a; b >= 0; b--) for (let c = THREES.length - 1; c >= 0; c--) {
     const want = [...FIVES[a]!, ...FIVES[b]!, ...THREES[c]!]
     if (!n.every((x, r) => x === want.filter((w) => w === r).length)) continue
     const left = [...down]
-    return { kind: 'straights', lay: want.map((r) => left.splice(left.findIndex((x) => rank(x) === r), 1)[0]!) }
+    found.push({ kind: 'straights', lay: want.map((r) => left.splice(left.findIndex((x) => rank(x) === r), 1)[0]!) })
+    return found
   }
-  return null
+  return found
 }
 
 /** What one player gets from another: by row, then what comes on top for winning all three or for a hand that wins as dealt. */
 export interface Duel { rows: [number, number, number]; extra: number; total: number; why: 'white' | 'foul' | 'sweep' | null }
 interface Side { white: number; foul: boolean; rows: number[] }
-const sideOf = (lay: Lay): Side => { const w = whiteOf(lay); return { white: w ? WHITES[w.kind].points : 0, foul: !w && foul(lay), rows: rowsOf(lay).map(weigh) } }
-function against(a: Side, b: Side): Duel {
+const sideOf = (lay: Lay, pay: Pay): Side => { const w = whiteOf(lay, pay); return { white: w ? whitePoints(w.kind, pay) : 0, foul: !w && foul(lay), rows: rowsOf(lay).map(weigh) } }
+function against(a: Side, b: Side, pay: Pay): Duel {
   if (a.white || b.white) { const total = a.white === b.white ? 0 : a.white > b.white ? a.white : -b.white; return { rows: [0, 0, 0], extra: total, total, why: 'white' } }
   if (a.foul && b.foul) return { rows: [0, 0, 0], extra: 0, total: 0, why: 'foul' }
   const rows = [0, 1, 2].map((i) => {
     const x = a.rows[i]!, y = b.rows[i]!, sign = a.foul ? -1 : b.foul ? 1 : Math.sign(x - y)
-    return sign && sign * worth(i, kindOf(sign > 0 ? x : y))
+    return sign && sign * worth(i, kindOf(sign > 0 ? x : y), pay)
   }) as Duel['rows']
   const sum = rows[0] + rows[1] + rows[2], sweep = rows.every((x) => x > 0) || rows.every((x) => x < 0)
-  return { rows, extra: sweep ? sum : 0, total: sweep ? sum * 2 : sum, why: a.foul || b.foul ? 'foul' : sweep ? 'sweep' : null }
+  const wrong = a.foul || b.foul, total = wrong ? sum * pay[FOUL]! : sweep ? sum * pay[SWEEP]! : sum
+  return { rows, extra: total - sum, total, why: wrong ? 'foul' : sweep ? 'sweep' : null }
 }
 export interface Settled {
   net: number[]
@@ -94,8 +109,8 @@ export interface Settled {
   duels: (Duel | null)[][]
 }
 /** Everybody against everybody. Seats without cards are null. What one wins another loses, so it always adds up to nothing. */
-export function settle(lays: (Lay | null)[]): Settled {
-  const sides = lays.map((l) => l && sideOf(l)), duels = sides.map((a, i) => sides.map((b, j) => (a && b && i !== j ? against(a, b) : null)))
+export function settle(lays: (Lay | null)[], pay: Pay = PAY): Settled {
+  const sides = lays.map((l) => l && sideOf(l, pay)), duels = sides.map((a, i) => sides.map((b, j) => (a && b && i !== j ? against(a, b, pay) : null)))
   const sum = (l: (Duel | null)[], of: (d: Duel) => number) => l.reduce((t, d) => t + (d ? of(d) : 0), 0)
   return { net: duels.map((l) => sum(l, (d) => d.total)), parts: duels.map((l) => [sum(l, (d) => d.rows[0]), sum(l, (d) => d.rows[1]), sum(l, (d) => d.rows[2]), sum(l, (d) => d.extra)]), duels }
 }
@@ -134,8 +149,8 @@ const CLOSE = 800
 
 /** Lays out thirteen cards. The easy machine makes the first row as strong as it can, then the next, the way beginners do.
  *  The hard one looks at all 72,072 ways, first by how often each row would win on its own, then plays the best of them against the hands it expects to meet. */
-export function arrange(cards: readonly Card[], level = 2, met = (usual ??= readMet(MET))): Lay {
-  const white = whiteOf(cards)
+export function arrange(cards: readonly Card[], level = 2, pay: Pay = PAY, met = (usual ??= readMet(MET))): Lay {
+  const white = whiteOf(cards, pay)
   if (white) return white.lay
   const pick = (m: number) => cards.filter((_, i) => m & (1 << i))
   const weight = new Float64Array(8192)
@@ -163,11 +178,11 @@ export function arrange(cards: readonly Card[], level = 2, met = (usual ??= read
     for (const m of sets) {
       let lo = 0, hi = sorted.length
       while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid]!.w < weight[m]!) lo = mid + 1; else hi = mid }
-      out[m] = (lo < below.length ? below[lo]! : 1) * (worth(row, kindOf(weight[m]!)) + 1)
+      out[m] = (lo < below.length ? below[lo]! : 1) * (worth(row, kindOf(weight[m]!), pay) + 1)
     }
     return out
   })
-  const foes = Float64Array.from(others.flatMap((m) => [...m.rows, ...m.rows.map((w, i) => worth(i, kindOf(w))), m.part]))
+  const foes = Float64Array.from(others.flatMap((m) => [...m.rows, ...m.rows.map((w, i) => worth(i, kindOf(w), pay)), m.part])), sweep = pay[SWEEP]!
   // Ways that differ only in cards that never matter count once.
   const seen = new Map<string, { value: number; way: readonly [number, number, number] }>()
   let floor = -Infinity
@@ -179,13 +194,13 @@ export function arrange(cards: readonly Card[], level = 2, met = (usual ??= read
   }
   let best = -Infinity, choice: readonly number[] = []
   for (const { value, way } of [...seen.values()].sort((a, b) => b.value - a.value).slice(0, CLOSE)) {
-    const x = weight[way[0]]!, y = weight[way[1]]!, z = weight[way[2]]!, wx = worth(0, kindOf(x)), wy = worth(1, kindOf(y)), wz = worth(2, kindOf(z))
+    const x = weight[way[0]]!, y = weight[way[1]]!, z = weight[way[2]]!, wx = worth(0, kindOf(x), pay), wy = worth(1, kindOf(y), pay), wz = worth(2, kindOf(z), pay)
     // The other sum settles what these hands leave equal. Below is `against`, written out because it runs a million times.
     let sum = value / 1000
     for (let i = 0; i < foes.length; i += 7) {
       const a = foes[i]!, b = foes[i + 1]!, c = foes[i + 2]!
       const n = (x > a ? wx : x < a ? -foes[i + 3]! : 0) + (y > b ? wy : y < b ? -foes[i + 4]! : 0) + (z > c ? wz : z < c ? -foes[i + 5]! : 0)
-      sum += ((x > a && y > b && z > c) || (x < a && y < b && z < c) ? n * 2 : n) * foes[i + 6]!
+      sum += ((x > a && y > b && z > c) || (x < a && y < b && z < c) ? n * sweep : n) * foes[i + 6]!
     }
     if (sum > best) { best = sum; choice = way }
   }

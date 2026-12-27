@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { type Lay, WHITES, arrange, byRank, bySuit, dealCards, foul, rowsOf, settle, tidy, weigh, whiteOf } from '../src/lib/binh'
+import { type Lay, PAY, PLAIN, type Pay, WHITES, arrange, byRank, bySuit, dealCards, foul, isPay, rowsOf, settle, tidy, weigh, whiteOf } from '../src/lib/binh'
 import type { BinhRoom } from '../src/lib/onlineBinh'
 import { type Card, cards, handOf, rank, suit } from '../src/lib/poker'
 
@@ -97,7 +97,16 @@ describe('counting', () => {
     const dragon = cards('Ah Ks Qs Js Ts 9s 8s 7s 6s 5s 4s 3s 2s'), pairs = cards('Ac Ad Kc Kd Qc Qd Jc Jd Tc Td 9c 9d 2d')
     expect(settle([dragon, pairs, B]).net).toEqual([26, -7, -19]); expect(settle([pairs, B, A]).net).toEqual([12, -12, 0])
   })
-  it('agrees with the server on 1,200 tables, and always adds up to nothing', async () => {
+  it('goes by the points of the table', () => {
+    const pay = [7, 9, 4, 11, 12, 5, 3, 1, 30, 14, 8, 9, 10], wrong = [...B.slice(5, 10), ...B.slice(0, 5), ...B.slice(10)]
+    expect(settle([A, B], pay).net).toEqual([9, -9]); expect(settle([A, B], PLAIN).net).toEqual([3, -3]); expect(settle([A, wrong], pay).duels[0]![1]).toEqual({ rows: [1, 1, 1], extra: 0, total: 3, why: 'foul' })
+    expect(settle([cards('9s 9h 9d 9c 2c Ts Th Td 3c 3s 5h 5d 4c'), B], pay).duels[0]![1]!.rows).toEqual([7, 4, 1])
+    expect(settle([cards('Ah Ks Qs Js Ts 9s 8s 7s 6s 5s 4s 3s 2s'), B], pay).net).toEqual([14, -14])
+    // A dragon is three straights too: whichever pays more here.
+    const both = cards('Ah Ks Qs Js Ts 9s 8s 7s 6s 5s 4s 3s 2s'); expect(whiteOf(both, pay)!.kind).toBe('dragon'); expect(whiteOf(both, PLAIN)!.kind).toBe('dragon'); expect(whiteOf(both, [...PAY.slice(0, 12), 50])!.kind).toBe('straights')
+    for (const bad of [null, [], [...PAY, 1], PAY.map(() => 0), PAY.map(() => 4), PAY.map(() => 1.5), PAY.map(() => 100)]) expect(isPay(bad)).toBe(false)
+  })
+  it('agrees with the server on 1,200 tables, half of them with points of their own, and always adds up to nothing', async () => {
     const tables: (Lay | null)[][] = []
     for (let i = 0; i < 1200; i++) {
       const hands = dealCards(4)
@@ -108,9 +117,10 @@ describe('counting', () => {
       tables.push(some)
     }
     const flat = tables.map((t) => t.flatMap((l) => l ?? Array(13).fill(null)))
-    const rows = await admin<{ net: number[] }>('select private.binh_count(array(select x::int from jsonb_array_elements_text(l) with ordinality as e(x, n) order by n), array(select x::boolean from jsonb_array_elements_text(p) with ordinality as e(x, n) order by n)) as net from jsonb_array_elements($1::jsonb) with ordinality as a(l, i) join jsonb_array_elements($2::jsonb) with ordinality as b(p, j) on i = j order by i', [JSON.stringify(flat), JSON.stringify(tables.map((t) => t.map(Boolean)))])
+    const pays = tables.map((_, i): Pay => (i % 2 ? PAY : i % 4 ? PLAIN : PAY.map((_, k) => 1 + Math.floor(Math.random() * (k === 6 || k === 7 ? 3 : 20)))))
+    const rows = await admin<{ net: number[] }>('select private.binh_count(array(select x::int from jsonb_array_elements_text(l) with ordinality as e(x, n) order by n), array(select x::boolean from jsonb_array_elements_text(p) with ordinality as e(x, n) order by n), array(select x::int from jsonb_array_elements_text(q) with ordinality as e(x, n) order by n)) as net from jsonb_array_elements($1::jsonb) with ordinality as a(l, i) join jsonb_array_elements($2::jsonb) with ordinality as b(p, j) on i = j join jsonb_array_elements($3::jsonb) with ordinality as c(q, k) on i = k order by i', [JSON.stringify(flat), JSON.stringify(tables.map((t) => t.map(Boolean))), JSON.stringify(pays)])
     let whites = 0
-    tables.forEach((t, i) => { const { net, parts } = settle(t); expect(rows[i]!.net, JSON.stringify(t)).toEqual(net); expect(net.reduce((a, b) => a + b)).toBe(0); expect(parts.map((p) => p.reduce((a, b) => a + b))).toEqual(net); whites += t.some((l) => l && whiteOf(l)) ? 1 : 0 })
+    tables.forEach((t, i) => { const { net, parts } = settle(t, pays[i]); expect(rows[i]!.net, JSON.stringify([t, pays[i]])).toEqual(net); expect(net.reduce((a, b) => a + b)).toBe(0); expect(parts.map((p) => p.reduce((a, b) => a + b))).toEqual(net); whites += t.some((l) => l && whiteOf(l)) ? 1 : 0 })
     expect(whites).toBeGreaterThan(150)
   }, 60_000)
 })
@@ -164,6 +174,20 @@ describe('a room', () => {
     // All three want to go on.
     await call('ready', id, T[0], hand); s = await call('ready', id, T[1], hand); expect(s.status).toBe('between'); expect(s.seats.map((x) => x?.ready)).toEqual([true, true, false, undefined])
     s = await call('ready', id, T[2], hand); expect(s.hand).toBe(hand + 1)
+  })
+  it('lets anybody seated change the points, from the next hand on', async () => {
+    const mine = [4, 5, 2, 8, 10, 3, 3, 1, 40, 20, 9, 8, 7]
+    const { id: own } = (await db.query<{ r: BinhRoom }>('select public.binh_create($1, 60, true, $2) as r', [T[0], mine])).rows[0]!.r; expect(await state(own)).toMatchObject({ pay: mine, nextPay: mine, payBy: '' })
+    await call('join', own, T[1], 'Bình'); expect(await call('pay', own, T[1], PLAIN)).toMatchObject({ pay: PLAIN, nextPay: PLAIN })
+    const id = await room(2, [A, B]), hand = (await state(id)).hand
+    expect(await call('pay', id, T[1], mine)).toMatchObject({ pay: PAY, nextPay: mine, payBy: 'Bình', status: 'playing' })
+    for (const bad of [null, [], mine.slice(1), PAY.map(() => 0), PAY.map(() => 4), [...mine.slice(0, 12), null], [...mine.slice(0, 12), 100]]) await expect(call('pay', id, T[0], bad)).rejects.toThrow('BAD_INPUT')
+    await expect(call('pay', id, T[2], PLAIN)).rejects.toThrow('NOT_A_PLAYER'); await expect(call('create', T[0], 60, true, [1])).rejects.toThrow('BAD_INPUT')
+    // This hand still counts as it did when it was dealt.
+    await call('lay', id, T[0], hand, A, true); let s = await call('lay', id, T[1], hand, B, true); expect(s.result!.net).toEqual([6, -6, 0, 0]); expect(s.pay).toEqual(PAY)
+    await call('ready', id, T[0], hand); s = await call('ready', id, T[1], hand); expect(s).toMatchObject({ pay: mine, nextPay: mine, payBy: '' })
+    await admin("update private.binh_rooms set status = 'playing', done = '{f,f,f,f}', result = null, cards = $2::int[], laid = $2::int[] where id = $1", [id, [...byRank(A), ...byRank(B), ...Array(26).fill(null)]])
+    await call('lay', id, T[0], s.hand, A, true); expect((await call('lay', id, T[1], s.hand, B, true)).result!.net).toEqual([9, -9, 0, 0])
   })
   it('lays out the cards of people whose time is up, and lets them rest after twice', async () => {
     const id = await room(2, [A, B])

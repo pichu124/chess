@@ -89,7 +89,8 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 
 Mỗi người 13 lá, xếp thành ba chi rồi cùng mở. Người ăn chi được cộng, người thua bị trừ đúng chừng ấy, nên cả bàn lúc nào cũng cộng lại bằng 0. Chỉ có điểm, không có tiền.
 
-- Luật và cách tính điểm có hai bản: `src/lib/binh.ts` cho ván với máy, và `supabase/migrations/20261230000000_binh.sql` cho phòng bạn bè. `tests/binh.test.ts` so hai bản với nhau trên 1.200 bàn.
+- Luật và cách tính điểm có hai bản: `src/lib/binh.ts` cho ván với máy, và `supabase/migrations/20261230000000_binh.sql` cho phòng bạn bè. `tests/binh.test.ts` so hai bản với nhau trên 1.200 bàn, một nửa dùng luật riêng.
+- Mỗi bàn chỉnh được số điểm: 13 con số theo thứ tự của `PAY` trong `src/lib/binh.ts`, giao diện ở `src/components/BinhPay.tsx`, phòng bạn bè ở `supabase/migrations/20261231000000_binh_pay.sql`. Đổi giữa chừng thì luật mới dùng từ ván sau.
 - Trong phòng, máy chủ chia bài. Bài của người khác không được gửi xuống trình duyệt nào trước khi mọi người cùng mở.
 - Máy mức khó và nút gợi ý xem hết 72.072 cách xếp, rồi thử những cách tốt nhất với 2.500 bài mẫu trong `src/lib/binhMet.ts`. Làm lại các bài mẫu và đo hai mức: `node scripts/binh/calibrate.mjs 1000 learn`.
 

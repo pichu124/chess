@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Account, Arrange, Clock, Mat, Points, Reveal, Sitters, type Sitter, troubles, useReveal } from '../components/BinhMat'
+import { PayBox, lastPay } from '../components/BinhPay'
 import { Buddy } from '../components/Buddy'
 import { Talk, useTalk } from '../components/Talk'
 import { Choice, ConfirmButton } from '../components/bits'
-import { type Lay, WHITES, settle, whiteOf } from '../lib/binh'
+import { type Lay, type Pay, WHITES, samePay, settle, whiteOf } from '../lib/binh'
 import { onlineReady, sayIn } from '../lib/online'
-import { type BinhRoom, binhState, createBinh, joinBinh, layBinh, leaveBinh, readyBinh, restBinh, startBinh, tickBinh } from '../lib/onlineBinh'
+import { type BinhRoom, binhState, createBinh, joinBinh, layBinh, leaveBinh, payBinh, readyBinh, restBinh, startBinh, tickBinh } from '../lib/onlineBinh'
 import { BINH_PATH, replaceWith } from '../lib/route'
 import { play } from '../lib/sound'
 import { useGame, useNav } from '../lib/sport'
@@ -18,11 +19,12 @@ export function BinhFriends() {
   const { go } = useNav()
   const [turn, setTurn] = useState(90)
   const [hints, setHints] = useState(1)
+  const [pay, setPay] = useState<Pay>(lastPay)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const create = async () => {
     setBusy(true); setError('')
-    try { go(`/phong/${(await createBinh(turn, !!hints)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
+    try { go(`/phong/${(await createBinh(turn, !!hints, pay)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
   }
   return (
     <FriendsPage>
@@ -30,6 +32,7 @@ export function BinhFriends() {
       <p>Cho 2 đến 4 người, không cần tài khoản. Máy chủ chia bài nên không ai xem trước được bài của nhau.</p>
       <Choice label="Thời gian xếp bài" value={turn} onChange={setTurn} options={[{ value: 60, label: '1 phút' }, { value: 90, label: '1 phút rưỡi' }, { value: 180, label: '3 phút' }]} />
       <Choice label="Nút gợi ý xếp bài" value={hints} onChange={setHints} options={[{ value: 1, label: 'Có' }, { value: 0, label: 'Không' }]} />
+      <PayBox live pay={pay} onSave={setPay} />
       {error && <p className="notice bad" role="alert">{error}</p>}
       <button className="btn primary big" disabled={busy} onClick={() => void create()}>{busy ? 'Đang mở phòng…' : 'Mở phòng'}</button>
     </FriendsPage>
@@ -73,7 +76,7 @@ function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const waiting = s.status === 'waiting', playing = s.status === 'playing', between = s.status === 'between'
   const [step, skip] = useReveal(between ? s.hand : 0), ended = between && step > 3
-  const lay = draft?.hand === s.hand ? draft.lay : s.cards, laying = playing && !!own?.dealt && !!s.cards && !!lay, white = laying ? whiteOf(s.cards!) : null
+  const lay = draft?.hand === s.hand ? draft.lay : s.cards, laying = playing && !!own?.dealt && !!s.cards && !!lay, white = laying ? whiteOf(s.cards!, s.pay) : null
   const people = s.seats.filter(Boolean).length, account = s.book.find((b) => b.me)
 
   // The server has no clock of its own: whoever sits here says that a time is up, one after another.
@@ -90,6 +93,7 @@ function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at
     try { accept(await work()) } catch (e) { setError(message(e)) }
     if (alive.current) setBusy(false)
   }
+  const savePay = async (p: Pay) => { setError(''); try { accept(await payBinh(id, p)) } catch (e) { setError(message(e)); throw e } }
   const hand = (l: Lay, done: boolean) => attempt(() => layBinh(id, s.hand, l, done))
   // Out of time: what lies there is handed in as it is. Rows in the wrong order are left to the server, which puts them right.
   const late = () => { const now = latest.current; if (laying && !own!.done && now?.hand === s.hand && now.status === 'playing' && !troubles(lay!).length) void hand(lay!, true) }
@@ -108,7 +112,7 @@ function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at
   // Seats change hands between two games, so the hand just shown keeps the names it was played with.
   const r = s.result, was = (i: number) => !!own && i === me && !!r && r.names[i] === own.name && !!account?.hands
   const mine = between && me !== null && r?.laid[me] && was(me) ? me : null
-  const names = r ? r.names.map((n, i) => (i === mine ? 'Bạn' : n || `Người ${i + 1}`)) : [], result = r ? settle(r.laid) : null
+  const names = r ? r.names.map((n, i) => (i === mine ? 'Bạn' : n || `Người ${i + 1}`)) : [], result = r ? settle(r.laid, s.pay) : null
   const seen = useRef(ended)
   useEffect(() => { if (ended && !seen.current) play(mine === null ? 'end' : result!.net[mine]! > 0 ? 'good' : result!.net[mine]! < 0 ? 'bad' : 'end'); seen.current = ended }, [ended])
 
@@ -130,13 +134,13 @@ function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at
       <div className="play-board">
         <Sitters seats={seats} me={me} says={says} busy={busy} wanted={wanted} onSit={!watch && (me === null || waiting) ? choose : undefined} />
         <Mat className={between ? 'open' : ''}>
-          {between && r ? <Reveal lays={r.laid} names={names} seats={[0, 1, 2, 3]} me={mine} step={step} />
-            : laying ? <Arrange key={s.hand} lay={white?.lay ?? lay!} locked={own!.done || busy} onLay={(l) => setDraft({ hand: s.hand, lay: l })} />
+          {between && r ? <Reveal lays={r.laid} pay={s.pay} names={names} seats={[0, 1, 2, 3]} me={mine} step={step} />
+            : laying ? <Arrange key={s.hand} pay={s.pay} lay={white?.lay ?? lay!} locked={own!.done || busy} onLay={(l) => setDraft({ hand: s.hand, lay: l })} />
             : <div className="bi-quiet"><Buddy size={92} mood={playing ? 'think' : 'happy'} /><p>{waiting ? (people < 2 ? 'Cần ít nhất hai người để chia bài' : `${people} người đã ngồi vào chiếu`) : playing ? 'Mọi người đang xếp bài' : ''}</p></div>}
         </Mat>
         <div className="bar">
           {playing && <Clock ms={s.turnMs - s.elapsedMs} since={at} onEnd={late} />}
-          {laying && !own!.done && <LayBar lay={lay!} dealt={s.cards!} hints={s.hints} busy={busy} onLay={(l) => setDraft({ hand: s.hand, lay: l })} onDone={() => void hand(lay!, true)} />}
+          {laying && !own!.done && <LayBar lay={lay!} pay={s.pay} dealt={s.cards!} hints={s.hints} busy={busy} onLay={(l) => setDraft({ hand: s.hand, lay: l })} onDone={() => void hand(lay!, true)} />}
           {laying && own!.done && <><p role="status">{white ? <><strong>Tới trắng: {WHITES[white.kind].name}!</strong> Chờ mọi người xếp xong.</> : 'Bạn đã nộp bài. Chờ mọi người xếp xong.'}</p>{!white && <button className="btn" disabled={busy} onClick={() => void hand(lay!, false)}>Xếp lại</button>}</>}
           {playing && own && !own.dealt && <p role="status">Bạn vào từ ván sau nhé.</p>}
           {between && !ended && <button className="btn" onClick={skip}>Mở hết luôn</button>}
@@ -161,13 +165,14 @@ function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, bài của bạn vẫn được giữ.</p>}
       </div>
       <aside className="play-side">
-        {ended && mine !== null && <section><h2>Ván {s.hand}</h2><Account lays={r!.laid} names={names} me={mine} /></section>}
+        {ended && mine !== null && <section><h2>Ván {s.hand}</h2><Account lays={r!.laid} pay={s.pay} names={names} me={mine} /></section>}
         {me === null && watch && <p className="notice">{waiting ? 'Khi có người bấm chia bài, ván sẽ tự hiện ra ở đây.' : 'Bạn đang xem chiếu này. Bài chỉ hiện khi mọi người cùng mở.'}</p>}
         {me !== null && <Talk onSay={(c) => sayIn<BinhRoom>(id, c).then(accept)} />}
         {s.book.length > 0 && (ended || !between) && <section><h2>Tổng điểm</h2><ul className="book">{s.book.map((b, i) => <li key={i}><span>{b.me ? 'Bạn' : b.name || 'Một người'}</span><small>{b.hands} ván</small><Points n={b.net} /></li>)}</ul></section>}
         {s.past.length > 0 && (ended || !between) && <section><h2>Các ván trước</h2><ul className="past">{s.past.map((p) => <li key={p.hand}><span>Ván {p.hand}</span><span>{p.net.map((x, i) => <span key={i}>{i > 0 && ', '}{x.name || 'Một người'} <Points n={x.net} /></span>)}</span></li>)}</ul></section>}
         {waiting && <p className="quiet">{s.turnMs / 1000} giây xếp bài, {s.hints ? 'có' : 'không có'} nút gợi ý. Mã phòng: <strong>{id}</strong>.</p>}
-        <Rules />
+        <PayBox pay={s.nextPay} note={samePay(s.pay, s.nextPay) ? undefined : `${s.payBy || 'Có người'} vừa đổi, dùng từ ván sau.`} onSave={me === null ? undefined : savePay} />
+        <Rules pay={s.pay} />
         {own && <div className="row">{!own.away && !waiting && <button className="btn" disabled={busy} onClick={() => void attempt(() => restBinh(id, true))}>{playing && own.dealt ? 'Nghỉ từ ván sau' : 'Nghỉ một lát'}</button>}<ConfirmButton confirm="Chắc chắn rời phòng?" disabled={busy} onConfirm={() => void attempt(() => leaveBinh(id))}>Rời phòng</ConfirmButton></div>}
         {me !== null && !waiting && people < 4 && (asking ? <div className="panel watch"><p>Ai mở link này ngồi vào chỗ trống được, và chơi từ ván sau.</p>{invite}</div> : <div className="row"><button className="btn" onClick={() => setAsking(true)}>Mời thêm người chơi</button></div>)}
         {me !== null && <WatchLink path={path} called="bài binh" about="Ai mở link này cũng xem được chiếu, nhưng không thấy bài trước khi mọi người cùng mở." />}

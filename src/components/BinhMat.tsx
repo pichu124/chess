@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { type Duel, type Lay, ROWS, ROW_NAMES, WHITES, foul, rowsOf, settle, signed, weigh, whiteOf, worth } from '../lib/binh'
+import { type Duel, FOUL, type Lay, PAY, type Pay, ROWS, ROW_NAMES, SWEEP, WHITES, foul, rowsOf, settle, signed, weigh, whiteOf, worth } from '../lib/binh'
 import { type Card, cardName, handName, handOf } from '../lib/poker'
 import { play } from '../lib/sound'
+import { times } from './BinhPay'
 import { PlayingCard } from './Cards'
 import { Bubble } from './Talk'
 import { Face, Stool } from './Faces'
@@ -19,7 +20,7 @@ export function troubles(lay: Lay): string[] {
 }
 
 /** One's own thirteen cards. Two taps swap two cards, and so does dragging one onto another. */
-export function Arrange({ lay, onLay, locked }: { lay: Lay; onLay: (l: Lay) => void; locked?: boolean }) {
+export function Arrange({ lay, pay = PAY, onLay, locked }: { lay: Lay; pay?: Pay; onLay: (l: Lay) => void; locked?: boolean }) {
   const [picked, setPicked] = useState<number | null>(null)
   const [drag, setDrag] = useState<{ at: number; x: number; y: number; over: number | null } | null>(null)
   const swallow = useRef(false), stop = useRef<(() => void) | null>(null)
@@ -61,7 +62,7 @@ export function Arrange({ lay, onLay, locked }: { lay: Lay; onLay: (l: Lay) => v
   return (
     <div className={`bi-rows${locked ? ' locked' : ''}`}>
       {DOWN.map((r) => {
-        const hand = handOf(rows[r]!), wrong = !white && ((r > 0 && w[r]! > w[r - 1]!) || (r < 2 && w[r + 1]! > w[r]!)), n = worth(r, hand.kind)
+        const hand = handOf(rows[r]!), wrong = !white && ((r > 0 && w[r]! > w[r - 1]!) || (r < 2 && w[r + 1]! > w[r]!)), n = worth(r, hand.kind, pay)
         return (
           <div key={r} className={`bi-row${wrong ? ' wrong' : ''}`} role="group" aria-label={ROW_NAMES[r]}>
             <p><strong>{ROW_NAMES[r]}</strong> <span>{handName(hand)}</span>{n > 1 && !white && <em>thắng ăn {n}</em>}</p>
@@ -94,14 +95,14 @@ export function useReveal(hand: number): [number, () => void] {
   return [step, () => setAt({ hand, step: 4 })]
 }
 
-const label = (lay: Lay) => { const w = whiteOf(lay); return w ? WHITES[w.kind].name : foul(lay) ? 'Binh lủng' : null }
+const label = (lay: Lay, pay: Pay) => { const w = whiteOf(lay, pay); return w ? WHITES[w.kind].name : foul(lay) ? 'Binh lủng' : null }
 /** Everybody's hands on the mat, one's own nearest. */
-export function Reveal({ lays, names, seats, me, step }: { lays: (Lay | null)[]; names: string[]; seats: number[]; me: number | null; step: number }) {
-  const { net, parts } = settle(lays), order = lays.flatMap((l, i) => (l && i !== me ? [i] : [])).concat(me !== null && lays[me] ? [me] : [])
+export function Reveal({ lays, pay = PAY, names, seats, me, step }: { pay?: Pay; lays: (Lay | null)[]; names: string[]; seats: number[]; me: number | null; step: number }) {
+  const { net, parts } = settle(lays, pay), order = lays.flatMap((l, i) => (l && i !== me ? [i] : [])).concat(me !== null && lays[me] ? [me] : [])
   const top = Math.max(...net)
   return (
     <ul className={`bi-hands n${order.length}`}>{order.map((i) => {
-      const lay = lays[i]!, rows = rowsOf(lay), said = step > 3 ? label(lay) : null, white = !!whiteOf(lay)
+      const lay = lays[i]!, rows = rowsOf(lay), said = step > 3 ? label(lay, pay) : null, white = !!whiteOf(lay)
       return (
         <li key={i} className={`${i === me ? 'own' : ''}${step > 3 && net[i]! > 0 && net[i] === top ? ' won' : ''}`} data-seat={i}>
           <header><Face seat={seats[i]!} mood={step > 3 && net[i]! > 0 ? 'joy' : 'awake'} /><strong>{names[i]}</strong>{step > 3 && <Points n={net[i]!} />}</header>
@@ -122,18 +123,17 @@ export function Reveal({ lays, names, seats, me, step }: { lays: (Lay | null)[];
   )
 }
 
-const tell = (d: Duel) => {
+const tell = (d: Duel, pay: Pay) => {
   if (d.why === 'white') return d.total ? (d.total > 0 ? 'ăn tới trắng' : 'thua tới trắng') : 'cùng tới trắng, hòa'
   if (d.why === 'foul' && !d.total) return 'cùng binh lủng, hòa'
   const won = d.rows.flatMap((n, i) => (n > 0 ? [i] : [])), lost = d.rows.flatMap((n, i) => (n < 0 ? [i] : [])), called = (l: number[]) => list(l.map((i) => ROW_NAMES[i]!.toLowerCase()))
-  if (won.length === 3) return 'ăn cả 3 chi, sập làng gấp đôi'
-  if (lost.length === 3) return 'thua cả 3 chi, sập làng gấp đôi'
+  if (won.length === 3 || lost.length === 3) return [`${won.length ? 'ăn' : 'thua'} cả 3 chi`, d.why === 'foul' ? 'binh lủng' : 'sập làng', times(pay[d.why === 'foul' ? FOUL : SWEEP]!)].filter(Boolean).join(', ').replace('làng, gấp', 'làng gấp').replace('lủng, gấp', 'lủng gấp')
   return [won.length && `ăn ${called(won)}`, lost.length && `thua ${called(lost)}`].filter(Boolean).join(', ') || 'hòa cả 3 chi'
 }
 /** Where one's points came from, person by person. */
-export function Account({ lays, names, me }: { lays: (Lay | null)[]; names: string[]; me: number }) {
-  const { duels } = settle(lays)
-  return <ul className="book duels">{duels[me]!.map((d, i) => d && <li key={i}><span>{names[i]}</span><small>{tell(d)}</small><Points n={d.total} /></li>)}</ul>
+export function Account({ lays, pay = PAY, names, me }: { pay?: Pay; lays: (Lay | null)[]; names: string[]; me: number }) {
+  const { duels } = settle(lays, pay)
+  return <ul className="book duels">{duels[me]!.map((d, i) => d && <li key={i}><span>{names[i]}</span><small>{tell(d, pay)}</small><Points n={d.total} /></li>)}</ul>
 }
 
 export interface Sitter { name: string; note?: string; ready?: boolean; away?: boolean; total?: number; turn?: boolean }

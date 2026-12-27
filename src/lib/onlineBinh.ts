@@ -1,4 +1,4 @@
-import type { Lay } from './binh'
+import type { Lay, Pay } from './binh'
 import { rpc, seatToken } from './online'
 import type { Said } from './says'
 
@@ -14,13 +14,16 @@ export interface BinhRoom {
   cards: Lay | null
   lapses: number | null
   result: BinhResult | null
+  /** What wins how much in this hand or the one just over, then in the next, and who changed that. */
+  pay: Pay; nextPay: Pay; payBy: string
   past: { hand: number; net: { name: string; net: number }[] }[]
   book: { name: string; hands: number; net: number; seat: number | null; me: boolean | null }[]
   says: Said[]; version: number
 }
 const call = (name: string, args: Record<string, unknown>) => rpc<BinhRoom>(`binh_${name}`, { ...args, p_token: seatToken() })
 /** Opens a room without sitting down: a seat is chosen at the mat. */
-export const createBinh = (turn: number, hints: boolean) => call('create', { p_turn: turn, p_hints: hints })
+export const createBinh = (turn: number, hints: boolean, pay: Pay) => call('create', { p_turn: turn, p_hints: hints, p_pay: pay })
+export const payBinh = (id: string, pay: Pay) => call('pay', { p_id: id, p_pay: pay })
 export const binhState = (id: string) => call('state', { p_id: id })
 export const joinBinh = (id: string, name: string, seat: number | null = null) => call('join', { p_id: id, p_name: name, ...(seat === null ? {} : { p_seat: seat }) })
 export const startBinh = (id: string) => call('start', { p_id: id })
