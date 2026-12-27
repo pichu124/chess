@@ -153,7 +153,7 @@ describe('a room', () => {
     const { id } = await call('create', T[0], 60, true)
     expect(id).toMatch(/^7[a-z0-9]{8}$/)
     expect((await call('join', id, T[0], 'An', 2)).seat).toBe(2); expect((await call('join', id, T[0], '', 0)).seats.map((s) => s?.name)).toEqual(['An', undefined, undefined, undefined])
-    await expect(call('start', id, T[0])).rejects.toThrow('BAD_INPUT'); await expect(call('join', id, T[1], 'Bình', 0)).rejects.toThrow('SEAT_TAKEN'); await expect(call('start', id, T[1])).rejects.toThrow('NOT_A_PLAYER')
+    await expect(call('start', id, T[0])).rejects.toThrow('BAD_INPUT'); await expect(call('join', id, T[1], 'Bình', 0)).rejects.toThrow('SEAT_TAKEN'); await expect(call('start', id, T[1])).rejects.toThrow('NOT_HOST')
     const two = await room(3), s = await Promise.all([0, 1, 2].map((i) => state(two, i))), all = s.flatMap((x) => x.cards!)
     expect(new Set(all).size).toBe(39); for (const x of s) expect(x.cards).toHaveLength(13)
     expect((await state(two, 4)).cards).toBeNull(); expect(JSON.stringify(await state(two, 4))).not.toContain(JSON.stringify(s[0]!.cards).slice(1, -1)); expect(JSON.stringify(await state(two, 1))).not.toContain(T[0]!.slice(0, 8))
@@ -175,14 +175,14 @@ describe('a room', () => {
     await call('ready', id, T[0], hand); s = await call('ready', id, T[1], hand); expect(s.status).toBe('between'); expect(s.seats.map((x) => x?.ready)).toEqual([true, true, false, undefined])
     s = await call('ready', id, T[2], hand); expect(s.hand).toBe(hand + 1)
   })
-  it('lets anybody seated change the points, from the next hand on', async () => {
+  it('lets the host change the points, from the next hand on', async () => {
     const mine = [4, 5, 2, 8, 10, 3, 3, 1, 40, 20, 9, 8, 7]
     const { id: own } = (await db.query<{ r: BinhRoom }>('select public.binh_create($1, 60, true, $2) as r', [T[0], mine])).rows[0]!.r; expect(await state(own)).toMatchObject({ pay: mine, nextPay: mine, payBy: '' })
-    await call('join', own, T[1], 'Bình'); expect(await call('pay', own, T[1], PLAIN)).toMatchObject({ pay: PLAIN, nextPay: PLAIN })
+    await call('join', own, T[1], 'Bình'); expect(await call('pay', own, T[0], PLAIN)).toMatchObject({ pay: PLAIN, nextPay: PLAIN })
     const id = await room(2, [A, B]), hand = (await state(id)).hand
-    expect(await call('pay', id, T[1], mine)).toMatchObject({ pay: PAY, nextPay: mine, payBy: 'Bình', status: 'playing' })
+    expect(await call('pay', id, T[0], mine)).toMatchObject({ pay: PAY, nextPay: mine, payBy: 'An', status: 'playing' })
     for (const bad of [null, [], mine.slice(1), PAY.map(() => 0), PAY.map(() => 4), [...mine.slice(0, 12), null], [...mine.slice(0, 12), 100]]) await expect(call('pay', id, T[0], bad)).rejects.toThrow('BAD_INPUT')
-    await expect(call('pay', id, T[2], PLAIN)).rejects.toThrow('NOT_A_PLAYER'); await expect(call('create', T[0], 60, true, [1])).rejects.toThrow('BAD_INPUT')
+    for (const i of [1, 2]) await expect(call('pay', id, T[i], PLAIN)).rejects.toThrow('NOT_HOST'); await expect(call('create', T[0], 60, true, [1])).rejects.toThrow('BAD_INPUT')
     // This hand still counts as it did when it was dealt.
     await call('lay', id, T[0], hand, A, true); let s = await call('lay', id, T[1], hand, B, true); expect(s.result!.net).toEqual([6, -6, 0, 0]); expect(s.pay).toEqual(PAY)
     await call('ready', id, T[0], hand); s = await call('ready', id, T[1], hand); expect(s).toMatchObject({ pay: mine, nextPay: mine, payBy: '' })

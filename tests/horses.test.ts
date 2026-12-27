@@ -110,7 +110,7 @@ describe('rooms', () => {
     const id = await room([2])
     await expect(call('horse_join', id, T[1], 'Bình', 2)).rejects.toThrow('SEAT_TAKEN')
     await expect(call('horse_start', id, T[0])).rejects.toThrow('BAD_INPUT')
-    await expect(call('horse_bot', id, T[1], 1, true)).rejects.toThrow('NOT_A_PLAYER')
+    await expect(call('horse_bot', id, T[1], 1, true)).rejects.toThrow('NOT_HOST')
     let s = await call('horse_join', id, T[0], 'đổi tên', 0)
     expect([s.seat, s.seats[0]!.name, s.seats[2]]).toEqual([0, 'Người 0', null])
     s = await call('horse_bot', id, T[0], 3, true)
