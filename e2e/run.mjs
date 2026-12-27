@@ -113,6 +113,12 @@ const arrow = async (page) => {
   return sq(at[0], at[1]) + sq(at[2], at[3])
 }
 
+/** Plays a cell of Cờ lật once it is on offer. */
+const flip = (page, cell) => page.locator(`button[data-cell="${cell}"]`).click({ timeout: 25_000 })
+const disc = (page, cell, side) => page.locator(`[data-cell="${cell}"][data-disc="${side}"]`).waitFor()
+/** One puzzle of Cờ lật. */
+const FLIP_ROW = ['f1rq9r8c', '1oooooo1/o1oxxo2/oxxoxxoo/oxxxooxo/ooxxooxo/oxxxoxoo/oxxxxo1o/ooooooo1 b', 'g7 h8 b2 h2', 808, [0], 'g2 h1 pass a1']
+
 /** One puzzle of Ô ăn quan, so that the answer is known. */
 const QUAN_ROW = { fen: '0,0,1,1,0,8,0,1,0,1,0,0 33 25 b', moves: ['9r', '3r'], rest: [], wrong: '3l' }
 
@@ -321,6 +327,48 @@ const tests = {
     await c.waitForFunction(() => document.querySelectorAll('.moves .mv').length === 5); await c.getByRole('button', { name: 'Bỏ qua' }).click(); await c.getByText('Tre thắng').first().waitFor({ timeout: 1500 })
     assert.equal(await a.getByText('Bạn thắng').count(), 0)
     await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await saw(a, 'hơn nửa'); await won(a, 'w', '48'); await won(b, 'w', '48'); await shot(b, 'quan-won')
+    assert.deepEqual([...b.problems, ...c.problems], [])
+    return a
+  },
+  async 'co lat alone: lessons, a machine game, a puzzle, analysis, small phones'() {
+    const page = await open({ viewport: { width: 1280, height: 800 }, hasTouch: true })
+    await page.goto(base); await pickSport(page, /Cờ lật/); await page.waitForTimeout(400); await shot(page, 'flip-home')
+    await page.goto(`${base}#/co-lat/hoc-choi`)
+    for (const [i, m] of ['d3', 'c5', 'a1', 'g4', 'b5', 'h8'].entries()) { await flip(page, m); if (i === 1) await shot(page, 'flip-lesson'); if (i < 5) await page.getByRole('button', { name: 'Bước tiếp theo' }).click(); else await saw(page, 'Đấu ván đầu với máy') }
+    await page.goto(`${base}#/co-lat/dau-may`); await page.getByRole('button', { name: 'Đêm', exact: true }).click(); await page.getByRole('button', { name: 'Bắt đầu ván' }).click()
+    await flip(page, 'd3'); await disc(page, 'd3', 'w'); await disc(page, 'd4', 'w'); await page.waitForTimeout(230); await shot(page, 'flip-turning')
+    await page.waitForFunction(() => document.querySelectorAll('.moves .mv').length === 2 && document.querySelector('.fl-cell.open'), null, { timeout: 25_000 }); await page.waitForTimeout(600); await shot(page, 'flip-bot')
+    await page.reload(); await page.locator('.fl-cell.open').first().waitFor()
+    const moves = 'e6 f4 e3 f6 g5 d6 e7 f5 c5'.split(' ')
+    await page.evaluate((moves) => localStorage.setItem('o-co:flip:v1', JSON.stringify({ games: [{ id: 'g1', at: new Date().toISOString(), kind: 'bot', moves, white: 'Bạn', black: 'Máy (dễ)', me: 'w', result: '1-0', reason: 'counted', rated: true, level: 1 }] })), moves)
+    await page.goto(`${base}#/co-lat/ho-so`); await page.reload(); await page.getByRole('link', { name: /Bạn thắng/ }).click()
+    await page.locator('.wingraph').waitFor({ timeout: 40_000 }); await saw(page, 'Độ chính xác'); await page.locator('.moves .mv').nth(3).click(); await page.locator('.verdict').waitFor(); await page.waitForTimeout(600); await shot(page, 'flip-analysis')
+    await page.goto(`${base}#/co-lat/phan-tich`); await page.locator('textarea').fill('1. c4 c3 2. e6 b4 3. a4 a5 4. c2 a3 5. mất lượt'); await page.getByRole('button', { name: 'Phân tích', exact: true }).click()
+    await page.locator('.wingraph').waitFor({ timeout: 40_000 }); assert.equal(await page.locator('.moves .mv').count(), 9)
+    await page.route('**/puzzles-flip/*.json', (r) => r.fulfill({ json: r.request().url().includes('index') ? { themes: ['corner'], buckets: { 800: 1 }, daily: 1, total: 1 } : [FLIP_ROW] }))
+    await page.evaluate(() => localStorage.removeItem('o-co:flip:v1')); await page.reload()
+    await page.goto(`${base}#/co-lat/the-co/luyen`); await saw(page, 'Chỉ một ô giữ chắc')
+    await flip(page, 'g2'); await saw(page, 'Chưa đúng'); await page.waitForTimeout(700); await shot(page, 'flip-puzzle')
+    await flip(page, 'h8'); await disc(page, 'b2', 'b'); await flip(page, 'h2'); await saw(page, 'Đúng rồi')
+    await page.setViewportSize({ width: 320, height: 568 })
+    for (const p of ['', '/hoc-choi', '/the-co', '/the-co/moi-ngay', '/tinh-gio/3', '/dau-may', '/ban-be', '/phan-tich', '/ho-so']) { await page.goto(`${base}#/co-lat${p}`); await page.waitForTimeout(150); assert.equal(await wide(page), false, p) }
+    return page
+  },
+  async 'co lat with a friend: a turn lost by itself, someone watching, the count at the end'() {
+    const [a, b, c] = await Promise.all([open(), open({ viewport: { width: 390, height: 844 }, hasTouch: true }), open({ reducedMotion: 'reduce' })])
+    const enter = async () => {
+      await a.goto(`${base}#/co-lat/ban-be`); await a.getByLabel('Tên của bạn').fill('An')
+      await a.getByRole('button', { name: 'Đêm', exact: true }).click(); await a.getByRole('button', { name: 'Tạo phòng' }).click()
+      const link = await a.getByLabel('Link mời').inputValue()
+      await b.goto(link); await saw(b, 'An mời bạn chơi cờ lật'); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Vào chơi' }).click()
+      await c.goto(`${link}/xem`); await saw(c, 'Bạn đang xem ván này')
+    }
+    const both = async (list) => { for (const [i, m] of list.split(' ').entries()) { const [me, side] = i % 2 ? [b, 'b'] : [a, 'w']; await flip(me, m); for (const p of [a, b, c]) await disc(p, m, side) } }
+    await enter(); await both('c4 c3 e6 b4 a4 a5 c2 a3')
+    // An has nowhere to go, so the board gives the turn back without being asked.
+    await saw(a, 'không có nước đi, mất lượt'); await b.waitForTimeout(500); await shot(b, 'flip-room-phone'); await b.locator('.fl-cell.open').first().waitFor(); await saw(b, 'đi tiếp'); assert.equal(await wide(b), false)
+    await enter(); await both('e6 f4 e3 f6 g5 d6 e7 f5 c5')
+    await saw(a, 'Bạn thắng'); await saw(b, 'Bạn thua'); await saw(c, 'Đêm thắng'); await saw(a, 'đếm quân'); await a.waitForTimeout(500); await shot(a, 'flip-won')
     assert.deepEqual([...b.problems, ...c.problems], [])
     return a
   },

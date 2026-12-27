@@ -10,6 +10,7 @@ export const XQ_STORAGE_KEY = 'o-co:xq:v1'
 export const WALLS_STORAGE_KEY = 'o-co:walls:v1'
 export const CARO_STORAGE_KEY = 'o-co:caro:v1'
 export const QUAN_STORAGE_KEY = 'o-co:quan:v1'
+export const FLIP_STORAGE_KEY = 'o-co:flip:v1'
 const MAX_GAMES = 300
 const MAX_FOURS = 60
 const MAX_OWN = 100
@@ -211,10 +212,11 @@ export const xqStore = createStore(browserStorage(), XQ_STORAGE_KEY)
 export const wallsStore = createStore(browserStorage(), WALLS_STORAGE_KEY)
 export const caroStore = createStore(browserStorage(), CARO_STORAGE_KEY)
 export const quanStore = createStore(browserStorage(), QUAN_STORAGE_KEY)
+export const flipStore = createStore(browserStorage(), FLIP_STORAGE_KEY)
 export const pokerStore = createStore(browserStorage(), 'o-co:poker:v1')
 export const horseStore = createStore(browserStorage(), 'o-co:horses:v1')
 export const binhStore = createStore(browserStorage(), 'o-co:binh:v1')
-const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore], [QUAN_STORAGE_KEY, quanStore], ['o-co:poker:v1', pokerStore], ['o-co:horses:v1', horseStore], ['o-co:binh:v1', binhStore]]
+const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore], [QUAN_STORAGE_KEY, quanStore], [FLIP_STORAGE_KEY, flipStore], ['o-co:poker:v1', pokerStore], ['o-co:horses:v1', horseStore], ['o-co:binh:v1', binhStore]]
 if (typeof window !== 'undefined') {
   // Another tab saved something: pick it up instead of overwriting it later.
   window.addEventListener('storage', (e) => ALL.find(([key]) => key === e.key)?.[1].reload())

@@ -2,6 +2,7 @@ import type { Chess, Move } from 'chess.js'
 import { CARO_START, Caro, replayCaro } from './caro.ts'
 import { timeoutOutcome } from './clock.ts'
 import { type Color, type Outcome, START_FEN, isPlayableFen, opposite, outcomeOf, playUci, replay, winFor } from './game.ts'
+import { FLIP_START, Flip, PASS, replayFlip } from './flip.ts'
 import { QUAN_START, Quan, replayQuan } from './quan.ts'
 import { WALLS_START, Walls, isWall, replayWalls } from './walls.ts'
 import { XQ_START, Xiangqi, type XqType, replayXq } from './xiangqi.ts'
@@ -31,7 +32,7 @@ export interface LastMove {
 }
 
 export interface Rules {
-  id: 'chess' | 'xiangqi' | 'walls' | 'caro' | 'quan'
+  id: 'chess' | 'xiangqi' | 'walls' | 'caro' | 'quan' | 'flip'
   startFen: string
   replay(moves: readonly string[], fen?: string): Pos
   /** Plays one move; throws when it is illegal. */
@@ -147,5 +148,18 @@ export const quanRules: Rules = {
   lastMove(p) {
     const m = (p as Quan).last()
     return m ? { name: p.history().at(-1)!, to: m.move, captured: m.won > 0, sacrifice: false, unguarded: false } : null
+  },
+}
+
+export const flipRules: Rules = {
+  id: 'flip', startFen: FLIP_START, replay: replayFlip,
+  push: (p, m) => (p as Flip).move(m),
+  outcomeOf: (p) => (p as Flip).outcome(),
+  timeoutOutcome: (_, loser) => ({ result: winFor(opposite(loser)), reason: 'timeout' }),
+  isPlayableFen(fen) { try { return !new Flip(fen).isGameOver() } catch { return false } },
+  legalCount: (p) => (p as Flip).moves().length,
+  lastMove(p) {
+    const m = (p as Flip).last()
+    return m ? { name: p.history().at(-1)!, to: m.move, captured: m.move !== PASS, sacrifice: false, unguarded: false, plain: m.move === PASS } : null
   },
 }

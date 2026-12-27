@@ -4,6 +4,7 @@ import { type BoardProps, Board } from '../components/Board'
 import { XiangqiBoard } from '../components/XiangqiBoard'
 import { QuanBoard, SideMark } from '../components/QuanBoard'
 import { CaroBoard, CaroMark } from '../components/CaroBoard'
+import { FlipBoard, FlipCount, flipLag } from '../components/FlipBoard'
 import { WallsBoard, WallsFacts, WallsLeft } from '../components/WallsBoard'
 import { ChessTaken, XqTaken } from '../components/Taken'
 import { Engine } from './engine'
@@ -12,12 +13,16 @@ import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { CARO_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, BINH_PATH, HORSE_PATH, POKER_PATH } from './route'
-import { type Pos, type Rules, caroRules, chessRules, quanRules, wallsRules, xiangqiRules } from './rules'
-import { type AppState, type Store, caroStore, quanStore, store, useStoreOf, wallsStore, xqStore } from './store'
-import { CARO_THEMES, QUAN_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
+import { CARO_PATH, FLIP_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, BINH_PATH, HORSE_PATH, POKER_PATH } from './route'
+import { type Pos, type Rules, caroRules, chessRules, flipRules, quanRules, wallsRules, xiangqiRules } from './rules'
+import { type AppState, type Store, caroStore, flipStore, quanStore, store, useStoreOf, wallsStore, xqStore } from './store'
+import { CARO_THEMES, FLIP_THEMES, QUAN_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
 import { CaroEngine } from './caroEngine'
 import { CARO_LEVELS } from './caroLevels'
+import type { Flip } from './flip'
+import { FlipEngine } from './flipEngine'
+import { FLIP_LEVELS } from './flipLevels'
+import { still } from './pace'
 import { type Quan, readName } from './quan'
 import { QuanEngine } from './quanEngine'
 import { QUAN_LEVELS } from './quanLevels'
@@ -92,6 +97,7 @@ let xqEngine: Engine | null = null
 let wallsEngine: WallsEngine | null = null
 let caroEngine: CaroEngine | null = null
 let quanEngine: QuanEngine | null = null
+let flipEngine: FlipEngine | null = null
 
 function readChess(raw: string): Imported {
   const chess = new Chess()
@@ -148,6 +154,11 @@ export function readQuan(pasted: string): Imported {
   const raw = pasted.normalize('NFC').trim()
   return /^\d+,\S+ -?\d+ -?\d+ [wb]$/.test(raw) ? readPosition(raw, quanRules, 'Tre', 'Sen')
     : readList(raw, quanRules, 'Tre', 'Sen', (t) => t.split(/[\s,;]+/).filter(Boolean).map((x) => readName(x) ?? x))
+}
+export function readFlip(pasted: string): Imported {
+  const raw = pasted.normalize('NFC').trim()
+  return /^[1-8xo]+(\/[1-8xo]+){7} [wb]$/.test(raw) ? readPosition(raw, flipRules, 'Đêm', 'Ngày')
+    : readList(raw, flipRules, 'Đêm', 'Ngày', (t) => t.replace(/mất lượt/g, 'pass').split(/[\s,;]+/).filter(Boolean))
 }
 
 const numbered = (names: string[]) => names.map((n, i) => (i % 2 ? n : `${i / 2 + 1}. ${n}`)).join(' ')
@@ -245,7 +256,27 @@ export const QUAN: Sport = {
   },
 }
 
-export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS, caro: CARO, quan: QUAN }
+export const FLIP: Sport = {
+  id: 'flip', name: 'Cờ lật', called: 'cờ lật', path: FLIP_PATH, rules: flipRules, store: flipStore,
+  sides: { w: 'Đêm', b: 'Ngày' }, Board: FlipBoard, Extra: FlipCount, spots: (m) => [m, m],
+  engine: () => (flipEngine ??= new FlipEngine()), engineReady: true, levels: FLIP_LEVELS,
+  scale: 'Mới chơi thì chọn Dễ. Thắng vài ván rồi hãy lên mức.', saveKey: 'o-co:flip:bot', lesson: '/hoc-choi',
+  lag: (p) => (still() ? 0 : flipLag(p as Flip)),
+  study: {
+    library: createLibrary('puzzles-flip'), themes: FLIP_THEMES, groups: [['tactic', 'Cách thắng'], ['mate', 'Độ dài']], book: () => Promise.resolve({}),
+    ask: 'Chỉ một ô giữ chắc phần thắng khi đếm quân cuối ván.',
+    score: ({ cp, mate }) => (mate !== null ? `${mate > 0 ? 'Đêm' : 'Ngày'} thắng` : `${cp! > 0 ? '+' : ''}${(cp! / 100).toFixed(1)}`),
+    scoreNote: 'Điểm tính theo góc, mép và số nước còn đi được, chứ không theo số quân đang có. Dấu + là Đêm đang hơn.',
+    importHelp: {
+      label: 'Dán biên bản một ván cờ lật, đúng như app đã chép ra. Ván bạn đã chơi trên app nằm trong Hồ sơ.', placeholder: '1. d3 c3 2. c4 e3 …',
+      error: 'Không đọc được. Dán nguyên biên bản, ví dụ: 1. d3 c3 2. c4 e3.',
+    },
+    read: readFlip, copyLabel: 'biên bản',
+    write: ({ moves, white, black, result }) => `Đêm: ${white}\nNgày: ${black}\nKết quả: ${result}\n\n${numbered(flipRules.replay(moves).history())}\n`,
+  },
+}
+
+export const SPORTS: Record<Rules['id'], Sport> = { chess: CHESS, xiangqi: XIANGQI, walls: WALLS, caro: CARO, quan: QUAN, flip: FLIP }
 /** Poker has no board, machine or puzzles: only pages of its own. */
 const POKER: Game = { id: 'poker', name: 'Poker', called: 'poker', path: POKER_PATH }
 /** Four sides and a die, so nothing made for two players fits it either. */

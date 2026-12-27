@@ -51,6 +51,19 @@ describe('Ô ăn quan rooms', () => {
   })
 })
 
+describe('Cờ lật rooms', () => {
+  it('takes cells and lost turns, and only its own ending, with any result', async () => {
+    const id = await room('flip')
+    expect((await move(id, A, 0, 'd3')).moves).toEqual(['d3'])
+    expect((await move(id, B, 1, 'pass')).moves).toEqual(['d3', 'pass'])
+    for (const m of ['i1', 'a9', 'a0', 'e2e4', 'PASS', '']) await expect(move(id, A, 2, m), m).rejects.toThrow('BAD_INPUT')
+    for (const [r, why] of [['1-0', 'five'], ['1-0', 'most'], ['1/2-1/2', 'threefold'], ['1-0', null]] as const) await expect(move(id, A, 2, 'c5', r, why), `${why}`).rejects.toThrow('BAD_INPUT')
+    expect(await move(id, A, 2, 'c5', '0-1', 'counted')).toMatchObject({ status: 'over', result: '0-1', reason: 'counted', sport: 'flip' })
+    for (const [sport, m] of [['caro', 'h8'], ['quan', '3r'], ['chess', 'e2e4']]) await expect(move(await room(sport), A, 0, m!, '1-0', 'counted'), sport).rejects.toThrow('BAD_INPUT')
+    await expect(move(await room('chess'), A, 0, 'pass')).rejects.toThrow('BAD_INPUT')
+  })
+})
+
 describe('phrases', () => {
   it('reach everybody, watchers too, and fade after ten seconds', async () => {
     const id = await room()

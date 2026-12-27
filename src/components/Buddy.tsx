@@ -10,13 +10,18 @@ const MOUTH: Record<Mood, string> = {
   happy: 'M41 41q9 9 18 0', joy: 'M39 39h22q-2 13-11 13t-11-13z', think: 'M45 45h9', oops: 'M42 47q4-6 8-2t8-2', rest: 'M46 43q4 3 8 0',
 }
 
-/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro, a card in poker and Bài binh, a foal in Cá ngựa, a river stone in a mandarin's hat in Ô ăn quan. */
+/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro, a card in poker and Bài binh, a foal in Cá ngựa, a river stone in a mandarin's hat in Ô ăn quan, a disc that is half night and half day in Cờ lật. */
 export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { mood?: Mood; rank?: number; size?: number; rival?: boolean }) {
   const { id } = useGame()
-  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro', card = id === 'poker' || id === 'binh', foal = id === 'horses', stone = id === 'quan'
+  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro', card = id === 'poker' || id === 'binh', foal = id === 'horses', stone = id === 'quan', orb = id === 'flip'
   return (
     <svg className={`buddy${rival ? ' rival' : ''}`} viewBox="0 0 100 112" width={size} height={size * 1.12} aria-hidden="true">
-      {disc ? <>
+      {orb ? <>
+        <path className="b-line" d="M38 88v14M62 88v14M30 104h11M59 104h11" />
+        <circle className="b-body" cx="50" cy="48" r="41" />
+        <path className="b-dusk" d="M50 7a41 41 0 0 0 0 82z" /><circle className="b-round" cx="50" cy="48" r="41" />
+        <path className="b-star" d="M25 22l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM22 58l1.4 3.4 3.4 1.4-3.4 1.4L22 67.6l-1.4-3.4-3.4-1.4 3.4-1.4z" /><circle className="b-patch" cx="50" cy="48" r="26" />
+      </> : disc ? <>
         <path className="b-line" d="M38 88v14M62 88v14M30 104h11M59 104h11" />
         <ellipse className="b-edge" cx="50" cy="55" rx="41" ry="40" />
         <circle className="b-body" cx="50" cy="48" r="41" />
@@ -50,7 +55,7 @@ export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { 
         <circle className="b-body" cx="50" cy="35" r="28" />
         <rect className="b-trim" x="28" y="58" width="44" height="10" rx="5" />
       </>}
-      <g transform={pencil ? 'translate(0 27)' : stone ? 'translate(0 20)' : foal ? 'translate(0 14)' : disc || brick || card ? 'translate(0 9)' : undefined}>
+      <g transform={pencil ? 'translate(0 27)' : stone ? 'translate(0 20)' : foal ? 'translate(0 14)' : orb ? 'translate(0 11)' : disc || brick || card ? 'translate(0 9)' : undefined}>
         <circle className="b-cheek" cx="32" cy="41" r="4.5" /><circle className="b-cheek" cx="68" cy="41" r="4.5" />
         {EYES[mood] ? <path className="b-face" d={EYES[mood]} /> : mood === 'think'
           ? <><circle className="b-eye" cx="43" cy="28" r="4" /><circle className="b-eye" cx="61" cy="28" r="4" /></>

@@ -149,7 +149,8 @@ function Analysis({ subject, onClose }: { subject: Subject; onClose: () => void 
           <button className="btn" onClick={back} disabled={!ply && !side.length} aria-label="Lùi một nước">◀</button>
           <button className="btn" onClick={() => step(ply + 1)} disabled={ply >= moves.length} aria-label="Tiến một nước">▶</button>
           <button className="btn" onClick={() => step(moves.length)} disabled={ply >= moves.length} aria-label="Về cuối ván">⏭</button>
-          <button className="btn" onClick={() => setFlip(!flip)}>Xoay bàn</button>
+          {/* The paper of caro and the meadow of Cờ lật look the same to both sides. */}
+          {sport.id !== 'caro' && sport.id !== 'flip' && <button className="btn" onClick={() => setFlip(!flip)}>Xoay bàn</button>}
         </div>
       </div>
       <aside className="play-side">

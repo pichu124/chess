@@ -3,7 +3,7 @@ import type { GameRecord } from './store'
 
 export interface Friend { key: string; name: string; won: number; lost: number; drawn: number; last: string }
 /** What a room calls someone who left the name empty. */
-const NAMELESS = new Set(['', 'Trắng', 'Đen', 'Đỏ', 'Xanh', 'Cam', 'X', 'O'])
+const NAMELESS = new Set(['', 'Trắng', 'Đen', 'Đỏ', 'Xanh', 'Cam', 'X', 'O', 'Tre', 'Sen', 'Đêm', 'Ngày'])
 const rivalIn = (g: GameRecord) => { const n = (g.me === 'w' ? g.black : g.white).trim(); return NAMELESS.has(n) ? '' : n }
 const plain = (name: string) => name.toLocaleLowerCase('vi')
 

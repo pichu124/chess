@@ -3,7 +3,7 @@ import type { Color, EndReason, Result } from './game'
 
 export const REASON: Record<EndReason, string> = {
   checkmate: 'chiếu hết', stalemate: 'hết nước đi', threefold: 'lặp lại thế cờ 3 lần',
-  perpetual: 'chiếu dai', goal: 'sang tới bờ bên kia', five: 'năm quân liền nhau', full: 'kín bàn cờ', cleared: 'hết quan, tàn dân, thu quân, kéo về', most: 'có hơn nửa số điểm', still: 'thế trên bàn lặp lại 3 lần, quân trước mặt ai người ấy thu', insufficient: 'không đủ quân để chiếu hết', fifty: 'luật 50 nước', timeout: 'hết giờ',
+  perpetual: 'chiếu dai', goal: 'sang tới bờ bên kia', five: 'năm quân liền nhau', full: 'kín bàn cờ', cleared: 'hết quan, tàn dân, thu quân, kéo về', most: 'có hơn nửa số điểm', still: 'thế trên bàn lặp lại 3 lần, quân trước mặt ai người ấy thu', counted: 'hết nước đi, đếm quân', insufficient: 'không đủ quân để chiếu hết', fifty: 'luật 50 nước', timeout: 'hết giờ',
   'timeout-insufficient': 'hết giờ, đối thủ không đủ quân để thắng', resign: 'đầu hàng', agreement: 'hai bên đồng ý hòa', aborted: 'ván bị hủy',
 }
 
@@ -103,6 +103,16 @@ export const QUAN_THEMES: Theme[] = [
   { id: 'end1', name: 'Kết thúc ngay', tip: 'Một nước là xong ván', group: 'mate' },
   { id: 'end3', name: 'Thắng trong 2–3 nước', tip: 'Tính trước vài nhịp', group: 'mate' },
   { id: 'end9', name: 'Thắng từ xa', tip: 'Còn 4 nước trở lên mà đã chắc thắng', group: 'mate' },
+]
+export const FLIP_THEMES: Theme[] = [
+  { id: 'corner', name: 'Chiếm góc', tip: 'Quân ở góc không bao giờ bị lật lại', group: 'tactic' },
+  { id: 'offer', name: 'Nhường góc', tip: 'Để đối thủ lấy góc mà mình vẫn thắng', group: 'tactic' },
+  { id: 'skip', name: 'Ép mất lượt', tip: 'Đối thủ hết nước, bạn được đi tiếp', group: 'tactic' },
+  { id: 'restraint', name: 'Đừng tham', tip: 'Có nước lật nhiều gấp đôi, nhưng đi thì mất thắng', group: 'tactic' },
+  { id: 'behind', name: 'Lội ngược dòng', tip: 'Đang ít quân hơn hẳn mà vẫn thắng', group: 'tactic' },
+  { id: 'end6', name: 'Còn 5–6 ô trống', tip: 'Đếm được tới hết ván', group: 'mate' },
+  { id: 'end9', name: 'Còn 7–9 ô trống', tip: 'Tính trước vài nhịp', group: 'mate' },
+  { id: 'end12', name: 'Còn 10 ô trở lên', tip: 'Thắng từ xa', group: 'mate' },
 ]
 export type ThemeGroups = [id: Theme['group'], title: string][]
 export const THEME_GROUPS: ThemeGroups = [['tactic', 'Đòn phối hợp'], ['mate', 'Chiếu hết'], ['ending', 'Tàn cuộc']]

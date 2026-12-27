@@ -1,4 +1,5 @@
 import { FOURTHREE, ONEFOUR, WINFOUR, cellAt, replayCaro } from './caro'
+import { replayFlip } from './flip'
 import { replayQuan } from './quan'
 import type { Rules } from './rules'
 import { isWall, replayWalls } from './walls'
@@ -117,6 +118,41 @@ const QUAN_STEPS: Step[] = [
   },
 ]
 
+const CORNERS = ['a1', 'h1', 'a8', 'h8']
+const MANY = '8/8/2x1x3/2oo4/3ox3/8/8/8 w', CORNER = '1ox5/2xo4/2ooo3/2xxo3/3o4/8/8/8 w', DOOR = '8/8/2x2o2/3xxo2/3oooo1/3o1ox1/8/8 w', STARVE = '8/1x6/2xx3x/3xx2x/2ooooox/5x2/4o1x1/8 w', COUNT = 'xxxxxxxx/xoooooox/xoxxxoxx/xoxoxoxx/xoxxooxx/xooooxxx/xoooooox/ooooooo1 w'
+const FLIP_STEPS: Step[] = [
+  {
+    title: 'Kẹp để lật', fen: '8/8/8/3ox3/3xo3/8/8/8 w',
+    task: 'Bạn là Đêm, quân mặt trăng. Đặt một quân sao cho quân mặt trời bị kẹp giữa hai quân của bạn. Ô có chấm là ô đi được.',
+    judge: () => ({ ok: true, text: 'Đúng rồi! Quân bị kẹp lật sang màu của bạn. Lượt nào cũng phải lật được ít nhất một quân.' }),
+  },
+  {
+    title: 'Kẹp theo mọi hướng', fen: MANY,
+    task: 'Ngang, dọc, chéo đều tính, và một nước lật được theo nhiều hướng cùng lúc. Tìm ô lật được ba quân.',
+    judge: (m) => { const n = replayFlip([m], MANY).last()!.turned.length; return n > 2 ? { ok: true, text: `Lật ${n} quân theo ba hướng! Quân nằm giữa bao nhiêu cũng lật hết, miễn là không có ô trống xen vào.` } : { ok: false, text: `Mới lật ${n} quân. Tìm ô mà nhìn lên, nhìn ngang và nhìn chéo đều gặp quân của bạn.` } },
+  },
+  {
+    title: 'Góc là chắc nhất', fen: CORNER,
+    task: 'Quân ở góc bàn không thể bị kẹp, nên không bao giờ bị lật lại. Bạn chiếm được một góc ngay bây giờ.',
+    judge: (m) => (CORNERS.includes(m) ? { ok: true, text: 'Tuyệt! Từ góc, các quân nằm dọc theo mép cũng khó bị lật.' } : { ok: false, text: 'Chưa phải góc. Nhìn góc trên bên trái.' }),
+  },
+  {
+    title: 'Đừng mở đường vào góc', fen: DOOR,
+    task: 'Đi vào ô sát góc thường biếu góc cho đối thủ. Ở đây có một nước như vậy. Chọn nước nào để Ngày chưa chiếm được góc.',
+    judge: (m) => (replayFlip([m], DOOR).moves().some((x) => CORNERS.includes(x)) ? { ok: false, text: 'Đi vậy thì Ngày chiếm góc h1 liền. Tránh các ô sát góc nhé.' } : { ok: true, text: 'Tốt! Lật nhiều quân lúc đầu chưa chắc hay, giữ góc quan trọng hơn.' }),
+  },
+  {
+    title: 'Ép đối thủ mất lượt', fen: STARVE,
+    task: 'Ai không có nước đi thì mất lượt, người kia đi tiếp. Tìm nước khiến Ngày hết chỗ đi.',
+    judge: (m) => (replayFlip([m], STARVE).mustPass() ? { ok: true, text: 'Ngày mất lượt! Bạn được đi liền hai nước.' } : { ok: false, text: 'Ngày vẫn còn chỗ đi. Nhìn hàng dài năm quân mặt trời.' }),
+  },
+  {
+    title: 'Đếm quân cuối ván', fen: COUNT,
+    task: 'Hết chỗ đi thì ván kết thúc, bên nào nhiều quân hơn thì thắng. Đặt quân cuối cùng rồi xem ai hơn.',
+    judge(m) { const p = replayFlip([m], COUNT), w = p.count('w'), b = p.count('b'); return { ok: true, text: `Đêm ${w}, Ngày ${b}. ${w > b ? 'Bạn thắng' : 'Ngày thắng'}! Vài nước cuối có thể đổi kết quả cả ván.` } },
+  },
+]
+
 export interface Lesson {
   steps: Step[]
   /** Said after the last step. */
@@ -128,6 +164,10 @@ export const LESSONS: Partial<Record<Rules['id'], Lesson>> = {
   quan: {
     steps: QUAN_STEPS, end: 'Còn hai điều nhỏ. Tới lượt mà năm ô của bạn đều trống thì phải bỏ 5 dân đã ăn ra rải lại, thiếu thì vay. Khi cả hai ô quan đã sạch thì hết ván, dân trước mặt ai người ấy thu về.',
     door: { title: 'Rải dân, ăn quan', text: 'Bốc dân một ô, rải mỗi ô một viên. Dừng trước một ô trống thì ăn cả ô phía sau. Quan bằng 10 dân, ai nhiều hơn thì thắng.', puzzles: 'Mỗi bài chỉ có một cách rải thắng', scene: '1,7,0,3,2,Q6,4,0,2,6,1,Q3 8 7 w' },
+  },
+  flip: {
+    steps: FLIP_STEPS, end: 'Vậy là bạn đã biết chơi rồi! Mẹo cho ván đầu: giành góc, tránh các ô sát góc, và đừng vội lật thật nhiều.',
+    door: { title: 'Kẹp quân để lật', text: 'Mỗi quân có một mặt trăng và một mặt trời. Kẹp quân đối thủ vào giữa hai quân của bạn thì chúng lật sang màu bạn. Cuối ván ai nhiều quân hơn thì thắng.', puzzles: 'Mỗi bài chỉ có một ô thắng', scene: '8/2o1x3/2oox3/2xooxo1/1xxxoo2/3xxo2/3x1o2/8 w' },
   },
   walls: {
     steps: WALLS_STEPS, end: 'Vậy là bạn đã biết chơi rồi! Còn một luật nhỏ: cùng một thế lặp lại ba lần thì ván hòa.',
