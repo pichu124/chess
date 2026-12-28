@@ -13,7 +13,7 @@ import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { CARO_PATH, FLIP_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, BINH_PATH, HORSE_PATH, LAND_PATH, POKER_PATH, SHIP_PATH } from './route'
+import { CARO_PATH, FLIP_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, BINH_PATH, HORSE_PATH, LAND_PATH, POKER_PATH, SHIP_PATH, WOLF_PATH } from './route'
 import { type Pos, type Rules, caroRules, chessRules, flipRules, quanRules, wallsRules, xiangqiRules } from './rules'
 import { type AppState, type Store, caroStore, flipStore, quanStore, store, useStoreOf, wallsStore, xqStore } from './store'
 import { CARO_THEMES, FLIP_THEMES, QUAN_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
@@ -58,7 +58,7 @@ export interface Study {
 
 /** What the frame around the pages needs to know of any game. */
 export interface Game {
-  id: Rules['id'] | 'poker' | 'horses' | 'binh' | 'ships' | 'land'
+  id: Rules['id'] | 'poker' | 'horses' | 'binh' | 'ships' | 'land' | 'wolf'
   name: string
   /** The name inside a sentence. */
   called: string
@@ -287,7 +287,9 @@ const BINH: Game = { id: 'binh', name: 'Bài binh', called: 'bài binh', path: B
 const SHIPS: Game = { id: 'ships', name: 'Bắn tàu', called: 'bắn tàu', path: SHIP_PATH }
 /** An island for up to four: for now only with friends. */
 const LAND: Game = { id: 'land', name: 'Khai Hoang', called: 'Khai Hoang', path: LAND_PATH }
-export const GAMES: Game[] = [...Object.values(SPORTS), LAND, SHIPS, HORSES, BINH, POKER]
+/** A village with wolves in it, which the server runs: only with friends. */
+const WOLF: Game = { id: 'wolf', name: 'Ma sói', called: 'Ma sói', path: WOLF_PATH }
+export const GAMES: Game[] = [...Object.values(SPORTS), WOLF, LAND, SHIPS, HORSES, BINH, POKER]
 export const isSport = (game: Game): game is Sport => 'rules' in game
 const Context = createContext<Game>(CHESS)
 export const SportProvider = Context.Provider

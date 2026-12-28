@@ -1,6 +1,6 @@
 # Ô Cờ
 
-Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, cờ lật, ô ăn quan và Vượt Tường, có thêm bắn tàu, cá ngựa, Khai Hoang, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, cờ lật, ô ăn quan và Vượt Tường, có thêm bắn tàu, cá ngựa, Khai Hoang, Ma sói, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
 - **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
 - **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro, cờ lật, ô ăn quan và Vượt Tường có bài học luật chơi.
@@ -13,7 +13,7 @@
 
 **Cờ caro** chơi trên giấy ô 15x15, đủ các phần như trên với 5 mức máy và 1.038 thế cờ.
 
-**Cờ lật** kẹp quân đối thủ để lật thành quân mình trên bàn 8x8, đủ các phần như trên với 5 mức máy và 900 thế cờ. **Bắn tàu** giấu năm con tàu rồi thay nhau đoán ô, đấu với máy 3 mức hoặc với một người bạn. **Khai Hoang** dựng làng, làm đường và trao đổi tài nguyên trên một hòn đảo, cho 2 đến 4 người bạn.
+**Cờ lật** kẹp quân đối thủ để lật thành quân mình trên bàn 8x8, đủ các phần như trên với 5 mức máy và 900 thế cờ. **Bắn tàu** giấu năm con tàu rồi thay nhau đoán ô, đấu với máy 3 mức hoặc với một người bạn. **Khai Hoang** dựng làng, làm đường và trao đổi tài nguyên trên một hòn đảo, cho 2 đến 4 người bạn. **Ma sói** cho 4 đến 12 người bạn, app làm quản trò.
 
 **Ô ăn quan** là trò rải dân ăn quan quen thuộc, đủ các phần như trên với 5 mức máy và 737 thế cờ. **Cá ngựa** chơi 2 đến 4 người, máy ngồi vào chuồng trống. **Bài binh** chơi 2 đến 4 người với bạn bè hoặc với máy.
 
@@ -110,6 +110,14 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 ## Khai Hoang
 
 Trò dựng làng trên đảo 19 ô, chơi với bạn bè (`#/khai-hoang`). Luật nằm hết trên máy chủ, trong `supabase/migrations/20270104000000_land.sql`: gieo xúc xắc, chia tài nguyên, trao đổi, tướng cướp, thẻ, đường dài nhất, và nước đi hộ người vắng. Trình duyệt chỉ nhận bài của chính mình. `src/lib/land.ts` có bản đồ và các luật cần để làm sáng chỗ được xây; `tests/land.test.ts` chơi thử các luật đó trên cơ sở dữ liệu thật.
+
+## Ma sói
+
+Trò đoán vai cho 4 đến 12 người bạn (`#/ma-soi`), có Ma sói, Tiên tri, Bảo vệ, Phù thủy, Thợ săn và Dân làng.
+
+- Máy chủ làm quản trò: chia vai, chạy đêm ngày, đếm phiếu, xét thắng thua, tất cả ở `supabase/migrations/20270106000000_wolves.sql`. Trình duyệt chỉ nhận vai của chính mình, vai người đã chết, và đồng bọn nếu là sói. Người chết thấy mọi vai ngay, người xem phải chờ hết ván. `tests/wolf.test.ts` kiểm tra điều này và chơi thử các ván ngẫu nhiên.
+- `src/lib/wolf.ts` chỉ giữ những gì màn hình cần: ai được chọn lúc này, lời kể từng việc, số vai theo số người.
+- Ban đêm app khóa micro cả làng, người chết thì khóa đến hết ván (`hold` trong `src/lib/voice.ts`).
 
 ## Bắn tàu
 

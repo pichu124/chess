@@ -5,7 +5,7 @@ import { closeChannel, onlineReady, voiceChannel } from './online'
 /** Talking at a table. Voices go straight from browser to browser; the channel only carries who is there and how to reach them.
  *  Nobody is in it until they choose to be, and a page that was reloaded starts outside again. */
 export interface Member { id: string; name: string; mic: boolean; hear: boolean; me: boolean; state: 'linking' | 'live' | 'failed'; loud: boolean; delay: number }
-export interface Voicing { joined: boolean; mic: boolean; hear: boolean; asking: boolean; blocked: boolean; members: Member[]; error: string }
+export interface Voicing { joined: boolean; /** Why the game keeps this microphone shut for now. */ held: string; mic: boolean; hear: boolean; asking: boolean; blocked: boolean; members: Member[]; error: string }
 interface Card { id: string; name: string; mic: boolean; hear: boolean }
 interface Signal { from: string; to: string; session: string; kind: 'offer' | 'answer' | 'way'; sdp: string }
 interface Link { session: string; pc: RTCPeerConnection; audio: HTMLAudioElement; state: Member['state']; tries: number; since: number; timer: ReturnType<typeof setTimeout> | undefined; loud: number; delay: number; heard: [number, number] }
@@ -20,7 +20,7 @@ export function readCards(state: Record<string, unknown[]>): Card[] {
   const out = new Map<string, Card>()
   for (const x of Object.values(state).flat() as Partial<Record<keyof Card, unknown>>[]) if (typeof x?.id === 'string' && /^[0-9a-f]{16}$/.test(x.id)) out.set(x.id, { id: x.id, name: typeof x.name === 'string' ? x.name.slice(0, 24) : '', mic: x.mic === true, hear: x.hear !== false })
   // A table never has more people than this.
-  return [...out.values()].sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, 10)
+  return [...out.values()].sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, 12)
 }
 /** Of two browsers exactly one calls the other. */
 export const calls = (me: string, other: string) => me < other
@@ -53,10 +53,12 @@ class Voice {
   private early = new Map<string, Signal>()
   private track: MediaStreamTrack | null = null
   private wish = 0
+  /** The microphone was on when the game shut it. */
+  private resume = false
   private meter: { ctx: AudioContext; node: AnalyserNode; loud: number } | null = null
   private pulse: ReturnType<typeof setInterval> | undefined
   private gauge: ReturnType<typeof setInterval> | undefined
-  private state: Voicing = { joined: false, mic: false, hear: true, asking: false, blocked: false, members: [], error: '' }
+  private state: Voicing = { joined: false, held: '', mic: false, hear: true, asking: false, blocked: false, members: [], error: '' }
   private listeners = new Set<() => void>()
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l) } }
   get = () => this.state
@@ -122,7 +124,7 @@ class Voice {
     if (speak) await this.setMic(true)
   }
   leave() {
-    this.drop(); this.hush()
+    this.drop(); this.hush(); this.resume = false
     if (this.state.joined) void this.channel?.untrack()
     this.cards = this.cards.filter((c) => c.id !== this.me); this.me = rid()
     this.emit({ joined: false, mic: false, asking: false, blocked: false, error: '' })
@@ -130,6 +132,7 @@ class Voice {
   setHear(hear: boolean) { for (const l of this.links.values()) l.audio.muted = !hear; this.emit({ hear }); this.tell(); if (hear) this.unblock() }
   /** Off means that the browser stops recording, not just that nothing is sent. */
   async setMic(on: boolean) {
+    if (on && this.state.held) { this.resume = true; return }
     if (!on) { this.hush(); this.emit({ mic: false, asking: false }); return this.tell() }
     const wish = ++this.wish
     this.emit({ asking: true, error: '' })
@@ -145,6 +148,14 @@ class Voice {
       const name = e instanceof Error ? e.name : ''
       this.emit({ mic: false, asking: false, error: name === 'NotAllowedError' ? 'Trình duyệt chưa cho dùng micro, nên bạn chỉ nghe được. Mở quyền micro cho trang này rồi bật lại.' : name === 'NotFoundError' ? 'Không tìm thấy micro trên máy này. Bạn vẫn nghe được.' : 'Không mở được micro. Có thể ứng dụng khác đang dùng.' })
     }
+  }
+  /** The game asks for silence, or with '' lets people talk again: a microphone that was on comes back, unless the page is closing. */
+  hold(why: string, back = true) {
+    if (why === this.state.held) return
+    if (why && !this.state.held) this.resume = this.state.mic || this.state.asking
+    this.emit({ held: why })
+    if (why && (this.state.mic || this.state.asking)) void this.setMic(false)
+    if (!why) { if (back && this.resume && this.state.joined) void this.setMic(true); this.resume = false }
   }
   private hush() { this.wish++; this.track?.stop(); this.track = null; void this.meter?.ctx.close().catch(() => undefined); this.meter = null; this.send() }
   private send() { for (const l of this.links.values()) for (const t of l.pc.getTransceivers()) void t.sender.replaceTrack(this.track).catch(() => undefined) }

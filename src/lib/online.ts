@@ -28,6 +28,7 @@ const MESSAGES: Record<string, string> = {
   ROOM_NOT_FOUND: 'Không tìm thấy phòng. Link có thể sai hoặc phòng đã đóng.',
   ROOM_FULL: 'Phòng này đã đủ hai người.',
   FOUR_FULL: 'Phòng này đã đủ bốn người.',
+  WOLF_FULL: 'Làng này đã đủ mười hai người.',
   ROOM_STARTED: 'Ván này đã bắt đầu nên không vào thêm được.',
   NOT_A_PLAYER: 'Bạn không ngồi trong ván này.',
   TOO_MANY_ROOMS: 'Đang có quá nhiều phòng được tạo. Thử lại sau một phút.',

@@ -18,6 +18,8 @@ const KINDS: Kind[] = [
   { name: 'Bài binh', table: 'binh_rooms', seated: false, make: () => call('binh_create', A, 90, true), join: (id, t) => call('binh_join', id, t, 'Khách', null), start: (id, t) => call('binh_start', id, t), leave: 'binh_leave', state: 'binh_state', set: { turn: 180, hints: false }, seen: { turnMs: 180_000, hints: false }, bad: { turn: 5, hints: false } },
   { name: 'Bắn tàu', table: 'ship_rooms', seated: true, make: () => call('ship_create', A, 'An', 30, false, true), join: (id, t) => call('ship_join', id, t, 'Khách'), start: (id, t) => call('ship_start', id, t), leave: 'ship_leave', state: 'ship_state', set: { turn: 60, again: true }, seen: { shotMs: 60_000, again: true }, bad: { turn: 60 } },
   { name: 'Khai Hoang', table: 'land_rooms', seated: false, make: () => call('land_create', A, 60, 10, 1), join: (id, t) => call('land_join', id, t, 'Khách', null), start: (id, t) => call('land_start', id, t), leave: 'land_leave', state: 'land_state', set: { turn: 120, goal: 8, board: 3 }, seen: { turnMs: 120_000, goal: 8, board: 3 }, bad: { turn: 120, goal: 2, board: 3 } },
+  // A village needs four people.
+  { name: 'Ma sói', table: 'wolf_rooms', seated: false, make: () => call('wolf_create', A, 120, 0, 15), join: (id, t) => call('wolf_join', id, t, 'Khách', null), start: async (id, t) => { for (const x of T.slice(2)) await call('wolf_join', id, x, 'Thêm', null).catch(() => null); return call('wolf_start', id, t) }, leave: 'wolf_leave', state: 'wolf_state', set: { turn: 300, wolves: 1, roles: 3 }, seen: { turnMs: 300_000, wolves: 1, roles: 3 }, bad: { turn: 300, wolves: 9, roles: 3 } },
 ]
 
 beforeAll(async () => {

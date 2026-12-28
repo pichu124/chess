@@ -1313,6 +1313,48 @@ const tests = {
     for (const p of [b, c, w]) assert.deepEqual(p.problems, [])
     return a
   },
+  'ma soi: a village of six through nights, votes, a hunter and a witch': async () => {
+    const phone = { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }, a = await open(), b = await open(phone), c = await open({ colorScheme: 'dark' }), d = await open(), e = await open(), f = await open(), all = [a, b, c, d, e, f], names = ['An', 'Bình', 'Chi', 'Dũng', 'Em', 'Phúc']
+    await a.goto(`${base}#/ma-soi`); await saw(a, 'app làm quản trò'); await shot(a, 'wolf-home'); await a.goto(`${base}#/ma-soi/huong-dan`); await saw(a, 'Sáu vai'); await shot(a, 'wolf-guide')
+    await a.getByRole('link', { name: 'Bạn bè', exact: true }).click(); await a.getByRole('button', { name: '2 phút' }).click(); await shot(a, 'wolf-new'); await a.getByRole('button', { name: 'Mở phòng', exact: true }).click(); await saw(a, 'Làng đang tụ họp')
+    const link = a.url(), id = link.split('/').at(-1)
+    for (const [i, p] of all.entries()) { if (i) await p.goto(link); await p.getByRole('button', { name: `Ngồi ghế ${i + 1}`, exact: true }).click(); await p.getByLabel('Tên của bạn').fill(names[i]); await p.getByRole('button', { name: 'Ngồi vào', exact: true }).click(); await p.locator('.wo-folk .me').waitFor(); if (i === 1) { await saw(a, 'Còn thiếu 2 người'); await shot(b, 'wolf-waiting-phone') } }
+    await saw(a, '6/12 người'); await shot(a, 'wolf-waiting'); const w = await open(); await w.goto(`${link}/xem`); await saw(w, 'Khi chủ phòng bấm bắt đầu')
+    await start(a); await saw(a, 'Đêm 1'); await a.locator('.wo-mine').waitFor()
+    const put = (set) => fake.admin(`update private.wolf_rooms set ${set}, turn_at = clock_timestamp(), step = step + 1, version = version + 1 where id = $1`, [id]), tap = (p, what) => p.getByRole('button', { name: what }).click()
+    await put("cast_ = '{1,2,3,4,5,6,0,0,0,0,0,0}'"); await saw(a, 'Bạn là Ma sói'); await saw(b, 'Bạn là Tiên tri'); await a.waitForTimeout(1300); await shot(a, 'wolf-night'); assert.equal(await b.getByRole('button', { name: 'Nói một câu' }).count(), 0)
+    await tap(b, 'Soi An'); await shot(b, 'wolf-seer-phone'); await b.getByRole('button', { name: 'Soi An', exact: true }).last().click(); await saw(b, 'An là ma sói!'); assert.equal(await wide(b), false)
+    await tap(c, 'Che cho Bình'); await c.getByRole('button', { name: 'Che cho Bình', exact: true }).last().click(); await saw(c, 'Bạn chọn che cho Bình')
+    await tap(a, 'Cắn Phúc'); await a.getByRole('button', { name: 'Cắn Phúc', exact: true }).last().click(); await saw(d, 'Đêm nay sói cắn Phúc'); assert.equal(await e.getByText('sói cắn').count(), 0)
+    await tap(d, 'Cứu Phúc'); await shot(d, 'wolf-witch'); await tap(d, /^Chốt: cứu Phúc/); await saw(e, 'Đêm qua không ai chết'); await e.waitForTimeout(1300); await shot(e, 'wolf-day')
+    for (const p of [a, b, c, d]) await tap(p, /Sẵn sàng bỏ phiếu/)
+    // The hunter hangs and takes the witch along.
+    await saw(b, 'Ngày 1, bỏ phiếu'); for (const p of [a, c, d]) { await tap(p, 'Treo Em'); await p.getByRole('button', { name: 'Treo Em', exact: true }).last().click(); await saw(p, 'treo Em') }
+    await shot(b, 'wolf-vote-phone'); await tap(b, 'Treo An'); await b.getByRole('button', { name: 'Treo An', exact: true }).last().click(); await b.waitForTimeout(900); await shot(c, 'wolf-vote-dark'); await tap(e, 'Không treo ai'); await tap(f, 'Không treo ai')
+    await saw(e, 'vừa chết'); await tap(e, 'Bắn Dũng'); await shot(e, 'wolf-hunter'); await e.getByRole('button', { name: 'Bắn Dũng', exact: true }).last().click(); await saw(b, 'Em bắn Dũng (Phù thủy)'); await b.waitForTimeout(900); await shot(b, 'wolf-verdict-phone')
+    assert.equal(await d.getByRole('button', { name: 'Nói một câu' }).count(), 0); await saw(a, 'Đêm 2'); await saw(d, 'Bạn đã chết nên thấy hết mọi vai'); await d.waitForTimeout(1300); await shot(d, 'wolf-ghost')
+    await saw(w, 'Đêm 2'); assert.equal(await w.locator('.wo-folk .role-sign').count(), 2); await shot(w, 'wolf-watch')
+    // Bình bitten, Chi leaves: two wolves' worth of quiet, and the wolf has won.
+    await tap(a, 'Cắn Bình'); await a.getByRole('button', { name: 'Cắn Bình', exact: true }).last().click(); await tap(c, 'Che cho Phúc'); await c.getByRole('button', { name: 'Che cho Phúc', exact: true }).last().click(); await tap(b, 'Soi Phúc'); await b.getByRole('button', { name: 'Soi Phúc', exact: true }).last().click(); await saw(c, 'Đêm qua Bình (Tiên tri) chết')
+    await c.getByRole('button', { name: 'Rời phòng' }).click(); await c.getByRole('button', { name: 'Chắc chắn rời phòng?' }).click(); await saw(a, 'Phe sói thắng, bạn thắng!'); await saw(f, 'Phe sói thắng, bạn thua'); await a.waitForTimeout(1300); await shot(a, 'wolf-over'); await shot(b, 'wolf-over-phone'); assert.equal(await wide(b), false)
+    await tap(a, 'Chơi ván nữa'); await saw(f, 'Đêm 1'); await f.goto(`${base}#/ma-soi/ho-so`); await saw(f, 'Dân làng'); await shot(f, 'wolf-profile')
+    for (const p of [b, c, d, e, f, w]) assert.deepEqual(p.problems, [])
+    return a
+  },
+  'ma soi: the village keeps every microphone shut at night, and those of the dead for good': async () => {
+    const live = fakeRealtime(), a = await open(), b = await open(), mic = (p) => p.locator('#voice-box [role=switch]').first(), is = (p, on, text) => p.waitForFunction(([on, text]) => { const x = document.querySelector('#voice-box [role=switch]'); return x?.ariaChecked === on && x.textContent.includes(text) }, [on, text])
+    for (const p of [a, b]) { await live(p.context()); await p.addInitScript(() => { const R = RTCPeerConnection; window.RTCPeerConnection = class extends R { constructor(x) { super({ ...x, iceServers: [] }) } } }) }
+    await a.goto(`${base}#/ma-soi/ban-be`); await a.getByRole('button', { name: 'Mở phòng', exact: true }).click(); await saw(a, 'Làng đang tụ họp'); const link = a.url(), id = link.split('/').at(-1); await b.goto(link)
+    for (const [p, name] of [[a, 'An'], [b, 'Bình']]) { await p.getByLabel('Tên của bạn').fill(name); await p.getByRole('button', { name: 'Ngồi chỗ bất kỳ' }).click(); await p.locator('.voice-now').click(); await p.getByRole('button', { name: p === a ? 'Vào nói chuyện' : 'Chỉ nghe' }).click() }
+    await is(a, 'true', 'Micro của bạn'); await is(b, 'false', 'Micro của bạn')
+    const put = (set) => fake.admin(`update private.wolf_rooms set ${set}, turn_at = clock_timestamp(), step = step + 1, version = version + 1 where id = $1`, [id])
+    await put("tokens[3] = gen_random_uuid(), tokens[4] = gen_random_uuid(), names[3] = 'Chi', names[4] = 'Dũng'"); await saw(a, '4/12 người'); await a.keyboard.press('Escape'); await start(a); await a.locator('.voice-now').click()
+    await is(a, 'false', 'Micro tắt đến sáng'); assert.ok(await mic(a).isDisabled()); await shot(a, 'wolf-voice')
+    // Morning: whoever was talking talks again, whoever only listened still does.
+    await put("phase = 'day', limit_ms = 90000"); await is(a, 'true', 'Micro của bạn'); await is(b, 'false', 'Micro của bạn')
+    await put('alive[1] = false'); await is(a, 'false', 'Người chết không nói'); assert.ok(await mic(a).isDisabled()); assert.ok(await mic(b).isEnabled())
+    assert.deepEqual(b.problems, []); return a
+  },
   'hosts: settings, passing the room on, taking over, closing, and rooms nobody joins': async () => {
     const a = await open(), b = await open({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
     // For two: the friend waits for the host, who changes sides and time first.

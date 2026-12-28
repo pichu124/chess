@@ -13,10 +13,11 @@ import { friendsOf, tally } from '../lib/friends'
 import { codeIn, isFourId } from '../lib/online4'
 import { isHorseId } from '../lib/onlineHorses'
 import { isBinhId } from '../lib/onlineBinh'
+import { isWolfId } from '../lib/onlineWolf'
 import { isShipId } from '../lib/onlineShips'
 import { isPokerId } from '../lib/poker'
 import { isLandId } from '../lib/onlineLand'
-import { BINH_PATH, HORSE_PATH, LAND_PATH, POKER_PATH, SHIP_PATH, WALLS_PATH, go as goTo, replaceWith } from '../lib/route'
+import { BINH_PATH, HORSE_PATH, LAND_PATH, POKER_PATH, SHIP_PATH, WALLS_PATH, WOLF_PATH, go as goTo, replaceWith } from '../lib/route'
 import type { Rules } from '../lib/rules'
 import { play } from '../lib/sound'
 import { SPORTS, isSport, reasonText, titleOf, useGame, useNav, useSport } from '../lib/sport'
@@ -64,14 +65,14 @@ export function FriendsPage({ children }: { children: ReactNode }) {
       <div className="page narrow">
         <h1>Chơi với bạn bè</h1>
         <p className="notice">Phần chơi online chưa được nối với máy chủ. Các phần khác vẫn dùng bình thường.</p>
-        {game.id !== 'poker' && game.id !== 'land' && <a className="btn primary" href={href('/dau-may')}>Đấu với máy</a>}
+        {game.id !== 'poker' && game.id !== 'land' && game.id !== 'wolf' && <a className="btn primary" href={href('/dau-may')}>Đấu với máy</a>}
       </div>
     )
   }
   const enter = () => {
     const id = codeIn(code)
     if (!id) return setWrong(true)
-    goTo(`${isBinhId(id) ? BINH_PATH : isHorseId(id) ? HORSE_PATH : isShipId(id) ? SHIP_PATH : isLandId(id) ? LAND_PATH : isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (isSport(game) ? game : SPORTS.chess)).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
+    goTo(`${isBinhId(id) ? BINH_PATH : isHorseId(id) ? HORSE_PATH : isShipId(id) ? SHIP_PATH : isLandId(id) ? LAND_PATH : isWolfId(id) ? WOLF_PATH : isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (isSport(game) ? game : SPORTS.chess)).path}/phong/${id}${/\/xem\/?\s*$/i.test(code) ? '/xem' : ''}`)
   }
   return (
     <div className="page narrow setup">

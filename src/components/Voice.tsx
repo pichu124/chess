@@ -25,7 +25,7 @@ function Panel() {
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key) }
   }, [open])
   const n = v.members.length, loud = v.members.some((m) => m.loud), failed = v.members.some((m) => m.state === 'failed')
-  const said = v.joined ? `${v.mic ? 'micro đang bật' : 'micro đang tắt'}, ${v.hear ? 'đang nghe' : 'đang tắt tiếng bàn'}` : n ? `${n} người đang nói chuyện` : 'chưa bật'
+  const said = v.joined ? `${v.held ? v.held.toLowerCase() : v.mic ? 'micro đang bật' : 'micro đang tắt'}, ${v.hear ? 'đang nghe' : 'đang tắt tiếng bàn'}` : n ? `${n} người đang nói chuyện` : 'chưa bật'
   return (
     <div className={`voice${v.joined ? ' on' : ''}${loud ? ' loud' : ''}`} ref={box} onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
       <button className="voice-now" aria-expanded={open} aria-controls="voice-box" aria-label={`Nói chuyện với bàn, ${said}`} onClick={() => setOpen(!open)}>
@@ -37,7 +37,7 @@ function Panel() {
           {n > 0 && <ul>{v.members.map((m) => <li key={m.id} className={m.loud ? 'loud' : ''}><Sign d={m.hear ? MIC : EAR} off={!m.mic || !m.hear} /><strong>{m.me ? 'Bạn' : m.name || 'Một người'}</strong><small>{v.joined ? `${about(m)}${m.mic && m.delay >= 250 ? `, trễ ${(m.delay / 1000).toLocaleString('vi', { maximumFractionDigits: 1 })} giây` : ''}` : m.mic ? 'Đang bật micro' : 'Chỉ nghe'}</small></li>)}</ul>}
           {v.joined ? <>
             {n < 2 && <p>Chưa có ai khác. Người trong bàn sẽ thấy số 1 trên nút Voice.</p>}
-            <button className="voice-switch" role="switch" aria-checked={v.mic} disabled={v.asking} onClick={() => void voice.setMic(!v.mic)}><Sign d={MIC} off={!v.mic} /><span>{v.asking ? 'Đang mở micro…' : 'Micro của bạn'}</span><i /></button>
+            <button className="voice-switch" role="switch" aria-checked={v.mic} disabled={v.asking || !!v.held} onClick={() => void voice.setMic(!v.mic)}><Sign d={MIC} off={!v.mic} /><span>{v.held ? v.held : v.asking ? 'Đang mở micro…' : 'Micro của bạn'}</span><i /></button>
             <button className="voice-switch" role="switch" aria-checked={v.hear} onClick={() => voice.setHear(!v.hear)}><Sign d={EAR} off={!v.hear} /><span>Nghe cả bàn</span><i /></button>
             {v.error && <p className="notice bad" role="alert">{v.error}</p>}
             {v.blocked && v.hear && <button className="btn primary" onClick={() => voice.unblock()}>Chạm để bật tiếng</button>}

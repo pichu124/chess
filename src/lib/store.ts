@@ -80,7 +80,7 @@ export interface AppState {
 }
 
 /** A finished race of Cá ngựa. `place` counts from 1; null when several people shared one screen. */
-export interface RaceRecord { id: string; at: string; kind: 'here' | 'friend'; /** In Khai Hoang the points it took to win. */ horses: number; place: number | null; order: string[] }
+export interface RaceRecord { id: string; at: string; kind: 'here' | 'friend'; /** In Khai Hoang the points it took to win, in Ma sói one's role; there `place` is 1 for the side that won. */ horses: number; place: number | null; order: string[] }
 /** `bots`: played on this device against machines (Bài binh). */
 export interface PokerEvening { id: string; at: string; hands: number; net: number; names: string[]; bots?: boolean }
 
@@ -220,7 +220,8 @@ export const horseStore = createStore(browserStorage(), 'o-co:horses:v1')
 export const binhStore = createStore(browserStorage(), 'o-co:binh:v1')
 export const shipStore = createStore(browserStorage(), 'o-co:ships:v1')
 export const landStore = createStore(browserStorage(), 'o-co:land:v1')
-const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore], [QUAN_STORAGE_KEY, quanStore], [FLIP_STORAGE_KEY, flipStore], ['o-co:poker:v1', pokerStore], ['o-co:horses:v1', horseStore], ['o-co:binh:v1', binhStore], ['o-co:ships:v1', shipStore], ['o-co:land:v1', landStore]]
+export const wolfStore = createStore(browserStorage(), 'o-co:wolf:v1')
+const ALL: [string, Store][] = [[STORAGE_KEY, store], [XQ_STORAGE_KEY, xqStore], [WALLS_STORAGE_KEY, wallsStore], [CARO_STORAGE_KEY, caroStore], [QUAN_STORAGE_KEY, quanStore], [FLIP_STORAGE_KEY, flipStore], ['o-co:poker:v1', pokerStore], ['o-co:horses:v1', horseStore], ['o-co:binh:v1', binhStore], ['o-co:ships:v1', shipStore], ['o-co:land:v1', landStore], ['o-co:wolf:v1', wolfStore]]
 if (typeof window !== 'undefined') {
   // Another tab saved something: pick it up instead of overwriting it later.
   window.addEventListener('storage', (e) => ALL.find(([key]) => key === e.key)?.[1].reload())
