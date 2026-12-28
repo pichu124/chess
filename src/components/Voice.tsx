@@ -34,7 +34,7 @@ function Panel() {
       {open && (
         <div id="voice-box">
           <h2>Nói chuyện với bàn</h2>
-          {n > 0 && <ul>{v.members.map((m) => <li key={m.id} className={m.loud ? 'loud' : ''}><Sign d={m.hear ? MIC : EAR} off={!m.mic || !m.hear} /><strong>{m.me ? 'Bạn' : m.name || 'Một người'}</strong><small>{v.joined ? about(m) : m.mic ? 'Đang bật micro' : 'Chỉ nghe'}</small></li>)}</ul>}
+          {n > 0 && <ul>{v.members.map((m) => <li key={m.id} className={m.loud ? 'loud' : ''}><Sign d={m.hear ? MIC : EAR} off={!m.mic || !m.hear} /><strong>{m.me ? 'Bạn' : m.name || 'Một người'}</strong><small>{v.joined ? `${about(m)}${m.mic && m.delay >= 250 ? `, trễ ${(m.delay / 1000).toLocaleString('vi', { maximumFractionDigits: 1 })} giây` : ''}` : m.mic ? 'Đang bật micro' : 'Chỉ nghe'}</small></li>)}</ul>}
           {v.joined ? <>
             {n < 2 && <p>Chưa có ai khác. Người trong bàn sẽ thấy số 1 trên nút Voice.</p>}
             <button className="voice-switch" role="switch" aria-checked={v.mic} disabled={v.asking} onClick={() => void voice.setMic(!v.mic)}><Sign d={MIC} off={!v.mic} /><span>{v.asking ? 'Đang mở micro…' : 'Micro của bạn'}</span><i /></button>
@@ -42,6 +42,7 @@ function Panel() {
             {v.error && <p className="notice bad" role="alert">{v.error}</p>}
             {v.blocked && v.hear && <button className="btn primary" onClick={() => voice.unblock()}>Chạm để bật tiếng</button>}
             {failed && <p className="notice bad" role="alert">Mạng của một bên không cho nối thẳng. Thử lại, hoặc đổi sang Wi-Fi khác. <button className="btn" onClick={() => voice.retry()}>Nối lại</button></p>}
+            {n > 1 && <details><summary>Thấy tiếng bị trễ?</summary><p>Tai nghe Bluetooth tự làm trễ thêm khá nhiều. Thử tai nghe dây hoặc loa ngoài, rồi đến Wi-Fi gần hơn hoặc đổi sang 4G.</p></details>}
             <button className="btn" onClick={() => voice.leave()}>Rời voice</button>
           </> : <>
             <p>Không vào thì bạn không nghe ai và không ai nghe bạn.</p>

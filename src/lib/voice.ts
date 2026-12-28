@@ -4,11 +4,11 @@ import { closeChannel, onlineReady, voiceChannel } from './online'
 
 /** Talking at a table. Voices go straight from browser to browser; the channel only carries who is there and how to reach them.
  *  Nobody is in it until they choose to be, and a page that was reloaded starts outside again. */
-export interface Member { id: string; name: string; mic: boolean; hear: boolean; me: boolean; state: 'linking' | 'live' | 'failed'; loud: boolean }
+export interface Member { id: string; name: string; mic: boolean; hear: boolean; me: boolean; state: 'linking' | 'live' | 'failed'; loud: boolean; delay: number }
 export interface Voicing { joined: boolean; mic: boolean; hear: boolean; asking: boolean; blocked: boolean; members: Member[]; error: string }
 interface Card { id: string; name: string; mic: boolean; hear: boolean }
-interface Signal { from: string; to: string; session: string; kind: 'offer' | 'answer'; sdp: string }
-interface Link { session: string; pc: RTCPeerConnection; audio: HTMLAudioElement; state: Member['state']; tries: number; since: number; timer: ReturnType<typeof setTimeout> | undefined; loud: number }
+interface Signal { from: string; to: string; session: string; kind: 'offer' | 'answer' | 'way'; sdp: string }
+interface Link { session: string; pc: RTCPeerConnection; audio: HTMLAudioElement; state: Member['state']; tries: number; since: number; timer: ReturnType<typeof setTimeout> | undefined; loud: number; delay: number; heard: [number, number] }
 
 export const voiceReady = onlineReady && typeof RTCPeerConnection !== 'undefined'
 const SERVERS: RTCConfiguration = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }
@@ -24,13 +24,20 @@ export function readCards(state: Record<string, unknown[]>): Card[] {
 }
 /** Of two browsers exactly one calls the other. */
 export const calls = (me: string, other: string) => me < other
-const isSignal = (x: Partial<Signal>): x is Signal => [x.from, x.to, x.session, x.sdp].every((v) => typeof v === 'string') && (x.kind === 'offer' || x.kind === 'answer')
-/** All ways to reach this browser are found first and sent along, so that one message each way is enough. */
+const isSignal = (x: Partial<Signal>): x is Signal => [x.from, x.to, x.session, x.sdp].every((v) => typeof v === 'string') && (x.kind === 'offer' || x.kind === 'answer' || x.kind === 'way')
+/** One message each way is nearly always enough: it waits until this browser knows how it looks from outside, but not for servers that never answer. Ways found later follow on their own. */
 const gathered = (pc: RTCPeerConnection) => new Promise<void>((done) => {
   if (pc.iceGatheringState === 'complete') return done()
-  const t = setTimeout(done, 2000)
-  pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); done() } })
+  let t = setTimeout(done, 2000)
+  pc.addEventListener('icecandidate', ({ candidate: c }) => { if (!c) { clearTimeout(t); done() } else if (c.type === 'srflx') { clearTimeout(t); t = setTimeout(done, 120) } })
 })
+/** Sorts out what comes too late, where the browser can (see voiceGate). Until the worker has said it runs, voices take the usual way, so that it can never silence anybody. */
+let gate: Worker | null = null
+function openGate() {
+  if (gate || typeof RTCRtpScriptTransform === 'undefined') return
+  const w = new Worker(new URL('./voiceWorker.ts', import.meta.url), { type: 'module' })
+  w.onmessage = () => { gate = w }
+}
 
 class Voice {
   private topic = ''
@@ -48,6 +55,7 @@ class Voice {
   private wish = 0
   private meter: { ctx: AudioContext; node: AnalyserNode; loud: number } | null = null
   private pulse: ReturnType<typeof setInterval> | undefined
+  private gauge: ReturnType<typeof setInterval> | undefined
   private state: Voicing = { joined: false, mic: false, hear: true, asking: false, blocked: false, members: [], error: '' }
   private listeners = new Set<() => void>()
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l) } }
@@ -55,8 +63,8 @@ class Voice {
 
   private emit(change: Partial<Voicing> = {}) {
     const s = { ...this.state, ...change }, now = Date.now()
-    const others = this.cards.filter((c) => c.id !== this.me).map((c): Member => { const l = this.links.get(c.id); return { ...c, me: false, state: l?.state ?? 'linking', loud: c.mic && !!l && now - l.loud < 400 } })
-    const members = s.joined ? [{ id: this.me, name: this.name, mic: s.mic, hear: s.hear, me: true, state: 'live' as const, loud: s.mic && !!this.meter && now - this.meter.loud < 400 }, ...others] : others
+    const others = this.cards.filter((c) => c.id !== this.me).map((c): Member => { const l = this.links.get(c.id); return { ...c, me: false, state: l?.state ?? 'linking', loud: c.mic && !!l && now - l.loud < 400, delay: l?.delay ?? 0 } })
+    const members = s.joined ? [{ id: this.me, name: this.name, mic: s.mic, hear: s.hear, me: true, state: 'live' as const, loud: s.mic && !!this.meter && now - this.meter.loud < 400, delay: 0 }, ...others] : others
     if (JSON.stringify({ ...s, members }) === JSON.stringify(this.state)) return
     this.state = { ...s, members }
     this.listeners.forEach((l) => l())
@@ -108,7 +116,8 @@ class Voice {
   /** Must run from a tap, or phones do not let the voices of others be heard. */
   async join(speak: boolean) {
     this.emit({ joined: true, hear: true, error: '' })
-    clearInterval(this.pulse); this.pulse = setInterval(() => this.listen(), 150)
+    try { openGate() } catch { /* voices come through without it, only later on a bad line */ }
+    clearInterval(this.pulse); this.pulse = setInterval(() => this.listen(), 150); clearInterval(this.gauge); this.gauge = setInterval(() => void this.time(), 2000)
     this.tell(); this.meet(this.cards)
     if (speak) await this.setMic(true)
   }
@@ -152,6 +161,19 @@ class Voice {
     this.emit()
   }
 
+  /** About how long a voice takes from mouth to ear, headsets left out: half the way there and back, what the buffer holds, and some 60 ms for packing and playing. */
+  private async time() {
+    if (!this.state.joined) return clearInterval(this.gauge)
+    await Promise.all([...this.links.values()].filter((l) => l.state === 'live').map(async (l) => {
+      let way = 0, sum = 0, n = 0
+      try { (await l.pc.getStats()).forEach((s: { type: string; nominated?: boolean; currentRoundTripTime?: number; jitterBufferDelay?: number; jitterBufferEmittedCount?: number }) => { if (s.type === 'candidate-pair' && s.nominated) way = (s.currentRoundTripTime ?? 0) * 500; if (s.type === 'inbound-rtp') { sum = s.jitterBufferDelay ?? 0; n = s.jitterBufferEmittedCount ?? 0 } }) } catch { return }
+      const more = n - l.heard[1]
+      l.delay = more > 0 ? Math.round((way + ((sum - l.heard[0]) / more) * 1000 + 60) / 50) * 50 : 0
+      l.heard = [sum, n]
+    }))
+    this.emit()
+  }
+
   private meet(cards: Card[]) {
     this.cards = cards
     if (this.state.joined) {
@@ -170,9 +192,9 @@ class Voice {
   private link(id: string, session: string, tries: number): Link {
     const since = this.links.get(id)?.since ?? Date.now()
     this.unlink(id)
-    const pc = new RTCPeerConnection(SERVERS), l: Link = { session, pc, audio: new Audio(), state: 'linking', tries, since, timer: undefined, loud: 0 }
+    const pc = new RTCPeerConnection(SERVERS), l: Link = { session, pc, audio: new Audio(), state: 'linking', tries, since, timer: undefined, loud: 0, delay: 0, heard: [0, 0] }
     l.audio.muted = !this.state.hear
-    pc.ontrack = (e) => { l.audio.srcObject = new MediaStream([e.track]); this.play(l) }
+    pc.ontrack = (e) => { if (gate) try { e.receiver.transform = new RTCRtpScriptTransform(gate) } catch { /* the usual way */ } l.audio.srcObject = new MediaStream([e.track]); this.play(l) }
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') { clearTimeout(l.timer); l.state = 'live'; l.tries = 0; this.emit() }
       if (pc.connectionState === 'failed') this.lost(id, l)
@@ -193,6 +215,7 @@ class Voice {
   }
   private post(to: string, session: string, kind: Signal['kind'], pc: RTCPeerConnection) {
     void this.channel?.send({ type: 'broadcast', event: 'signal', payload: { from: this.me, to, session, kind, sdp: pc.localDescription!.sdp } satisfies Signal })
+    if (pc.iceGatheringState !== 'complete') pc.addEventListener('icecandidate', ({ candidate: c }) => { if (c?.candidate) void this.channel?.send({ type: 'broadcast', event: 'signal', payload: { from: this.me, to, session, kind: 'way', sdp: c.candidate } satisfies Signal }) })
   }
   private async call(id: string, tries: number) {
     const l = this.link(id, rid(), tries)
@@ -206,8 +229,9 @@ class Voice {
   private async take(s: Signal) {
     if (s.to !== this.me || !this.state.joined) return
     // Only people everybody can see in the list are let in.
-    if (!this.cards.some((c) => c.id === s.from)) { if (this.early.size < 20) this.early.set(s.from, s); return }
+    if (!this.cards.some((c) => c.id === s.from)) { if (s.kind === 'offer' && this.early.size < 20) this.early.set(s.from, s); return }
     try {
+      if (s.kind === 'way') { const l = this.links.get(s.from); if (l?.session === s.session) await l.pc.addIceCandidate({ candidate: s.sdp, sdpMid: '0', sdpMLineIndex: 0 }); return }
       if (s.kind === 'answer') { const l = this.links.get(s.from); if (l?.session === s.session && l.pc.signalingState === 'have-local-offer') await l.pc.setRemoteDescription({ type: 'answer', sdp: s.sdp }); return }
       if (calls(this.me, s.from) || this.links.get(s.from)?.session === s.session) return
       const l = this.link(s.from, s.session, 0)
