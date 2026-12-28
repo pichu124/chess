@@ -64,6 +64,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
 
 /** What everybody heard since the night or the vote ended. */
 const newsOf = (story: WolfEvent[]) => { const l = story.filter((e) => ['dawn', 'vote', 'shot', 'left'].includes(e.t)); return l.slice(Math.max(0, l.findLastIndex((e) => e.t === 'dawn' || e.t === 'vote'))) }
+const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const VERB = { bite: 'Cắn', look: 'Soi', guard: 'Che cho', vote: 'Treo', shoot: 'Bắn', potion: 'Độc' }
 
 function Village({ s, at, watch, offline, accept, fail, latest }: { s: WolfRoom; at: number; watch: boolean; offline: boolean; accept: (s: WolfRoom) => void; fail: (e: unknown) => void; latest: { current: WolfRoom | null } }) {
@@ -78,6 +79,7 @@ function Village({ s, at, watch, offline, accept, fail, latest }: { s: WolfRoom;
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const playing = s.status === 'playing', waiting = s.status === 'waiting', over = s.status === 'over'
   const name = useCallback((x: Seat) => (over ? (x === me && s.result?.cast[x] ? 'Bạn' : s.result?.names[x]) || `Ghế ${x + 1}` : x === me ? 'Bạn' : s.seats[x]?.name || `Ghế ${x + 1}`), [me, s, over])
+  const told = (e: WolfEvent) => upper(tell(e, inside)), inside = (x: Seat) => name(x).replace(/^Bạn$/, x === me ? 'bạn' : 'Bạn')
   const mine = me !== null && s.seats[me]?.plays ? s.seats[me]! : null, role = playing ? s.cast?.[me ?? -1] ?? null : null, dark = playing && (s.phase === 'night' || s.phase === 'witch'), quiet = silent(s), todo = asked(s)
 
   // The server has no clock of its own: whoever sits here says that the time is up, one after another.
@@ -151,8 +153,8 @@ function Village({ s, at, watch, offline, accept, fail, latest }: { s: WolfRoom;
   const news = playing && !dark ? newsOf(s.story) : [], last = votes.length ? null : over ? newsOf(s.story).at(-1) : null
   const shown = playing ? SEATS.filter((x) => s.seats[x]?.plays) : SEATS
 
-  const heading = waiting ? 'Làng đang tụ họp' : over ? (s.result!.wolves ? 'Phe sói thắng' : 'Phe dân thắng') : dark ? `Đêm ${s.day}` : s.phase === 'day' ? `Ngày ${s.day}, bàn bạc` : s.phase === 'vote' ? `Ngày ${s.day}, bỏ phiếu` : s.phase === 'hunter' ? 'Phát súng cuối' : `Ngày ${s.day}, phán quyết`
-  const line = waiting ? `${people}/${MAX} người. ${people >= MIN ? `Làng sẽ có ${countText(villageOf(people, +next.wolves, +next.roles))}.` : `Cần từ ${MIN} người để bắt đầu.`}` : over ? (last ? tell(last, name) : '') : dark ? 'Cả làng đi ngủ. Ai có việc thì làm trong đêm.' : news.map((e) => tell(e, name)).join(' ')
+  const heading = waiting ? 'Làng đang tụ họp' : over ? (s.result!.wolves ? 'Phe sói thắng' : 'Phe dân thắng') : dark ? `Đêm ${s.day}` : s.phase === 'day' ? `Ngày ${s.day}, bàn bạc` : s.phase === 'vote' ? `Ngày ${s.day}, bỏ phiếu` : s.phase === 'hunter' ? 'Phát bắn cuối' : `Ngày ${s.day}, phán quyết`
+  const line = waiting ? `${people}/${MAX} người. ${people >= MIN ? `Làng sẽ có ${countText(villageOf(people, +next.wolves, +next.roles))}.` : `Cần từ ${MIN} người để bắt đầu.`}` : over ? (last ? told(last) : '') : dark ? 'Cả làng đi ngủ. Ai có việc thì làm trong đêm.' : news.map((e) => told(e)).join(' ')
 
   let bar: React.ReactNode = null
   const target = chosen !== null && todo.from.includes(chosen) ? chosen : null, off = sending || busy
@@ -223,7 +225,7 @@ function Village({ s, at, watch, offline, accept, fail, latest }: { s: WolfRoom;
         <HostPanel s={s} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} pack={pack} value={unpack(+next.turn_ms, +next.wolves, +next.roles)} />
         {me !== null && <Voice topic={id} name={s.seats[me]?.name ?? ''} />}
         {me !== null && !quiet && <Talk onSay={(c) => sayIn<WolfRoom>(id, c).then(accept)} />}
-        {s.story.length > 0 && !waiting && <section><h2>{over ? 'Chuyện đã xảy ra' : 'Nhật ký'}</h2><ol className="past long wo-story" tabIndex={0} aria-label="Nhật ký ván này">{s.story.slice().reverse().map((e) => <li key={e.n} className={e.t}>{e.t !== 'start' && e.t !== 'end' && <small>{['vote', 'shot', 'left'].includes(e.t) ? 'Ngày' : 'Đêm'} {e.day}</small>}<span>{tell(e, name)}{e.t === 'vote' && tally(e.votes).map((v) => <em key={v.at}>{v.by.map(name).join(', ')} {v.at === NOBODY ? 'không treo ai' : `chọn ${name(v.at - 1)}`}</em>)}</span></li>)}</ol></section>}
+        {s.story.length > 0 && !waiting && <section><h2>{over ? 'Chuyện đã xảy ra' : 'Nhật ký'}</h2><ol className="past long wo-story" tabIndex={0} aria-label="Nhật ký ván này">{s.story.slice().reverse().map((e) => <li key={e.n} className={e.t}>{e.t !== 'start' && e.t !== 'end' && <small>{['vote', 'shot', 'left'].includes(e.t) ? 'Ngày' : 'Đêm'} {e.day}</small>}<span>{told(e)}{e.t === 'vote' && tally(e.votes).map((v) => <em key={v.at}>{upper(v.by.map(inside).join(', '))} {v.at === NOBODY ? 'không treo ai' : `chọn ${inside(v.at - 1)}`}</em>)}</span></li>)}</ol></section>}
         {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số ván thắng</h2><ul className="book">{SEATS.filter((x) => s.seats[x]?.here).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{x === me ? 'Bạn' : s.seats[x]!.name}</span><small /><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}
         {waiting && <p className="quiet">Bàn bạc {s.turnMs / 60_000} phút mỗi ngày. Mã phòng: <strong>{id}</strong>.</p>}
         <HowTo />
