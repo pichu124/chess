@@ -7,7 +7,7 @@ import { Deal, useDeal } from '../components/Deal'
 import { LongList } from '../components/LongList'
 import { Choice, ConfirmButton, MotionNotice } from '../components/bits'
 import type { BinhPast } from '../lib/onlineBinh'
-import { BINH_LEVELS, FOUL, type Lay, PAY, type Pay, SWEEP, WHITES, arrange, byRank, bySuit, dealCards, isPay, samePay, settle, signed, whiteOf } from '../lib/binh'
+import { ACE, BINH_LEVELS, FOUL, type Lay, PAY, type Pay, SWEEP, WHITES, arrange, byRank, bySuit, dealCards, grown, isPay, samePay, settle, signed, whiteOf } from '../lib/binh'
 import { cards } from '../lib/poker'
 import { BINH_PATH } from '../lib/route'
 import { play } from '../lib/sound'
@@ -42,6 +42,7 @@ const whole = (l: unknown): l is Lay => Array.isArray(l) && l.length === 13 && l
 function load(): Local | null {
   try {
     const g = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Local | null
+    if (g) { g.pay = grown(g.pay) as Pay; g.nextPay = grown(g.nextPay, PAY[ACE]) as Pay; if (Array.isArray(g.past)) g.past = g.past.map((h) => h && { ...h, pay: grown(h.pay) as Pay }) }
     return g && whole(g.lay) && g.dealt.length === g.bots + 1 && g.dealt.every(whole) && g.totals.length === g.bots + 1 && (!g.shown || g.shown.every(whole)) ? { ...g, pay: isPay(g.pay) ? g.pay : PAY, nextPay: isPay(g.nextPay) ? g.nextPay : PAY, past: Array.isArray(g.past) ? g.past.filter((h) => isPay(h?.pay) && Array.isArray(h.laid) && h.laid.every(whole)) : [], since: Date.now() } : null
   } catch { return null }
 }
@@ -153,7 +154,7 @@ export const Rules = ({ pay }: { pay: Pay }): ReactNode => {
   const { href } = useNav()
   return (
     <section className="howto"><h2>Nhớ nhanh</h2>
-      <ul><li><strong>Chi đầu</strong> 5 lá phải mạnh nhất, rồi <strong>chi giữa</strong> 5 lá, yếu nhất là <strong>chi cuối</strong> 3 lá.</li><li>Xếp ngược là binh lủng, thua cả 3 chi{pay[FOUL]! > 1 && `, tính ${times(pay[FOUL]!)}`}.</li><li>Mỗi chi thường ăn 1 điểm của từng người. Ăn cả 3 chi là sập làng{pay[SWEEP]! > 1 && `, tính ${times(pay[SWEEP]!)}`}.</li></ul>
+      <ul><li><strong>Chi đầu</strong> 5 lá phải mạnh nhất, rồi <strong>chi giữa</strong> 5 lá, yếu nhất là <strong>chi cuối</strong> 3 lá.</li><li>Xếp ngược là binh lủng, thua cả 3 chi{pay[FOUL]! > 1 && `, tính ${times(pay[FOUL]!)}`}.</li><li>Mỗi chi thường ăn 1 điểm của từng người. Ăn cả 3 chi là sập làng{pay[SWEEP]! > 1 && `, tính ${times(pay[SWEEP]!)}`}.</li>{!!pay[ACE] && <li>Mỗi lá A được {pay[ACE]} điểm của từng người. Hai người cùng có thì trừ cho nhau.</li>}</ul>
       <details><summary>Bài nào mạnh hơn</summary><HandRanks /></details>
       <a href={href('/huong-dan')}>Xem đủ luật</a>
     </section>
@@ -167,6 +168,7 @@ const RULES: [string, string][] = [
   ['So chi', 'Mọi người cùng mở. Từng cặp so chi đầu với chi đầu, chi giữa với chi giữa, chi cuối với chi cuối. Bằng nhau thì chi đó hòa.'],
   ['Tính điểm', 'Ăn một chi được cộng, thua một chi bị trừ đúng chừng ấy. Cộng điểm cả bàn lúc nào cũng bằng 0, nên điểm có thể âm.'],
   ['Sập làng', 'Ăn cả 3 chi của một người thì điểm với người đó tính gấp đôi.'],
+  ['Lá A', 'Mỗi lá A được thêm 1 điểm của từng người, dù thắng, thua hay binh lủng. Bạn có 2 lá, người kia có 1 lá thì bạn được 1 điểm của người đó. Điểm lá A không bị nhân lên khi sập làng.'],
 ]
 export function BinhGuide() {
   const { href } = useNav()

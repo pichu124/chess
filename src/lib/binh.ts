@@ -30,14 +30,16 @@ const kindOf = (weight: number) => Math.floor(weight / UNIT)
 
 /** What wins how many points. People count differently, so each table can have its own; the server keeps them in this order too. Any other row counts one.
  *  First row: four of a kind, straight flush. Second: full house, four of a kind, straight flush. Last: three of a kind.
- *  How often all three rows count, and all three of rows in the wrong order. Then the hands that win as dealt, as in WHITES. */
+ *  How often all three rows count, and all three of rows in the wrong order. Then the hands that win as dealt, as in WHITES, and last what each ace earns from everybody, 0 for nothing. */
 export type Pay = readonly number[]
-export const PAY: Pay = [4, 5, 2, 8, 10, 3, 2, 2, 26, 13, 6, 6, 6]
+export const PAY: Pay = [4, 5, 2, 8, 10, 3, 2, 2, 26, 13, 6, 6, 6, 1]
 /** Nothing but the rows: a hand that wins as dealt counts as all three. */
-export const PLAIN: Pay = [1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3]
-export const SWEEP = 6, FOUL = 7, FIRST_WHITE = 8, MOST = 99
-export const samePay = (a: Pay, b: Pay) => a.every((n, i) => n === b[i])
-export const isPay = (p: unknown): p is Pay => Array.isArray(p) && p.length === PAY.length && p.every((n, i) => Number.isInteger(n) && n >= 1 && n <= (i === SWEEP || i === FOUL ? 3 : MOST))
+export const PLAIN: Pay = [1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3, 0]
+export const SWEEP = 6, FOUL = 7, FIRST_WHITE = 8, ACE = 13, MOST = 99
+export const samePay = (a: Pay, b: Pay) => PAY.every((_, i) => (a[i] ?? 0) === (b[i] ?? 0))
+export const isPay = (p: unknown): p is Pay => Array.isArray(p) && p.length === PAY.length && p.every((n, i) => Number.isInteger(n) && n >= (i === ACE ? 0 : 1) && n <= (i === SWEEP || i === FOUL ? 3 : MOST))
+/** Points from before aces counted have thirteen numbers. They go on as they were, or with `ace` for what comes next. */
+export const grown = (p: unknown, ace = 0): unknown => (Array.isArray(p) && p.length === ACE ? [...p, samePay(p, PLAIN) ? 0 : ace] : p)
 /** What a row is worth when it wins: rare hands count for more than one. */
 export const worth = (row: number, kind: number, pay: Pay = PAY) => (row === 0 ? (kind === 8 ? pay[1]! : kind === 7 ? pay[0]! : 1) : row === 1 ? (kind === 8 ? pay[4]! : kind === 7 ? pay[3]! : kind === 6 ? pay[2]! : 1) : kind === 3 ? pay[5]! : 1)
 /** Rows in the wrong order: a later one beats the one before it. */
@@ -87,11 +89,16 @@ function whitesOf(cards: readonly Card[]): { kind: White; lay: Lay }[] {
   return found
 }
 
-/** What one player gets from another: by row, then what comes on top for winning all three or for a hand that wins as dealt. */
-export interface Duel { rows: [number, number, number]; extra: number; total: number; why: 'white' | 'foul' | 'sweep' | null }
-interface Side { white: number; foul: boolean; rows: number[] }
-const sideOf = (lay: Lay, pay: Pay): Side => { const w = whiteOf(lay, pay); return { white: w ? whitePoints(w.kind, pay) : 0, foul: !w && foul(lay), rows: rowsOf(lay).map(weigh) } }
+/** What one player gets from another: by row, then what comes on top for winning all three or for a hand that wins as dealt, then for aces. */
+export interface Duel { rows: [number, number, number]; extra: number; aces: number; total: number; why: 'white' | 'foul' | 'sweep' | null }
+interface Side { white: number; aces: number; foul: boolean; rows: number[] }
+const sideOf = (lay: Lay, pay: Pay): Side => { const w = whiteOf(lay, pay); return { aces: lay.filter((c) => rank(c) === 12).length, white: w ? whitePoints(w.kind, pay) : 0, foul: !w && foul(lay), rows: rowsOf(lay).map(weigh) } }
 function against(a: Side, b: Side, pay: Pay): Duel {
+  // Aces count whatever else happens, and are never doubled.
+  const d = fight(a, b, pay), aces = (a.aces - b.aces) * (pay[ACE] ?? 0)
+  return { ...d, aces, total: d.total + aces }
+}
+function fight(a: Side, b: Side, pay: Pay): Omit<Duel, 'aces'> {
   if (a.white || b.white) { const total = a.white === b.white ? 0 : a.white > b.white ? a.white : -b.white; return { rows: [0, 0, 0], extra: total, total, why: 'white' } }
   if (a.foul && b.foul) return { rows: [0, 0, 0], extra: 0, total: 0, why: 'foul' }
   const rows = [0, 1, 2].map((i) => {
@@ -104,15 +111,15 @@ function against(a: Side, b: Side, pay: Pay): Duel {
 }
 export interface Settled {
   net: number[]
-  /** Added up over all others: each row, then the rest. */
-  parts: [number, number, number, number][]
+  /** Added up over all others: each row, then what comes on top, then aces. */
+  parts: [number, number, number, number, number][]
   duels: (Duel | null)[][]
 }
 /** Everybody against everybody. Seats without cards are null. What one wins another loses, so it always adds up to nothing. */
 export function settle(lays: (Lay | null)[], pay: Pay = PAY): Settled {
   const sides = lays.map((l) => l && sideOf(l, pay)), duels = sides.map((a, i) => sides.map((b, j) => (a && b && i !== j ? against(a, b, pay) : null)))
   const sum = (l: (Duel | null)[], of: (d: Duel) => number) => l.reduce((t, d) => t + (d ? of(d) : 0), 0)
-  return { net: duels.map((l) => sum(l, (d) => d.total)), parts: duels.map((l) => [sum(l, (d) => d.rows[0]), sum(l, (d) => d.rows[1]), sum(l, (d) => d.rows[2]), sum(l, (d) => d.extra)]), duels }
+  return { net: duels.map((l) => sum(l, (d) => d.total)), parts: duels.map((l) => [sum(l, (d) => d.rows[0]), sum(l, (d) => d.rows[1]), sum(l, (d) => d.rows[2]), sum(l, (d) => d.extra), sum(l, (d) => d.aces)]), duels }
 }
 
 /** The cards of each row in the order people read them: what makes the hand first. */
@@ -195,7 +202,7 @@ export function arrange(cards: readonly Card[], level = 2, pay: Pay = PAY, met =
   let best = -Infinity, choice: readonly number[] = []
   for (const { value, way } of [...seen.values()].sort((a, b) => b.value - a.value).slice(0, CLOSE)) {
     const x = weight[way[0]]!, y = weight[way[1]]!, z = weight[way[2]]!, wx = worth(0, kindOf(x), pay), wy = worth(1, kindOf(y), pay), wz = worth(2, kindOf(z), pay)
-    // The other sum settles what these hands leave equal. Below is `against`, written out because it runs a million times.
+    // The other sum settles what these hands leave equal. Below is `fight`, written out because it runs a million times.
     let sum = value / 1000
     for (let i = 0; i < foes.length; i += 7) {
       const a = foes[i]!, b = foes[i + 1]!, c = foes[i + 2]!

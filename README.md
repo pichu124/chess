@@ -83,6 +83,7 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 
 - Mọi phòng bạn bè đều có nút Voice ở đầu trang, chỉ hiện với người đang ngồi chơi. Không vào thì không nghe ai và không ai nghe mình; vào rồi thì bật tắt micro và tắt tiếng cả bàn riêng từng thứ. Tải lại trang là ra ngoài.
 - Tiếng nói đi thẳng giữa các trình duyệt bằng WebRTC (`src/lib/voice.ts`), không qua máy chủ và không được ghi lại. Kênh trực tiếp của Supabase chỉ báo ai đang ở đó và cách nối; cơ sở dữ liệu không liên quan.
+- Mạng khựng một nhịp là trình duyệt giữ mọi tiếng nói sau đó lại lâu hơn. `src/lib/voiceGate.ts` bỏ những mẩu đến quá muộn, nên chỉ hụt một nhịp ngắn thay vì trễ dài. Đo trên đường mạng giả lập cứ 6 giây khựng một lần: trễ từ khoảng 270 ms còn khoảng 130 ms. Trình duyệt không có `RTCRtpScriptTransform` thì chạy như cũ. Tai nghe Bluetooth tự trễ thêm, app không chỉnh được.
 - Chưa có máy chủ chuyển tiếp (TURN), nên có mạng sẽ không nối được, hay gặp nhất là 4G hoặc Wi-Fi công ty. Khi đó app báo rõ và cho thử lại. Có TURN thì thêm vào `SERVERS`.
 
 ## Chủ phòng
@@ -121,7 +122,7 @@ Trò dựng làng trên đảo 19 ô, chơi với bạn bè (`#/khai-hoang`). Lu
 Mỗi người 13 lá, xếp thành ba chi rồi cùng mở. Người ăn chi được cộng, người thua bị trừ đúng chừng ấy, nên cả bàn lúc nào cũng cộng lại bằng 0. Chỉ có điểm, không có tiền.
 
 - Luật và cách tính điểm có hai bản: `src/lib/binh.ts` cho ván với máy, và `supabase/migrations/20261230000000_binh.sql` cho phòng bạn bè. `tests/binh.test.ts` so hai bản với nhau trên 1.200 bàn, một nửa dùng luật riêng.
-- Mỗi bàn chỉnh được số điểm: 13 con số theo thứ tự của `PAY` trong `src/lib/binh.ts`, giao diện ở `src/components/BinhPay.tsx`, phòng bạn bè ở `supabase/migrations/20261231000000_binh_pay.sql`. Đổi giữa chừng thì luật mới dùng từ ván sau.
+- Mỗi bàn chỉnh được số điểm: 14 con số theo thứ tự của `PAY` trong `src/lib/binh.ts`, giao diện ở `src/components/BinhPay.tsx`, phòng bạn bè ở `supabase/migrations/20261231000000_binh_pay.sql`, điểm của lá A ở `20270105000000_binh_aces.sql`. Đổi giữa chừng thì luật mới dùng từ ván sau.
 - Trong phòng, máy chủ chia bài. Bài của người khác không được gửi xuống trình duyệt nào trước khi mọi người cùng mở.
 - Máy mức khó và nút gợi ý xem hết 72.072 cách xếp, rồi thử những cách tốt nhất với 2.500 bài mẫu trong `src/lib/binhMet.ts`. Làm lại các bài mẫu và đo hai mức: `node scripts/binh/calibrate.mjs 1000 learn`.
 

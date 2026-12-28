@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { FIRST_WHITE, FOUL, MOST, PAY, PLAIN, type Pay, SWEEP, WHITES, isPay, samePay } from '../lib/binh'
+import { ACE, FIRST_WHITE, FOUL, MOST, PAY, PLAIN, type Pay, SWEEP, WHITES, grown, isPay, samePay } from '../lib/binh'
 import { Choice } from './bits'
 
 /** The numbers of a Pay with their names, by the row they belong to. */
 export const PAY_ROWS: [string, [number, string][]][] = [
+  ['Có lá A', [[ACE, 'Mỗi lá A']]],
   ['Chi đầu thắng bằng', [[0, 'Tứ quý'], [1, 'Thùng phá sảnh']]],
   ['Chi giữa thắng bằng', [[2, 'Cù lũ'], [3, 'Tứ quý'], [4, 'Thùng phá sảnh']]],
   ['Chi cuối thắng bằng', [[5, 'Sám']]],
@@ -16,14 +17,14 @@ export const payName = (p: Pay) => (samePay(p, PAY) ? 'Luật mặc định' : s
 
 // The points used last are offered next time.
 const KEY = 'o-co:binh:pay'
-export function lastPay(): Pay { try { const p: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return isPay(p) ? p : PAY } catch { return PAY } }
+export function lastPay(): Pay { try { const p = grown(JSON.parse(localStorage.getItem(KEY) ?? 'null'), PAY[ACE]); return isPay(p) ? p : PAY } catch { return PAY } }
 const keep = (p: Pay) => { try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* only a convenience */ } }
 
 export function PayList({ pay }: { pay: Pay }) {
   return (
     <ul className="pay-list">
       <li><span>Mỗi chi thường</span><b>1</b></li>
-      {PAY_ROWS.flatMap(([head, l]) => l.map(([i, name]) => <li key={i}><span>{i < FIRST_WHITE ? `${head.replace(' thắng bằng', '')}: ${name.toLowerCase()}` : name}</span><b>{pay[i]}</b></li>))}
+      {PAY_ROWS.flatMap(([head, l]) => l.map(([i, name]) => <li key={i}><span>{i < FIRST_WHITE ? `${head.replace(' thắng bằng', '')}: ${name.toLowerCase()}` : name}</span><b>{pay[i] || 'Không tính'}</b></li>))}
       <li><span>Ăn cả 3 chi</span><b>{TIMES[pay[SWEEP]!]}</b></li><li><span>Binh lủng</span><b>{TIMES[pay[FOUL]!]}</b></li>
     </ul>
   )
@@ -40,7 +41,7 @@ export function PayBox({ pay, note, live, onSave }: { pay: Pay; note?: string; l
       <h2>Luật tính điểm</h2>
       <p role="status">{payName(pay)}{note && <>. {note}</>}</p>
       <details><summary>Xem số điểm từng loại</summary><PayList pay={pay} /></details>
-      {onSave && <button ref={opener} type="button" className="btn" onClick={() => setDraft([...pay])}>Chỉnh sửa luật</button>}
+      {onSave && <button ref={opener} type="button" className="btn" onClick={() => setDraft([...(grown(pay) as Pay)])}>Chỉnh sửa luật</button>}
     </section>
   )
   const put = (p: number[]) => { setDraft(p); if (live && isPay(p)) { void onSave!(p); keep(p) } }
@@ -49,19 +50,19 @@ export function PayBox({ pay, note, live, onSave }: { pay: Pay; note?: string; l
   return (
     <section className="pay-box">
       <h2 ref={head} tabIndex={-1}>Chỉnh luật tính điểm</h2>
-      <p>Mỗi chi thường ăn 1 điểm. Bên dưới là số điểm ăn được của từng người khi thắng bằng bài đặc biệt.</p>
+      <p>Mỗi chi thường ăn 1 điểm. Bên dưới là số điểm ăn được của từng người khi có lá A hoặc thắng bằng bài đặc biệt.</p>
       <div className="row"><button type="button" className="btn" aria-pressed={samePay(draft, PAY)} onClick={() => put([...PAY])}>Luật mặc định</button><button type="button" className="btn" aria-pressed={samePay(draft, PLAIN)} onClick={() => put([...PLAIN])}>Chỉ đếm chi</button></div>
       {PAY_ROWS.map(([title, l]) => (
         <fieldset key={title}><legend>{title}</legend>{l.map(([i, name]) => {
-          const n = draft[i]!, called = i < FIRST_WHITE ? `${title.replace(' thắng bằng', '')} ${name.toLowerCase()}` : name
+          const n = draft[i]!, least = i === ACE ? 0 : 1, called = i < FIRST_WHITE ? `${title.replace(' thắng bằng', '')} ${name.toLowerCase()}` : name
           return (
             <div key={i} className="pay-row"><span>{name}</span>
-              <button type="button" aria-label={`Bớt điểm ${called}`} disabled={n <= 1} onClick={() => set(i, n - 1)}>−</button>
-              <input inputMode="numeric" aria-label={`Điểm ${called}`} value={n || ''} aria-invalid={!n} onFocus={(e) => e.target.select()} onChange={(e) => set(i, Math.min(MOST, Number(e.target.value.replace(/\D/g, '').slice(0, 2))))} />
+              <button type="button" aria-label={`Bớt điểm ${called}`} disabled={n <= least} onClick={() => set(i, n - 1)}>−</button>
+              <input inputMode="numeric" aria-label={`Điểm ${called}`} value={n || (least ? '' : 0)} aria-invalid={n < least} onFocus={(e) => e.target.select()} onChange={(e) => set(i, Math.min(MOST, Number(e.target.value.replace(/\D/g, '').slice(0, 2))))} />
               <button type="button" aria-label={`Thêm điểm ${called}`} disabled={n >= MOST} onClick={() => set(i, n + 1)}>+</button>
             </div>
           )
-        })}</fieldset>
+        })}{l[0]![0] === ACE && <p className="quiet">Có lá A là được cộng của từng người, dù thắng hay thua chi. Hai người cùng có thì trừ cho nhau. Để 0 nếu không chơi luật này.</p>}</fieldset>
       ))}
       <Choice label="Ăn cả 3 chi (sập làng)" value={draft[SWEEP]!} onChange={(n) => set(SWEEP, n)} options={[1, 2, 3].map((value) => ({ value, label: TIMES[value]! }))} />
       <Choice label="Binh lủng, thua cả 3 chi" value={draft[FOUL]!} onChange={(n) => set(FOUL, n)} options={[1, 2, 3].map((value) => ({ value, label: TIMES[value]! }))} />

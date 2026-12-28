@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { type Duel, FOUL, type Lay, PAY, type Pay, ROWS, ROW_NAMES, SWEEP, WHITES, foul, rowsOf, settle, signed, weigh, whiteOf, worth } from '../lib/binh'
+import { ACE, type Duel, FOUL, type Lay, PAY, type Pay, ROWS, ROW_NAMES, SWEEP, WHITES, foul, rowsOf, settle, signed, weigh, whiteOf, worth } from '../lib/binh'
 import { type Card, cardName, handName, handOf } from '../lib/poker'
 import { play } from '../lib/sound'
 import { times } from './BinhPay'
@@ -116,6 +116,7 @@ export function Reveal({ lays, pay = PAY, names, seats, me, step }: { pay?: Pay;
               </div>
             )
           })}
+          {!!pay[ACE] && <p className={`aces${step > 3 ? '' : ' later'}`}>{lay.filter((c) => c >= 48).length} lá A <Points n={parts[i]![4]} /></p>}
           {said && <p className={white ? 'white' : 'foul'}>{said}</p>}
         </li>
       )
@@ -123,9 +124,11 @@ export function Reveal({ lays, pay = PAY, names, seats, me, step }: { pay?: Pay;
   )
 }
 
-const tell = (d: Duel, pay: Pay) => {
-  if (d.why === 'white') return d.total ? (d.total > 0 ? 'ăn tới trắng' : 'thua tới trắng') : 'cùng tới trắng, hòa'
-  if (d.why === 'foul' && !d.total) return 'cùng binh lủng, hòa'
+const tell = (d: Duel, pay: Pay) => (d.aces ? `${fought(d, pay)}, lá A ${signed(d.aces)}` : fought(d, pay))
+const fought = (d: Duel, pay: Pay) => {
+  const n = d.total - d.aces
+  if (d.why === 'white') return n ? (n > 0 ? 'ăn tới trắng' : 'thua tới trắng') : 'cùng tới trắng, hòa'
+  if (d.why === 'foul' && !n) return 'cùng binh lủng, hòa'
   const won = d.rows.flatMap((n, i) => (n > 0 ? [i] : [])), lost = d.rows.flatMap((n, i) => (n < 0 ? [i] : [])), called = (l: number[]) => list(l.map((i) => ROW_NAMES[i]!.toLowerCase()))
   if (won.length === 3 || lost.length === 3) return [`${won.length ? 'ăn' : 'thua'} cả 3 chi`, d.why === 'foul' ? 'binh lủng' : 'sập làng', times(pay[d.why === 'foul' ? FOUL : SWEEP]!)].filter(Boolean).join(', ').replace('làng, gấp', 'làng gấp').replace('lủng, gấp', 'lủng gấp')
   return [won.length && `ăn ${called(won)}`, lost.length && `thua ${called(lost)}`].filter(Boolean).join(', ') || 'hòa cả 3 chi'
