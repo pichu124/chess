@@ -17,6 +17,7 @@ const KINDS: Kind[] = [
   { name: 'Cá ngựa', table: 'horse_rooms', seated: false, make: () => call('horse_create', A, 30, 1, 2), join: (id, t) => call('horse_join', id, t, 'Khách', null), start: (id, t) => call('horse_start', id, t), leave: 'horse_leave', state: 'horse_state', set: { turn: 15, level: 2, horses: 4 }, seen: { turnMs: 15_000, level: 2, horses: 4 }, bad: { turn: 15, level: 2, horses: 5 } },
   { name: 'Bài binh', table: 'binh_rooms', seated: false, make: () => call('binh_create', A, 90, true), join: (id, t) => call('binh_join', id, t, 'Khách', null), start: (id, t) => call('binh_start', id, t), leave: 'binh_leave', state: 'binh_state', set: { turn: 180, hints: false }, seen: { turnMs: 180_000, hints: false }, bad: { turn: 5, hints: false } },
   { name: 'Bắn tàu', table: 'ship_rooms', seated: true, make: () => call('ship_create', A, 'An', 30, false, true), join: (id, t) => call('ship_join', id, t, 'Khách'), start: (id, t) => call('ship_start', id, t), leave: 'ship_leave', state: 'ship_state', set: { turn: 60, again: true }, seen: { shotMs: 60_000, again: true }, bad: { turn: 60 } },
+  { name: 'Khai Hoang', table: 'land_rooms', seated: false, make: () => call('land_create', A, 60, 10, 1), join: (id, t) => call('land_join', id, t, 'Khách', null), start: (id, t) => call('land_start', id, t), leave: 'land_leave', state: 'land_state', set: { turn: 120, goal: 8, board: 3 }, seen: { turnMs: 120_000, goal: 8, board: 3 }, bad: { turn: 120, goal: 2, board: 3 } },
 ]
 
 beforeAll(async () => {

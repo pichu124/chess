@@ -1,6 +1,6 @@
 # Ô Cờ
 
-Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, cờ lật, ô ăn quan và Vượt Tường, có thêm bắn tàu, cá ngựa, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, cờ lật, ô ăn quan và Vượt Tường, có thêm bắn tàu, cá ngựa, Khai Hoang, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
 - **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
 - **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro, cờ lật, ô ăn quan và Vượt Tường có bài học luật chơi.
@@ -13,7 +13,7 @@
 
 **Cờ caro** chơi trên giấy ô 15x15, đủ các phần như trên với 5 mức máy và 1.038 thế cờ.
 
-**Cờ lật** kẹp quân đối thủ để lật thành quân mình trên bàn 8x8, đủ các phần như trên với 5 mức máy và 900 thế cờ. **Bắn tàu** giấu năm con tàu rồi thay nhau đoán ô, đấu với máy 3 mức hoặc với một người bạn.
+**Cờ lật** kẹp quân đối thủ để lật thành quân mình trên bàn 8x8, đủ các phần như trên với 5 mức máy và 900 thế cờ. **Bắn tàu** giấu năm con tàu rồi thay nhau đoán ô, đấu với máy 3 mức hoặc với một người bạn. **Khai Hoang** dựng làng, làm đường và trao đổi tài nguyên trên một hòn đảo, cho 2 đến 4 người bạn.
 
 **Ô ăn quan** là trò rải dân ăn quan quen thuộc, đủ các phần như trên với 5 mức máy và 737 thế cờ. **Cá ngựa** chơi 2 đến 4 người, máy ngồi vào chuồng trống. **Bài binh** chơi 2 đến 4 người với bạn bè hoặc với máy.
 
@@ -105,6 +105,10 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 - Luật ở `src/lib/flip.ts`, máy ở `src/lib/flipSearch.ts`, 5 mức ở `src/lib/flipLevels.ts`. Cho hai mức liền nhau đấu thử, mức dưới ăn được khoảng 9 đến 18% số ván: `node scripts/flip/calibrate.mjs`.
 - Thế cờ trong `public/puzzles-flip` được tìm và chứng minh bằng `scripts/flip` (`generate.mjs` rồi `build.mjs`).
 - Phòng bạn bè cần `supabase/migrations/20270101000000_flip.sql`.
+
+## Khai Hoang
+
+Trò dựng làng trên đảo 19 ô, chơi với bạn bè (`#/khai-hoang`). Luật nằm hết trên máy chủ, trong `supabase/migrations/20270104000000_land.sql`: gieo xúc xắc, chia tài nguyên, trao đổi, tướng cướp, thẻ, đường dài nhất, và nước đi hộ người vắng. Trình duyệt chỉ nhận bài của chính mình. `src/lib/land.ts` có bản đồ và các luật cần để làm sáng chỗ được xây; `tests/land.test.ts` chơi thử các luật đó trên cơ sở dữ liệu thật.
 
 ## Bắn tàu
 

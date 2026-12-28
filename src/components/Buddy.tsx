@@ -10,13 +10,17 @@ const MOUTH: Record<Mood, string> = {
   happy: 'M41 41q9 9 18 0', joy: 'M39 39h22q-2 13-11 13t-11-13z', think: 'M45 45h9', oops: 'M42 47q4-6 8-2t8-2', rest: 'M46 43q4 3 8 0',
 }
 
-/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro, a card in poker and Bài binh, a foal in Cá ngựa, a river stone in a mandarin's hat in Ô ăn quan, a disc that is half night and half day in Cờ lật, a lifebelt with a sailor's cap in Bắn tàu. */
+/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro, a card in poker and Bài binh, a foal in Cá ngựa, a river stone in a mandarin's hat in Ô ăn quan, a disc that is half night and half day in Cờ lật, a lifebelt with a sailor's cap in Bắn tàu, a piece of land in a conical hat in Khai Hoang. */
 export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { mood?: Mood; rank?: number; size?: number; rival?: boolean }) {
   const { id } = useGame()
-  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro', card = id === 'poker' || id === 'binh', foal = id === 'horses', stone = id === 'quan', orb = id === 'flip', belt = id === 'ships'
+  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro', card = id === 'poker' || id === 'binh', foal = id === 'horses', stone = id === 'quan', orb = id === 'flip', belt = id === 'ships', clod = id === 'land'
   return (
     <svg className={`buddy${rival ? ' rival' : ''}`} viewBox="0 0 100 112" width={size} height={size * 1.12} aria-hidden="true">
-      {belt ? <>
+      {clod ? <>
+        <path className="b-line" d="M38 92v10M62 92v10M30 104h11M59 104h11" />
+        <path className="b-body" d="M50 12L88 34v40L50 96 12 74V34z" /><path className="b-soil" d="M12 68q19-8 38 0t38 0v6L50 96 12 74z" />
+        <path className="b-cone" d="M4 36Q34 22 50 0 66 22 96 36q-46 14-92 0z" /><path className="b-weave" d="M22 32q28 7 56 0M34 22q16 4 32 0" />
+      </> : belt ? <>
         <path className="b-line" d="M38 92v10M62 92v10M30 104h11M59 104h11" />
         <circle className="b-body" cx="50" cy="55" r="39" />
         <path className="b-band2" d="M22 27.5a39 39 0 0 0-9.5 15l17 5.5a21 21 0 0 1 5-8zM78 27.5a39 39 0 0 1 9.5 15l-17 5.5a21 21 0 0 0-5-8zM13 68a39 39 0 0 0 11 16l11-13a22 22 0 0 1-6-9zM87 68a39 39 0 0 1-11 16L65 71a22 22 0 0 0 6-9z" />
@@ -61,7 +65,7 @@ export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { 
         <circle className="b-body" cx="50" cy="35" r="28" />
         <rect className="b-trim" x="28" y="58" width="44" height="10" rx="5" />
       </>}
-      <g transform={pencil ? 'translate(0 27)' : stone ? 'translate(0 20)' : foal ? 'translate(0 14)' : belt ? 'translate(0 21)' : orb ? 'translate(0 11)' : disc || brick || card ? 'translate(0 9)' : undefined}>
+      <g transform={pencil ? 'translate(0 27)' : stone ? 'translate(0 20)' : clod ? 'translate(0 22)' : foal ? 'translate(0 14)' : belt ? 'translate(0 21)' : orb ? 'translate(0 11)' : disc || brick || card ? 'translate(0 9)' : undefined}>
         <circle className="b-cheek" cx="32" cy="41" r="4.5" /><circle className="b-cheek" cx="68" cy="41" r="4.5" />
         {EYES[mood] ? <path className="b-face" d={EYES[mood]} /> : mood === 'think'
           ? <><circle className="b-eye" cx="43" cy="28" r="4" /><circle className="b-eye" cx="61" cy="28" r="4" /></>
@@ -70,7 +74,7 @@ export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { 
         {rank === 1 && <path className="b-band" d="M23 21q27-13 54 0l-1 6q-26-12-52 0z" />}
         {rank === 2 && <g className="b-glasses"><circle cx="41" cy="31" r="9" /><circle cx="59" cy="31" r="9" /></g>}
       </g>
-      {rank === 3 && <path className="b-crown" d="M31 13l-3-13 11 7L50-3l11 10 11-7-3 13z" transform={`translate(0 ${pencil ? 26 : brick ? 8 : foal ? 10 : stone ? -2 : 4})`} />}
+      {rank === 3 && <path className="b-crown" d="M31 13l-3-13 11 7L50-3l11 10 11-7-3 13z" transform={`translate(0 ${pencil ? 26 : brick ? 8 : foal ? 10 : clod ? -4 : stone ? -2 : 4})`} />}
     </svg>
   )
 }

@@ -6,6 +6,7 @@ import { prepareIsolation } from './lib/fairy'
 import { isFourId } from './lib/online4'
 import { isBinhId } from './lib/onlineBinh'
 import { isHorseId } from './lib/onlineHorses'
+import { isLandId } from './lib/onlineLand'
 import { isShipId } from './lib/onlineShips'
 import { isPokerId } from './lib/poker'
 import { replaceWith, splitSport, useRoute } from './lib/route'
@@ -22,6 +23,8 @@ import { HorseFriends, HorseRoomPage } from './pages/HorseRoom'
 import { HorseGuide, HorseHome, HorsePlay, HorseProfile } from './pages/Horses'
 import { ShipGuide, ShipHome, ShipPlay, ShipProfile } from './pages/Ships'
 import { ShipFriends, ShipRoomPage } from './pages/ShipRoom'
+import { LandGuide, LandHome, LandProfile } from './pages/Land'
+import { LandFriends, LandRoomPage } from './pages/LandRoom'
 import { Learn } from './pages/Learn'
 import { Friends, Room } from './pages/Online'
 import { OwnTrain } from './pages/Own'
@@ -36,7 +39,8 @@ const NAV: [string, string][] = [['the-co', 'Thế cờ'], ['dau-may', 'Đấu m
 const POKER_NAV: [string, string][] = [['ban-be', 'Bạn bè'], ['nhat-ky', 'Nhật ký'], ['huong-dan', 'Hướng dẫn'], ['ho-so', 'Hồ sơ']]
 const HORSE_NAV: [string, string][] = [['dau-may', 'Chơi luôn'], ['ban-be', 'Bạn bè'], ['huong-dan', 'Hướng dẫn'], ['ho-so', 'Hồ sơ']]
 const BINH_NAV: [string, string][] = [['dau-may', 'Đấu máy'], ['ban-be', 'Bạn bè'], ['huong-dan', 'Hướng dẫn'], ['ho-so', 'Hồ sơ']]
-const navOf = (game: Game) => (game.id === 'poker' ? POKER_NAV : game.id === 'horses' ? HORSE_NAV : game.id === 'binh' || game.id === 'ships' ? BINH_NAV : NAV)
+const LAND_NAV: [string, string][] = [['ban-be', 'Bạn bè'], ['huong-dan', 'Hướng dẫn'], ['ho-so', 'Hồ sơ']]
+const navOf = (game: Game) => (game.id === 'poker' ? POKER_NAV : game.id === 'land' ? LAND_NAV : game.id === 'horses' ? HORSE_NAV : game.id === 'binh' || game.id === 'ships' ? BINH_NAV : NAV)
 const SECTION: Record<string, string> = { 'bai-hoc': 'the-co', 'tinh-gio': 'the-co', phong: 'ban-be' }
 
 /** Pages that run the xiangqi engine need preparing, with one quick reload the first time. */
@@ -71,7 +75,7 @@ export function App() {
   const prepared = usePrepared(id === 'xiangqi' && (section === 'dau-may' || section === 'phan-tich' || a === 'bai-hoc' || (section === 'the-co' && b === 'van-cua-ban')))
   useEffect(() => {
     window.scrollTo(0, 0)
-    document.title = `${section === 'hoc-choi' ? 'Học chơi' : nav.find(([n]) => n === section)?.[1] ?? (id === 'poker' ? 'Chơi với bạn bè' : id === 'horses' ? 'Gieo xúc xắc, đá ngựa' : id === 'binh' ? 'Xếp bài, ăn chi' : id === 'ships' ? 'Giấu tàu, đoán ô' : 'Chơi cờ mỗi ngày')} | ${sport.name} | Ô Cờ`
+    document.title = `${section === 'hoc-choi' ? 'Học chơi' : nav.find(([n]) => n === section)?.[1] ?? (id === 'poker' ? 'Chơi với bạn bè' : id === 'horses' ? 'Gieo xúc xắc, đá ngựa' : id === 'binh' ? 'Xếp bài, ăn chi' : id === 'ships' ? 'Giấu tàu, đoán ô' : id === 'land' ? 'Dựng làng, đổi tài nguyên' : 'Chơi cờ mỗi ngày')} | ${sport.name} | Ô Cờ`
   }, [raw, section, sport])
   useEffect(() => {
     document.documentElement.dataset.sport = sport.id
@@ -85,11 +89,12 @@ export function App() {
     window.location.hash = s.path && keep === '/' ? s.path : s.path + keep
   }
 
-  let page = sport.id === 'poker' ? <PokerHome /> : sport.id === 'horses' ? <HorseHome /> : sport.id === 'binh' ? <BinhHome /> : sport.id === 'ships' ? <ShipHome /> : <Home />
+  let page = sport.id === 'poker' ? <PokerHome /> : sport.id === 'horses' ? <HorseHome /> : sport.id === 'binh' ? <BinhHome /> : sport.id === 'ships' ? <ShipHome /> : sport.id === 'land' ? <LandHome /> : <Home />
   const room = b?.toLowerCase() ?? ''
   if (a === 'phong' && isPokerId(room)) page = <PokerRoomPage id={room} watch={watch} />
   else if (a === 'phong' && isBinhId(room)) page = <BinhRoomPage id={room} watch={watch} />
   else if (a === 'phong' && isShipId(room)) page = <ShipRoomPage id={room} watch={watch} />
+  else if (a === 'phong' && isLandId(room)) page = <LandRoomPage id={room} watch={watch} />
   else if (a === 'phong' && isHorseId(room)) page = <HorseRoomPage id={room} watch={watch} />
   else if (a === 'phong' && b && !isSport(sport)) page = <Elsewhere to={`/phong/${parts.slice(1).join('/')}`} />
   else if (sport.id === 'horses') {
@@ -97,6 +102,10 @@ export function App() {
     else if (a === 'ban-be') page = <HorseFriends />
     else if (a === 'huong-dan') page = <HorseGuide />
     else if (a === 'ho-so') page = <HorseProfile />
+  } else if (sport.id === 'land') {
+    if (a === 'ban-be') page = <LandFriends />
+    else if (a === 'huong-dan') page = <LandGuide />
+    else if (a === 'ho-so') page = <LandProfile />
   } else if (sport.id === 'ships') {
     if (a === 'dau-may') page = <ShipPlay />
     else if (a === 'ban-be') page = <ShipFriends />

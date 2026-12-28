@@ -1,11 +1,11 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 /** A list that scrolls by itself and asks for older entries when its end comes near. */
-export function LongList({ children, more, busy, onMore, label }: { children: ReactNode; more: boolean; busy?: boolean; onMore: () => void; label: string }) {
+export function LongList({ children, more, busy, onMore, label, older = 'Xem ván cũ hơn' }: { children: ReactNode; more: boolean; busy?: boolean; onMore: () => void; label: string; older?: string }) {
   return (
     <ul className="past long" tabIndex={0} aria-label={label} onScroll={(e) => { const l = e.currentTarget; if (more && !busy && l.scrollTop + l.clientHeight > l.scrollHeight - 120) onMore() }}>
       {children}
-      {more && <li className="older"><button className="btn" disabled={busy} onClick={onMore}>{busy ? 'Đang tải…' : 'Xem ván cũ hơn'}</button></li>}
+      {more && <li className="older"><button className="btn" disabled={busy} onClick={onMore}>{busy ? 'Đang tải…' : older}</button></li>}
     </ul>
   )
 }

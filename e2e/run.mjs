@@ -1267,6 +1267,52 @@ const tests = {
     assert.deepEqual([...b.problems, ...w.problems], [])
     return a
   },
+  'khai hoang: three settle an island, trade, build, meet the robber and win': async () => {
+    const a = await open(), b = await open({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }), c = await open({ colorScheme: 'dark' }), all = [a, b, c]
+    await a.goto(`${base}#/khai-hoang`); await saw(a, 'Dựng làng, làm đường'); await a.waitForTimeout(1200); await shot(a, 'land-home'); await a.goto(`${base}#/khai-hoang/huong-dan`); await saw(a, 'Năm loại thẻ'); await shot(a, 'land-guide')
+    await a.getByRole('link', { name: 'Bạn bè', exact: true }).click(); await a.getByRole('button', { name: '7 điểm, ván ngắn' }).click(); await a.getByRole('button', { name: 'Mở phòng', exact: true }).click()
+    await a.getByRole('button', { name: 'Ngồi màu đỏ' }).click(); await a.getByLabel('Tên của bạn').fill('An'); await a.getByRole('button', { name: 'Ngồi vào', exact: true }).click(); await saw(a, 'Gửi link cho bạn bè')
+    const link = a.url(), id = link.split('/').at(-1); await shot(a, 'land-waiting')
+    for (const [p, colour, name] of [[b, 'xanh', 'Bình'], [c, 'tím', 'Chi']]) { await p.goto(link); await p.getByRole('button', { name: `Ngồi màu ${colour}` }).click(); await p.getByLabel('Tên của bạn').fill(name); await p.getByRole('button', { name: 'Ngồi vào', exact: true }).click(); await saw(p, 'Đang chờ An bấm bắt đầu') }
+    await start(a)
+    // Everybody settles twice; whoever has the lit places is to move.
+    for (let n = 0; n < 12; n++) {
+      const p = await Promise.any(all.map((x) => x.locator('.spots .spot').first().waitFor().then(() => x))), spots = p.locator('.spots .spot'), what = n % 2 ? 'Làm đường ở đây' : 'Dựng làng ở đây'
+      if (n % 2 === 0) assert.ok(await spots.count() > 20)
+      if (n === 4) await shot(p, 'land-settle')
+      await spots.nth(n % 2 ? 0 : Math.floor(await spots.count() / 2)).locator('.hit').click(); await p.getByRole('button', { name: what }).click(); await a.waitForFunction((k) => document.querySelectorAll('[data-home], [data-road]').length === k, n + 1)
+      await Promise.all(all.map((x) => x.waitForFunction((k) => document.querySelectorAll('[data-home], [data-road]').length === k, n + 1)))
+    }
+    await Promise.all(all.map((x) => x.locator('.score').first().waitFor())); assert.equal(await a.locator('.score').first().innerText(), '2')
+    const put = (set, ...args) => fake.admin(`update private.land_rooms set ${set}, turn_at = clock_timestamp(), step = step + 1, version = version + 1 where id = $1`, [id, ...args])
+    // An rolls: the dice fly and everybody reads the same sum.
+    await put("side = 1, phase = 'roll', rolled = false"); await a.getByRole('button', { name: 'Gieo xúc xắc' }).click(); await a.locator('.sum').waitFor(); await shot(a, 'land-rolled'); await b.locator('.past .land-row', { hasText: 'An gieo được' }).waitFor(); await shot(c, 'land-dark')
+    // A trade with Bình on the phone, turned down by Chi.
+    await put("side = 1, phase = 'main', rolled = true, owes = '{0,0,0,0}', hands = '{3,1,2,1,3, 0,2,1,0,1, 0,0,1,0,0, 0,0,0,0,0}'"); await a.getByRole('button', { name: 'Trao đổi' }).click()
+    await a.getByRole('group', { name: 'Bạn đưa' }).getByRole('button', { name: 'Thêm gỗ' }).click(); await a.getByRole('group', { name: 'Bạn muốn' }).getByRole('button', { name: 'Thêm gạch' }).click(); await shot(a, 'land-trade'); await a.getByRole('button', { name: 'Rao với mọi người' }).click()
+    await b.getByRole('button', { name: 'Đồng ý đổi' }).waitFor(); await shot(b, 'land-offer'); await b.evaluate(() => scrollTo(0, 0)); await b.getByRole('button', { name: 'Phóng to' }).click(); await b.waitForTimeout(900); await shot(b, 'land-near'); await b.getByRole('button', { name: 'Thu nhỏ' }).click(); await shot(b, 'land-phone'); assert.equal(await wide(b), false); assert.ok(await c.getByRole('button', { name: 'Bạn không đủ để đổi' }).isDisabled())
+    await b.getByRole('button', { name: 'Đồng ý đổi' }).click(); await c.getByRole('button', { name: 'Không đổi' }).click(); await a.getByRole('button', { name: 'Đổi với Bình' }).click(); await a.locator('.flights span').first().waitFor(); await a.waitForTimeout(350); await shot(a, 'land-flying')
+    await a.locator('.land-row', { hasText: 'Bạn đổi với Bình: 1 gỗ lấy 1 gạch' }).waitFor(); await b.locator('.land-row', { hasText: 'An đổi với Bạn' }).waitFor(); await b.waitForFunction(() => document.querySelector('[data-at="good-0"] b').textContent === '1')
+    // A road, a town, a card.
+    await a.getByRole('button', { name: /^Đường/ }).click(); await a.locator('.spots .spot').first().click(); await shot(a, 'land-build'); await a.getByRole('button', { name: 'Làm đường ở đây' }).click()
+    await a.getByRole('button', { name: /^Thành phố/ }).click(); await a.locator('.spots .spot').first().click(); await a.getByRole('button', { name: 'Lên thành phố', exact: true }).click(); await a.waitForFunction(() => document.querySelector('.score').textContent === '3')
+    await put("hands[3:5] = '{1,1,1}', deck[1] = 1"); await a.getByRole('button', { name: /^Mua thẻ/ }).click(); await a.getByRole('button', { name: 'Lính gác' }).click(); await saw(a, 'Thẻ mới mua, lượt sau mới dùng được')
+    // A seven: Bình throws away half on the phone, then the robber takes one from him.
+    await put("phase = 'drop', hands = '{1,0,0,0,0, 2,2,2,2,0, 0,0,0,0,0, 0,0,0,0,0}', owes = '{0,4,0,0}'"); await saw(a, 'Đang chờ Bình bỏ bớt bài'); const drop = b.getByRole('group', { name: 'Chọn lá để bỏ' })
+    for (const g of ['gỗ', 'gạch', 'lúa', 'trâu']) await drop.getByRole('button', { name: `Thêm ${g}` }).click()
+    await shot(b, 'land-drop'); await b.getByRole('button', { name: 'Bỏ 4 lá' }).click(); await saw(a, 'Chọn ô để đưa tướng cướp tới'); await shot(a, 'land-robber')
+    const near = await a.evaluate(() => 0).then(async () => { const n = await a.locator('.spots .spot').count(); for (let i = 0; i < n; i++) { await a.locator('.spots .spot').nth(i).click({ position: { x: 12, y: 30 } }); if (await a.getByRole('button', { name: 'Lấy của Bình' }).count()) return i } return -1 }); assert.ok(near >= 0)
+    await a.getByRole('button', { name: 'Lấy của Bình' }).click(); await a.locator('.land-row', { hasText: /lấy 1 (gỗ|gạch|lúa|trâu) của Bình/ }).waitFor(); await c.locator('.land-row', { hasText: 'An dời tướng cướp, lấy 1 lá của Bình' }).waitFor()
+    // A watcher sees the island but nobody's hand.
+    const w = await open(); await w.goto(`${link}/xem`); await saw(w, 'Bạn đang xem ván này'); assert.equal(await w.locator('.goods').count(), 0)
+    // Bình leaves, the machine goes on for him; then hidden points win it for An.
+    await b.getByRole('button', { name: 'Rời phòng' }).click(); await b.getByRole('button', { name: 'Chắc chắn rời phòng?' }).click(); await a.getByRole('button', { name: 'Hết lượt' }).click(); await a.locator('.land-row', { hasText: /Máy xanh gieo được/ }).waitFor({ timeout: 20_000 })
+    await put("side = 1, phase = 'main', rolled = true, owes = '{0,0,0,0}', cards[2] = 4, hands = '{0,0,2,0,3, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0}'"); await a.getByRole('button', { name: /^Thành phố/ }).click(); await a.locator('.spots .spot').first().click(); await a.getByRole('button', { name: 'Lên thành phố', exact: true }).click()
+    await saw(a, 'Bạn thắng!'); await saw(c, 'An thắng'); await shot(a, 'land-over'); assert.equal(await wide(b), false)
+    await a.getByRole('button', { name: 'Chơi ván nữa' }).click(); await a.waitForFunction(() => !document.querySelector('[data-home]'))
+    for (const p of [b, c, w]) assert.deepEqual(p.problems, [])
+    return a
+  },
   'hosts: settings, passing the room on, taking over, closing, and rooms nobody joins': async () => {
     const a = await open(), b = await open({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
     // For two: the friend waits for the host, who changes sides and time first.
