@@ -224,7 +224,9 @@ describe('people come and go', () => {
     let n = 0
     for (; n < 1500 && s.status === 'playing'; n++) { await late(id); s = await call('land_tick', id, T[0], s.step); expect(Math.min(...s.bank, ...s.hand!)).toBeGreaterThanOrEqual(0); if (n === 30) { s = await call('land_join', id, T[3], 'Mới', 2); expect([s.seat, s.seats[2]!.name, s.seats[2]!.bot]).toEqual([2, 'Mới', false]); await call('land_leave', id, T[3]) } }
     expect([s.status, s.result!.points[s.winner!]! >= 5]).toEqual(['over', true]); expect(s.noted).toBeGreaterThan(60)
-    const past = await call('land_past', id, T[0], s.log[0]!.n) as unknown as { n: number }[]; expect([past.length, past.at(-1)!.n]).toEqual([40, s.log[0]!.n - 1])
+    const past = await call('land_past', id, T[0], s.log[0]!.n) as unknown as { n: number }[]; const older = s.log[0]!.n - 1; expect(s.log.length + older).toBe(s.noted)
+    // Forty at a time, or all there are after a short game.
+    expect(past.map((e) => e.n)).toEqual(Array.from({ length: Math.min(40, older) }, (_, i) => older - Math.min(40, older) + 1 + i))
   }, 60_000)
   it('keeps hands and the deck from everybody else', async () => {
     const id = await begin(3), s = await state(id, null); expect([s.hand, s.cards, s.fresh, s.seat]).toEqual([null, null, null, null])
