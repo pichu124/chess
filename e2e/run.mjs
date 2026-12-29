@@ -1355,6 +1355,40 @@ const tests = {
     for (const p of [a, b, c, w, z]) assert.deepEqual(p.problems, [])
     return a
   },
+  'bau cua: friends around the mat, the bank, a forgotten round and machines': async () => {
+    const phone = { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }, a = await open(), b = await open(phone), c = await open({ ...phone, colorScheme: 'dark' }), w = await open(), btn = (p, name, exact = false) => p.getByRole('button', { name, exact })
+    await a.goto(`${base}#/bau-cua`); await saw(a, 'Trò ngày Tết'); await shot(a, 'crab-home'); await a.goto(`${base}#/bau-cua/huong-dan`); await saw(a, 'Sáu hình'); await shot(a, 'crab-guide')
+    await b.goto(`${base}#/bau-cua`); await saw(b, 'Trò ngày Tết'); await shot(b, 'crab-home-phone'); assert.equal(await wide(b), false); await b.goto(`${base}#/bau-cua/huong-dan`); await saw(b, 'Sáu hình'); if (shots) await b.screenshot({ path: join(shots, 'crab-guide-phone.png'), fullPage: true }); assert.equal(await wide(b), false)
+    await a.getByRole('link', { name: 'Bạn bè', exact: true }).click(); await btn(a, 'Chủ phòng', true).click(); await shot(a, 'crab-new'); await btn(a, 'Mở phòng', true).click(); await btn(a, 'Ngồi ghế 1', true).click(); await a.getByLabel('Tên của bạn').fill('An'); await btn(a, 'Ngồi vào ghế').click(); await saw(a, 'Bạn')
+    const link = a.url(), id = link.split('/').at(-1); assert.match(id, /^1[a-z0-9]{8}$/)
+    for (const [p, n, name] of [[b, 3, 'Bình'], [c, 5, 'Chi']]) { await p.goto(link); await btn(p, `Ngồi ghế ${n}`, true).click(); await p.getByLabel('Tên của bạn').fill(name); await btn(p, 'Ngồi vào ghế').click(); await saw(p, 'Đang chờ An đồng ý'); await admit(a); await saw(a, name); await p.locator('.un-seat', { hasText: 'Bạn' }).waitFor() }
+    await w.goto(link); await btn(a, 'Thêm máy ghế 7').click(); await saw(a, 'Máy 1'); await a.waitForTimeout(400); await shot(a, 'crab-waiting'); await shot(b, 'crab-waiting-phone'); assert.equal(await wide(b), false)
+    // The host has the bank: the others put down, a mistake is taken back, and the bowl goes up at the host's word.
+    await btn(a, 'Xóc bát', true).click(); await saw(a, 'Đang xóc'); await a.waitForTimeout(300); await shot(a, 'crab-shake'); await saw(a, 'Ván này bạn cầm cái'); assert.equal(await btn(a, 'Mở bát').isDisabled(), true)
+    const put = (p, chip, name) => btn(p, `Đặt ${chip} vào ${name}`).click(), total = (p, n) => p.locator('.cr-chips').getByText(`Đã đặt ${n}/20`).waitFor()
+    await btn(b, '5 điểm', true).click(); await put(b, 5, 'cua'); await put(b, 5, 'cua'); await put(b, 5, 'gà'); await total(b, 15); await btn(b, 'Hoàn tác').click(); await total(b, 10); await btn(b, '2 điểm', true).click(); await put(b, 2, 'tôm'); await total(b, 12)
+    await btn(c, '10 điểm', true).click(); await put(c, 10, 'nai'); await put(c, 10, 'nai'); await put(c, 10, 'nai'); await saw(c, 'Đủ mức 20')
+    await a.locator('.cr-mat li', { hasText: 'Cua' }).locator('.cr-chip', { hasText: '10' }).waitFor(); await a.waitForTimeout(2800); await shot(a, 'crab-bank'); await shot(b, 'crab-bet-phone'); await shot(c, 'crab-bet-dark'); assert.equal(await wide(b), false)
+    assert.equal(await w.locator('.cr-chips').count(), 0); assert.equal(await w.locator('.cr-dish .dice').isVisible(), false)
+    await btn(b, 'Đặt xong').click(); await btn(c, 'Đặt xong').click(); await saw(a, 'Mọi người đặt xong rồi'); await btn(a, 'Mở bát').click()
+    await a.waitForTimeout(450); await shot(a, 'crab-lift'); await a.waitForTimeout(350); await shot(a, 'crab-lift-2'); for (const p of [a, b, c, w]) await p.locator('.cr-mat.told').waitFor(); await a.waitForTimeout(900); await shot(a, 'crab-told'); await shot(b, 'crab-told-phone'); await shot(c, 'crab-told-dark'); await shot(w, 'crab-watch')
+    // What everybody sees adds up: what the pictures show, what it pays, and the bank on the other side.
+    const read = (p) => p.evaluate(() => ({ dice: document.querySelector('.cr-dish').getAttribute('aria-label').split(': ')[1].split(', '), pts: Object.fromEntries([...document.querySelectorAll('.cr-table [data-seat]')].map((e) => [e.dataset.seat, Number(e.querySelector('.pts').textContent.replace('−', '-'))])) }))
+    const { dice, pts } = await read(b), n = (x) => dice.filter((d) => d === x).length, pay = (x, bet) => bet * (n(x) || -1)
+    assert.equal(pts[2], pay('cua', 10) + pay('tôm', 2)); assert.equal(pts[4], pay('nai', 20)); assert.equal(pts[0] + pts[2] + pts[4] + pts[6], 0); assert.deepEqual(await read(w), { dice, pts })
+    for (const p of [a, b, c]) await btn(p, 'Ván tiếp').click(); await saw(a, 'Ván 1'); await btn(b, 'Đặt như ván trước').waitFor(); await b.waitForFunction(() => !document.querySelector('.cr-dish.shake')); await btn(b, 'Đặt như ván trước').click(); await total(b, 12)
+    // Nobody says that is all: the time runs out and the bowl goes up by itself.
+    await a.waitForTimeout(500); await fake.admin("update private.crab_rooms set due_at = clock_timestamp(), step = step + 1, version = version + 1 where id = $1", [id]); await btn(a, 'Ván tiếp').waitFor()
+    // Somebody new sits down in the middle and may put down at once.
+    await w.getByLabel('Tên của bạn').fill('Dũng'); await btn(w, 'Ngồi vào chơi').click(); await admit(a); await w.locator('.un-seat', { hasText: 'Bạn' }).waitFor()
+    await a.goto(`${base}#/bau-cua/ho-so`); await saw(a, 'Các buổi đã chơi'); await saw(a, '2 ván'); await shot(a, 'crab-profile')
+    // Alone against seven machines on a small phone.
+    const z = await open(phone); await z.goto(`${base}#/bau-cua/dau-may`); await btn(z, '7 máy').click(); await btn(z, 'App', true).click(); await z.getByLabel('Tên của bạn').fill('Em'); await shot(z, 'crab-solo'); await btn(z, /^Đổi môn/).click(); await z.waitForTimeout(300); await shot(z, 'crab-menu-phone'); await z.keyboard.press('Escape')
+    await btn(z, 'Xóc bát', true).click(); await btn(z, 'Đặt 2 vào cá').click(); await btn(z, 'Đặt xong').click(); await z.evaluate(() => scrollTo(0, 0)); await z.waitForTimeout(300); await shot(z, 'crab-eight-phone'); assert.equal(await wide(z), false); await btn(z, 'Ván tiếp').waitFor(); await z.waitForTimeout(700); await shot(z, 'crab-eight-told')
+    if (shots) await z.screenshot({ path: join(shots, 'crab-eight-full.png'), fullPage: true })
+    for (const p of [a, b, c, w, z]) assert.deepEqual(p.problems, [])
+    return a
+  },
   'ma soi: a village of six through nights, votes, a hunter and a witch': async () => {
     const phone = { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }, a = await open(), b = await open(phone), c = await open({ colorScheme: 'dark' }), d = await open(), e = await open(), f = await open(), all = [a, b, c, d, e, f], names = ['An', 'Bình', 'Chi', 'Dũng', 'Em', 'Phúc']
     await a.goto(`${base}#/ma-soi`); await saw(a, 'app làm quản trò'); await shot(a, 'wolf-home'); await a.goto(`${base}#/ma-soi/huong-dan`); await saw(a, 'Sáu vai'); await shot(a, 'wolf-guide')

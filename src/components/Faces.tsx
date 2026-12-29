@@ -9,7 +9,7 @@ const HEADS = [
   '<path d="M26 42Q10 26 24 16Q20 28 34 36Z" fill="#efe9da"/><path d="M74 42Q90 26 76 16Q80 28 66 36Z" fill="#efe9da"/><ellipse cx="20" cy="47" rx="9" ry="5" fill="#596275"/><ellipse cx="80" cy="47" rx="9" ry="5" fill="#596275"/><ellipse cx="50" cy="56" rx="31" ry="28" fill="#596275"/><ellipse cx="50" cy="67" rx="18" ry="12" fill="#b9b3a6"/><circle cx="43" cy="64" r="2.5" fill="#303952"/><circle cx="57" cy="64" r="2.5" fill="#303952"/>',
   '<circle cx="24" cy="32" r="9" fill="#f0932b"/><circle cx="76" cy="32" r="9" fill="#f0932b"/><circle cx="24" cy="32" r="4.5" fill="#303952"/><circle cx="76" cy="32" r="4.5" fill="#303952"/><ellipse cx="50" cy="56" rx="33" ry="28" fill="#f0932b"/><path d="M48 29H52V39H48ZM40 31H44V38H40ZM56 31H60V38H56ZM18 53H27V56H18ZM73 53H82V56H73ZM20 61H28V64H20ZM72 61H80V64H72Z" fill="#303952"/><ellipse cx="50" cy="65" rx="14" ry="10" fill="#fff"/><path d="M45 60H55L50 65Z" fill="#e87a70"/>',
 ]
-const DISCS = ['#e05a47', '#3c8d7c', '#c45c82', '#d9822b', '#5b7bb2', '#8b6bb1', '#7a9a3c', '#4e9aa8']
+export const DISCS = ['#e05a47', '#3c8d7c', '#c45c82', '#d9822b', '#5b7bb2', '#8b6bb1', '#7a9a3c', '#4e9aa8']
 
 /** Whoever sits in a seat: one animal for each place at the table. */
 export function Face({ seat, mood }: { seat: number; mood: 'awake' | 'asleep' | 'joy' }) {

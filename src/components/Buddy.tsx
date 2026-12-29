@@ -10,13 +10,17 @@ const MOUTH: Record<Mood, string> = {
   happy: 'M41 41q9 9 18 0', joy: 'M39 39h22q-2 13-11 13t-11-13z', think: 'M45 45h9', oops: 'M42 47q4-6 8-2t8-2', rest: 'M46 43q4 3 8 0',
 }
 
-/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro, a card in poker, Bài binh and Lá Cuối, a foal in Cá ngựa, a river stone in a mandarin's hat in Ô ăn quan, a disc that is half night and half day in Cờ lật, a lifebelt with a sailor's cap in Bắn tàu, a piece of land in a conical hat in Khai Hoang, a wolf in a headscarf in Ma sói. */
+/** The app's guide: a pawn in chess, a round piece in xiangqi, a brick in Vượt Tường, a pencil in caro, a card in poker, Bài binh and Lá Cuối, a foal in Cá ngựa, a river stone in a mandarin's hat in Ô ăn quan, a disc that is half night and half day in Cờ lật, a lifebelt with a sailor's cap in Bắn tàu, a piece of land in a conical hat in Khai Hoang, a wolf in a headscarf in Ma sói, a crab in Bầu Cua. */
 export function Buddy({ mood = 'happy', rank = 0, size = 96, rival = false }: { mood?: Mood; rank?: number; size?: number; rival?: boolean }) {
   const { id } = useGame()
-  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro', card = id === 'poker' || id === 'binh' || id === 'uno', foal = id === 'horses', stone = id === 'quan', orb = id === 'flip', belt = id === 'ships', clod = id === 'land', wolf = id === 'wolf'
+  const disc = id === 'xiangqi', brick = id === 'walls', pencil = id === 'caro', card = id === 'poker' || id === 'binh' || id === 'uno', foal = id === 'horses', stone = id === 'quan', orb = id === 'flip', belt = id === 'ships', clod = id === 'land', wolf = id === 'wolf', crab = id === 'crab'
   return (
     <svg className={`buddy${rival ? ' rival' : ''}`} viewBox="0 0 100 112" width={size} height={size * 1.12} aria-hidden="true">
-      {wolf ? <>
+      {crab ? <>
+        <path className="b-line" d="M30 84l-9 18M42 90l-4 14M58 90l4 14M70 84l9 18M14 62L3 68M86 62l11 6" /><path className="b-line" d="M18 42Q4 36 9 22M82 42q14-6 9-20" />
+        <path className="b-body" d="M10 26C-4 20-4 3 9 1l2 10 9-7c7 12 2 22-10 22zM90 26c14-6 14-23 1-25l-2 10-9-7c-7 12-2 22 10 22z" />
+        <path className="b-body" d="M50 20c30 0 42 16 42 34S74 92 50 92 8 72 8 54s12-34 42-34z" /><path className="b-weave" d="M30 76q20 9 40 0" />
+      </> : wolf ? <>
         <path className="b-line" d="M38 90v12M62 90v12M30 104h11M59 104h11" />
         <path className="b-body" d="M14 40L12 3l25 16h26L88 3l-2 37 9 18-15 24-30 14-30-14L5 58z" /><path className="b-ear" d="M20 28l-1-14 11 8zM80 28l1-14-11 8z" />
         <path className="b-muzzle" d="M50 44q16 2 24 20-8 20-24 26-16-6-24-26 8-18 24-20z" /><path className="b-lead" d="M44 62h12l-6 6z" />

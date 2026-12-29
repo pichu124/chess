@@ -1,6 +1,6 @@
 # Ô Cờ
 
-Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, cờ lật, ô ăn quan và Vượt Tường, có thêm bắn tàu, cá ngựa, Khai Hoang, Ma sói, Lá Cuối, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, cờ lật, ô ăn quan và Vượt Tường, có thêm bắn tàu, cá ngựa, Khai Hoang, Ma sói, Lá Cuối, Bầu Cua, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
 - **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
 - **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro, cờ lật, ô ăn quan và Vượt Tường có bài học luật chơi.
@@ -13,7 +13,7 @@
 
 **Cờ caro** chơi trên giấy ô 15x15, đủ các phần như trên với 5 mức máy và 1.038 thế cờ.
 
-**Cờ lật** kẹp quân đối thủ để lật thành quân mình trên bàn 8x8, đủ các phần như trên với 5 mức máy và 900 thế cờ. **Bắn tàu** giấu năm con tàu rồi thay nhau đoán ô, đấu với máy 3 mức hoặc với một người bạn. **Khai Hoang** dựng làng, làm đường và trao đổi tài nguyên trên một hòn đảo, cho 2 đến 4 người bạn. **Ma sói** cho 4 đến 12 người bạn, app làm quản trò. **Lá Cuối** đánh bài hợp màu hợp số theo luật kiểu Uno, 2 đến 8 người và máy.
+**Cờ lật** kẹp quân đối thủ để lật thành quân mình trên bàn 8x8, đủ các phần như trên với 5 mức máy và 900 thế cờ. **Bắn tàu** giấu năm con tàu rồi thay nhau đoán ô, đấu với máy 3 mức hoặc với một người bạn. **Khai Hoang** dựng làng, làm đường và trao đổi tài nguyên trên một hòn đảo, cho 2 đến 4 người bạn. **Ma sói** cho 4 đến 12 người bạn, app làm quản trò. **Lá Cuối** đánh bài hợp màu hợp số theo luật kiểu Uno, 2 đến 8 người và máy. **Bầu Cua** đặt điểm vào sáu hình rồi mở bát xem ba viên xúc xắc, chỉ tính điểm, không dùng tiền.
 
 **Ô ăn quan** là trò rải dân ăn quan quen thuộc, đủ các phần như trên với 5 mức máy và 737 thế cờ. **Cá ngựa** chơi 2 đến 4 người, máy ngồi vào chuồng trống. **Bài binh** chơi 2 đến 4 người với bạn bè hoặc với máy.
 
@@ -128,6 +128,14 @@ Trò đoán vai cho 4 đến 12 người bạn (`#/ma-soi`), có Ma sói, Tiên 
 - Luật, xáo bài và nước đi của máy nằm hết trong `supabase/migrations/20270108000000_uno.sql`. Trình duyệt chỉ nhận bài của chính mình và số lá của người khác, hết ván mới thấy bài còn lại. `tests/uno.test.ts` thử từng luật, đếm lại đủ 108 lá trong lúc máy chơi trọn ván, và so luật trên màn hình với luật của máy chủ.
 - `src/lib/uno.ts` giữ cách đánh số lá bài và luật để làm sáng lá đánh được. Lá bài vẽ ở `src/components/UnoCard.tsx`, mỗi màu có một hình lá riêng cho người khó phân biệt màu.
 - Chơi với máy cũng là một phòng trên máy chủ, nên giữa chừng gửi link là bạn bè vào thay chỗ máy được.
+
+## Bầu Cua
+
+Đặt điểm vào sáu hình nai, bầu, gà, cá, cua, tôm rồi mở bát xem ba viên xúc xắc (`#/bau-cua`). Cho 1 đến 8 chỗ, người hoặc máy. Điểm chỉ để so với nhau: ai cũng bắt đầu từ 0 và có thể âm, không mua được và không đổi ra gì.
+
+- Hình ra mấy viên thì được bấy nhiêu lần điểm đã đặt, không ra thì mất cho nhà cái. Chủ phòng chọn cái luân phiên, chủ phòng cầm cái hay app cầm, mức đặt nhiều nhất và thời gian đặt.
+- Luật nằm trong `supabase/migrations/20270109000000_crab.sql`. Xúc xắc chỉ được gieo lúc mở bát, từ nguồn ngẫu nhiên an toàn, nên trước đó không ai biết được, kể cả máy chủ. `tests/crab.test.ts` tính lại từng ván và đếm 6.000 viên xem sáu hình có ra đều không.
+- Sáu hình, xúc xắc, bát và đĩa vẽ ở `src/components/CrabArt.tsx`, theo lối tranh Đông Hồ.
 
 ## Bắn tàu
 

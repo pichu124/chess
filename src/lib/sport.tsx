@@ -13,7 +13,7 @@ import { rankOf, xqEngineSetup } from './levels'
 import { type Color, type EndReason, type Result, START_FEN, toPgn, uciOf } from './game'
 import { type OpeningBook, loadBook } from './openings'
 import { createLibrary } from './puzzles'
-import { CARO_PATH, FLIP_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, BINH_PATH, HORSE_PATH, LAND_PATH, POKER_PATH, SHIP_PATH, UNO_PATH, WOLF_PATH } from './route'
+import { CARO_PATH, CRAB_PATH, FLIP_PATH, QUAN_PATH, WALLS_PATH, XQ_PATH, go, replaceWith, BINH_PATH, HORSE_PATH, LAND_PATH, POKER_PATH, SHIP_PATH, UNO_PATH, WOLF_PATH } from './route'
 import { type Pos, type Rules, caroRules, chessRules, flipRules, quanRules, wallsRules, xiangqiRules } from './rules'
 import { type AppState, type Store, caroStore, flipStore, quanStore, store, useStoreOf, wallsStore, xqStore } from './store'
 import { CARO_THEMES, FLIP_THEMES, QUAN_THEMES, REASON, THEMES, THEME_GROUPS, type Theme, type ThemeGroups, WALLS_THEMES, XQ_THEMES, resultTitle } from './text'
@@ -58,7 +58,7 @@ export interface Study {
 
 /** What the frame around the pages needs to know of any game. */
 export interface Game {
-  id: Rules['id'] | 'poker' | 'horses' | 'binh' | 'ships' | 'land' | 'wolf' | 'uno'
+  id: Rules['id'] | 'poker' | 'horses' | 'binh' | 'ships' | 'land' | 'wolf' | 'uno' | 'crab'
   name: string
   /** The name inside a sentence. */
   called: string
@@ -291,7 +291,9 @@ const LAND: Game = { id: 'land', name: 'Khai Hoang', called: 'Khai Hoang', path:
 const WOLF: Game = { id: 'wolf', name: 'Ma sói', called: 'Ma sói', path: WOLF_PATH }
 /** Matching colours and numbers, for up to eight people and machines at a table the server runs. */
 const UNO: Game = { id: 'uno', name: 'Lá Cuối', called: 'Lá Cuối', path: UNO_PATH }
-export const GAMES: Game[] = [...Object.values(SPORTS), UNO, WOLF, LAND, SHIPS, HORSES, BINH, POKER]
+/** Six pictures and three dice under a bowl, for up to eight people and machines around a mat the server runs. */
+const CRAB: Game = { id: 'crab', name: 'Bầu Cua', called: 'bầu cua', path: CRAB_PATH }
+export const GAMES: Game[] = [...Object.values(SPORTS), CRAB, UNO, WOLF, LAND, SHIPS, HORSES, BINH, POKER]
 export const isSport = (game: Game): game is Sport => 'rules' in game
 const Context = createContext<Game>(CHESS)
 export const SportProvider = Context.Provider
