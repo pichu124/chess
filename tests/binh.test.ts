@@ -174,8 +174,8 @@ describe('a room', () => {
   })
   it('counts when everybody is done, and keeps score below nothing too', async () => {
     const id = await room(3, [A, B, C])
-    await expect(call('lay', id, T[0], 1, B, true)).rejects.toThrow('BAD_INPUT'); await expect(call('lay', id, T[0], 1, [...A.slice(0, 12), A[0]], true)).rejects.toThrow('BAD_INPUT'); await expect(call('lay', id, T[4], 1, A, true)).rejects.toThrow('NOT_A_PLAYER')
     const hand = (await state(id)).hand
+    await expect(call('lay', id, T[0], hand, B, true)).rejects.toThrow('BAD_INPUT'); await expect(call('lay', id, T[0], hand, [...A.slice(0, 12), A[0]], true)).rejects.toThrow('BAD_INPUT'); await expect(call('lay', id, T[4], hand, A, true)).rejects.toThrow('NOT_A_PLAYER')
     let s = await call('lay', id, T[0], hand, A, true)
     expect(s.seats[0]!.done).toBe(true); expect(s.result).toBeNull(); expect((await state(id, 1)).seats[0]!.done).toBe(true)
     // Taking it back, and an answer for another hand that changes nothing.
