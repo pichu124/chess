@@ -39,6 +39,10 @@ const MESSAGES: Record<string, string> = {
   SEAT_EMPTY: 'Người đó vừa rời đi. Chọn người khác nhé.',
   ROOM_CLOSED: 'Sau 5 phút không có ai vào nên phòng đã tự đóng.',
   ROOM_SHUT: 'Chủ phòng đã đóng phòng này.',
+  ASK_FIRST: 'Chủ phòng cần đồng ý trước khi bạn vào chơi.',
+  ASK_LATER: 'Chủ phòng vừa từ chối. Chờ khoảng một phút rồi xin lại nhé.',
+  ASK_MANY: 'Đang có quá nhiều người xin vào. Thử lại sau nhé.',
+  ASK_GONE: 'Người đó không còn chờ nữa.',
   BAD_BET: 'Mức cược này không được. Chọn lại nhé.',
   BAD_INPUT: 'Máy chủ không nhận yêu cầu này. Tải lại trang rồi thử lại.',
 }
@@ -121,6 +125,4 @@ export function legalPrefix(moves: readonly string[], rules: Rules = chessRules)
 /** An older answer can arrive after a newer one; keep the newest. */
 export const newer = <T extends { id: string; version: number }>(a: T | null, b: T) => (a && a.id === b.id && a.version > b.version ? a : b)
 
-/** The address for people who only want to watch: it never offers a seat. */
-export const watchPath = (path: string) => `${path}/xem`
 export const roomLink = (path: string) => `${window.location.href.split('#')[0]}#${path}`

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BetLevels } from '../components/BetLevels'
 import { HandRanks, PlayingCard } from '../components/Cards'
 import { useDeal } from '../components/Deal'
+import { useDoor } from '../components/Door'
 import { Closing, type Field, Fields, Gone, HostPanel, LeaveRoom, Opening, type Values } from '../components/Host'
 import { LongList, usePast } from '../components/LongList'
 import { HandRow, Net } from '../components/PokerHand'
@@ -9,7 +10,7 @@ import { PokerTable, showdownHand, useReveal, wonIn } from '../components/PokerT
 import { Talk, useTalk } from '../components/Talk'
 import { Voice } from '../components/Voice'
 import { Choice, ConfirmButton, MotionNotice } from '../components/bits'
-import { useHere, useWayBack } from '../lib/host'
+import { opened, useHere, useWayBack } from '../lib/host'
 import { type Kept, keepHands, lastKept, useHands } from '../lib/journal'
 import { onlineReady, sayIn } from '../lib/online'
 import { type Act, POKER_KINDS, type PokerRoom, RoomError, actPoker, betName, betSizes, cards, chips, createPoker, joinPoker, leavePoker, namesOf, netOf, pokerHands, pokerName, pokerPast, pokerState, refillPoker, restPoker, sizes, startPoker, tickPoker } from '../lib/poker'
@@ -18,7 +19,7 @@ import { play } from '../lib/sound'
 import { useGame, useNav } from '../lib/sport'
 import { pokerStore, store as settings, useSettings, useStoreOf } from '../lib/store'
 import { useSync } from '../lib/useSync'
-import { FriendsPage, Invite, NameField, WatchLink, message } from './Online'
+import { FriendsPage, Invite, NameField, Share, message } from './Online'
 import { SettingsPanel } from './Profile'
 
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${chips(Math.abs(n))}`
@@ -51,12 +52,12 @@ export function PokerFriends() {
   const [error, setError] = useState('')
   const create = async () => {
     setBusy(true); setError('')
-    try { go(`/phong/${(await createPoker(+set.start!, +set.big!, +set.turn!)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
+    try { go(`/phong/${await opened(createPoker(+set.start!, +set.big!, +set.turn!))}`) } catch (e) { setError(message(e)); setBusy(false) }
   }
   return (
     <FriendsPage>
       <h1>Mở bàn poker</h1>
-      <p>Bàn cho 2 đến 8 người, không cần tài khoản. Chip chỉ là điểm trong app, ai hết thì rebuy. Bạn là chủ bàn: bạn bấm chia bài và chỉnh được cài đặt.</p>
+      <p>Bàn cho 2 đến 8 người, không cần tài khoản. Chip chỉ là điểm trong app, ai hết thì rebuy. Bạn là chủ bàn: bạn duyệt ai vào chơi, bấm chia bài và chỉnh cài đặt.</p>
       <Fields of={TABLE} value={set} onChange={setSet} />
       {error && <p className="notice bad" role="alert">{error}</p>}
       <button className="btn primary big" disabled={busy} onClick={() => void create()}>{busy ? 'Đang mở bàn…' : 'Mở bàn'}</button>
@@ -64,11 +65,11 @@ export function PokerFriends() {
   )
 }
 
-export function PokerRoomPage({ id, watch }: { id: string; watch: boolean }) {
+export function PokerRoomPage({ id }: { id: string }) {
   const right = useGame().id === 'poker'
-  useEffect(() => { if (!right) replaceWith(`${POKER_PATH}/phong/${id}${watch ? '/xem' : ''}`) }, [right, id])
+  useEffect(() => { if (!right) replaceWith(`${POKER_PATH}/phong/${id}`) }, [right, id])
   if (!right) return null
-  return onlineReady ? <RoomView key={id} id={id} watch={watch} /> : <PokerFriends />
+  return onlineReady ? <RoomView key={id} id={id} /> : <PokerFriends />
 }
 
 /** What to do on one's turn. A bet is chosen first and sent with a second press, so nobody goes all in by accident. */
@@ -164,13 +165,12 @@ function useTable(id: string) {
   return { room, fatal, offline, accept, send, sending, refused }
 }
 
-function RoomView({ id, watch }: { id: string; watch: boolean }) {
+function RoomView({ id }: { id: string }) {
   const { href } = useNav()
   const { room, fatal, offline, accept, send, sending, refused } = useTable(id)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [ranks, setRanks] = useState(false)
-  const [asking, setAsking] = useState(false)
   const [wanted, setWanted] = useState<number | null>(null), sitting = useRef<HTMLDivElement>(null)
   const s = room?.s, me = s?.seat ?? null
   const shown = useReveal(s)
@@ -225,6 +225,8 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   useEffect(() => { if (wanted !== null) sitting.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [wanted])
   useEffect(() => { if (me !== null) scrollTo({ top: 0, behavior: 'smooth' }) }, [me])
 
+  const door = useDoor({ s, seated: mine, open: true, host: s && s.host !== null && s.host !== me ? s.seats[s.host]?.name : undefined, room: 'bàn', accept, join: (at) => joinPoker(id, settings.get().name.trim(), at) })
+
   if (fatal) return <Gone why={fatal} room="bàn" />
   if (!s) return <Opening offline={offline} room="bàn" />
 
@@ -236,7 +238,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const path = `${POKER_PATH}/phong/${id}`, here = s.seats.filter(Boolean).length, seat = me === null ? null : s.seats[me]!
   const waiting = s.status === 'waiting', others = s.seats.flatMap((p, i) => (p && !p.gone && i !== me ? [{ seat: i, name: p.name }] : [])), host = others.find((p) => p.seat === s.host)?.name
   const set = { start: s.start, big: s.big, turn_ms: s.turnMs, ...s.setup }
-  const join = (at: number | null) => { bar.current?.focus({ preventScroll: true }); setWanted(null); void attempt(() => joinPoker(id, settings.get().name.trim(), at)) }
+  const join = (at: number | null) => { bar.current?.focus({ preventScroll: true }); setWanted(null); void attempt(() => (mine ? joinPoker(id, '', at) : door.enter(at))) }
   // Somebody without a name is asked for one first; the seat stays chosen meanwhile.
   const choose = (at: number) => {
     if (busy) return
@@ -247,15 +249,15 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const rules = <p className="quiet">Buy-in {chips(s.start)} chip, blinds {chips(s.big / 2)}/{chips(s.big)}, {s.turnMs / 1000} giây mỗi lượt.</p>
   const troubles = <>{error && <p className="notice bad" role="alert">{error}</p>}{refused && <p className="notice bad" role="alert">{refused}</p>}{offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, bàn vẫn được giữ.</p>}</>
 
-  const invite = <Invite quiet={!waiting || here > 1} path={path} text="Vào chơi poker với mình nhé" />
+  const invite = <Invite s={s} quiet={!waiting || here > 1} path={path} text="Vào chơi poker với mình nhé" />
 
   const over = s.status === 'between' && shown === null, broke = !!seat && seat.stack === 0 && !(s.status === 'playing' && seat.live) && shown === null
   const own = new Set(hands.map((h) => h.hand)), log = [...hands.filter((h) => h.hand >= older.floor || !older.list.length).map((h) => ({ hand: h.hand, h })), ...older.list.filter((p) => !own.has(p.hand)).map((p) => ({ hand: p.hand, p }))].sort((a, b) => b.hand - a.hand)
   return (
-    <div className={`play poker${waiting || (!mine && !watch) ? ' choosing' : ''}`}>
+    <div className={`play poker${waiting || !mine ? ' choosing' : ''}`}>
       <div className="play-board">
-        <PokerTable s={s} at={room.at} shown={shown} says={says} deal={deal} pick={watch || (mine && !waiting) ? undefined : choose} wanted={wanted}
-          note={!waiting ? undefined : watch ? 'Bàn chưa bắt đầu' : !mine ? 'Chọn một ghế để ngồi' : here > 1 ? (s.hosting ? 'Sẵn sàng chia bài' : 'Chờ chủ bàn chia bài') : 'Đang chờ người thứ hai'} />
+        <PokerTable s={s} at={room.at} shown={shown} says={says} deal={deal} pick={mine && !waiting ? undefined : choose} asked={door.at} wanted={wanted}
+          note={!waiting ? undefined : !mine ? 'Chọn một ghế để ngồi' : here > 1 ? (s.hosting ? 'Sẵn sàng chia bài' : 'Chờ chủ bàn chia bài') : 'Đang chờ người thứ hai'} />
         <div className="bar" ref={bar} tabIndex={-1}>
           <div className="said" role="status">
             {myTurn && <span className="unseen">Đến lượt bạn. {s.can!.call ? `Call ${chips(s.can!.call)} chip` : 'Bạn được check'}</span>}
@@ -269,14 +271,14 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
           {broke && <><p>Bạn hết chip rồi.</p><button className="btn primary" disabled={busy} onClick={() => void attempt(() => refillPoker(id))}>Rebuy {chips(s.start)} chip</button></>}
           {seat?.away && !broke && <><p>Bạn đang sit out{s.status === 'playing' && seat.live ? ' từ ván sau' : ''}.</p><button className="btn primary" disabled={busy} onClick={() => void attempt(() => restPoker(id, false))}>Quay lại chơi</button></>}
           {over && !broke && s.nextMs !== null && <NextHand ms={s.nextMs} since={room.at} />}
-          {(mine || (s.hosting && !watch)) && waiting && <div className="sit">
+          {(mine || s.hosting) && waiting && <div className="sit">
             {here > 1 && !s.hosting && <p role="status">Đang chờ {host ?? 'chủ bàn'} bấm chia bài.</p>}
             {here > 1 && s.hosting && <button className="btn primary big" disabled={busy} onClick={() => void attempt(() => startPoker(id))}>Chia bài</button>}
             {here < 2 && <p>Cần thêm ít nhất một người, gửi link này nhé.</p>}
             {here < 8 && mine && invite}
             <Closing ms={s.closesMs} since={room.at} room="bàn" />
           </div>}
-          {!mine && !watch && <div className="sit" ref={sitting}>
+          {!mine && !door.asking && <div className="sit" ref={sitting}>
             {waiting && host && <p><strong>{host} mời bạn chơi poker</strong></p>}
             {wanted !== null && <p role="status">Bạn đã chọn ghế {wanted + 1}. Ghi tên rồi bấm nút bên dưới.</p>}
             <NameField />
@@ -284,11 +286,12 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
           </div>}
         </div>
         {troubles}
+        {door.bar}
       </div>
       <aside className="play-side">
-        {me === null && <p className="notice">{waiting ? (watch ? 'Khi có người bấm chia bài, ván sẽ tự hiện ra ở đây.' : 'Chạm vào một ghế trống trên bàn để ngồi. Trước ván đầu bạn vẫn đổi chỗ được.') : watch ? 'Bạn đang xem bàn này. Bài úp của mọi người không hiện ở đây.' : `${lost ? 'Bàn đã đầy mà bạn vắng mặt, nên ghế của bạn được nhường cho người khác. ' : ''}Chạm vào một ghế trống để chơi từ ván sau. ${here}/8 ghế đã có người.`}</p>}
+        {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Muốn chơi thì chạm vào một ghế trống trên bàn. Trước ván đầu bạn vẫn đổi chỗ được.' : `${lost ? 'Bàn đã đầy mà bạn vắng mặt, nên ghế của bạn được nhường cho người khác. ' : ''}Bạn đang xem, bài úp của mọi người không hiện ở đây. Muốn chơi từ ván sau thì chạm vào một ghế trống. ${here}/8 ghế đã có người.`}</p>}
         <HostPanel s={s} seated={mine} others={others} room="bàn" playing={!waiting} accept={accept} fields={TABLE} value={{ start: set.start, big: set.big, turn: set.turn_ms / 1000 }} pack={(v) => v} />
-        {me !== null && <Voice topic={id} name={s.seats[me]?.name ?? ''} />}
+        {me !== null && <Voice s={s} accept={accept} topic={id} name={s.seats[me]?.name ?? ''} />}
         {mine && <Talk onSay={(c) => sayIn<PokerRoom>(id, c).then(accept)} />}
         {waiting ? <>{rules}<p className="quiet">Mã bàn: <strong>{id}</strong>. Bắt đầu rồi vẫn vào thêm được.</p></> : <section><h2>Lãi lỗ buổi này</h2>
           <ul className="book">{[...s.book].map((b) => ({ ...b, net: b.net - (shown !== null && b.seat !== null ? wonIn(s, b.seat) : 0) })).sort((a, b) => b.net - a.net).map((b, i) => <li key={i} className={b.me ? 'me' : ''}><span>{b.name}{b.me ? ' (bạn)' : ''}</span><small>{b.hands} ván{b.seat === null ? ', đã rời' : ''}</small><Net n={b.net} /></li>)}</ul>
@@ -303,8 +306,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
         {mine && <BetLevels />}
         <MotionNotice what="bài không bay ra bàn lúc chia" />
         {(mine || s.hosting) && <div className="row">{mine && !waiting && !seat!.away && <button className="btn" disabled={busy} onClick={() => void attempt(() => restPoker(id, true))}>Sit out từ ván sau</button>}{leave}</div>}
-        {mine && !waiting && here < 8 && (asking ? <div className="panel watch"><p>Ai mở link này cũng ngồi vào chơi được từ ván sau.</p>{invite}</div> : <div className="row"><button className="btn" onClick={() => setAsking(true)}>Mời thêm người chơi</button></div>)}
-        {mine && <WatchLink path={path} called="poker" about="Ai mở link này cũng xem được bàn, nhưng không thấy bài úp của ai và không bet được." />}
+        {(mine || s.hosting) && !(waiting && mine && here < 8) && <Share s={s} path={path} text="Vào chơi poker với mình nhé" about="Người mới vào chơi từ ván sau. Người xem không thấy bài úp của ai." />}
         <p className="quiet">Chip chỉ là điểm trong app, không quy ra tiền.</p>
       </aside>
     </div>

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { calls, readCards } from '../src/lib/voice'
+import { calls, readCards, voice } from '../src/lib/voice'
 
 const id = (n: number) => n.toString(16).padStart(16, '0')
 test('reads who is there, whatever the channel says', () => {
@@ -10,3 +10,7 @@ test('reads who is there, whatever the channel says', () => {
   expect(readCards({ a: Array.from({ length: 50 }, (_, i) => ({ id: id(i) })) })).toHaveLength(12)
 })
 test('of two browsers exactly one calls', () => { expect([calls(id(1), id(2)), calls(id(2), id(1))]).toEqual([true, false]) })
+test('nobody joins while the host has voice off, and nobody is back in by themselves afterwards', async () => {
+  voice.shut(true); await voice.join(false); expect(voice.get()).toMatchObject({ shut: true, joined: false })
+  voice.shut(false); expect(voice.get()).toMatchObject({ shut: false, joined: false })
+})

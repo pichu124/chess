@@ -5,7 +5,7 @@ import { closeChannel, onlineReady, voiceChannel } from './online'
 /** Talking at a table. Voices go straight from browser to browser; the channel only carries who is there and how to reach them.
  *  Nobody is in it until they choose to be, and a page that was reloaded starts outside again. */
 export interface Member { id: string; name: string; mic: boolean; hear: boolean; me: boolean; state: 'linking' | 'live' | 'failed'; loud: boolean; delay: number }
-export interface Voicing { joined: boolean; /** Why the game keeps this microphone shut for now. */ held: string; mic: boolean; hear: boolean; asking: boolean; blocked: boolean; members: Member[]; error: string }
+export interface Voicing { joined: boolean; /** Why the game keeps this microphone shut for now. */ held: string; /** The host has switched voice off for everybody. */ shut: boolean; mic: boolean; hear: boolean; asking: boolean; blocked: boolean; members: Member[]; error: string }
 interface Card { id: string; name: string; mic: boolean; hear: boolean }
 interface Signal { from: string; to: string; session: string; kind: 'offer' | 'answer' | 'way'; sdp: string }
 interface Link { session: string; pc: RTCPeerConnection; audio: HTMLAudioElement; state: Member['state']; tries: number; since: number; timer: ReturnType<typeof setTimeout> | undefined; loud: number; delay: number; heard: [number, number] }
@@ -58,7 +58,7 @@ class Voice {
   private meter: { ctx: AudioContext; node: AnalyserNode; loud: number } | null = null
   private pulse: ReturnType<typeof setInterval> | undefined
   private gauge: ReturnType<typeof setInterval> | undefined
-  private state: Voicing = { joined: false, held: '', mic: false, hear: true, asking: false, blocked: false, members: [], error: '' }
+  private state: Voicing = { joined: false, held: '', shut: false, mic: false, hear: true, asking: false, blocked: false, members: [], error: '' }
   private listeners = new Set<() => void>()
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l) } }
   get = () => this.state
@@ -117,6 +117,7 @@ class Voice {
 
   /** Must run from a tap, or phones do not let the voices of others be heard. */
   async join(speak: boolean) {
+    if (this.state.shut) return
     this.emit({ joined: true, hear: true, error: '' })
     try { openGate() } catch { /* voices come through without it, only later on a bad line */ }
     clearInterval(this.pulse); this.pulse = setInterval(() => this.listen(), 150); clearInterval(this.gauge); this.gauge = setInterval(() => void this.time(), 2000)
@@ -129,6 +130,8 @@ class Voice {
     this.cards = this.cards.filter((c) => c.id !== this.me); this.me = rid()
     this.emit({ joined: false, mic: false, asking: false, blocked: false, error: '' })
   }
+  /** The host switches voice off or on for the whole room. Off, everybody leaves; on again, everybody chooses anew. */
+  shut(on: boolean) { if (on === this.state.shut) return; this.emit({ shut: on }); if (on && this.state.joined) this.leave() }
   setHear(hear: boolean) { for (const l of this.links.values()) l.audio.muted = !hear; this.emit({ hear }); this.tell(); if (hear) this.unblock() }
   /** Off means that the browser stops recording, not just that nothing is sent. */
   async setMic(on: boolean) {

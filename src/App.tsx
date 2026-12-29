@@ -73,7 +73,7 @@ export function App() {
   const { raw, parts: all, query } = useRoute()
   const { sport: id, parts } = splitSport(all)
   const sport = GAMES.find((g) => g.id === id)!, nav = navOf(sport)
-  const [a, b, c] = parts, watch = c === 'xem'
+  const [a, b, c] = parts
   const section = SECTION[a ?? ''] ?? a
   const prepared = usePrepared(id === 'xiangqi' && (section === 'dau-may' || section === 'phan-tich' || a === 'bai-hoc' || (section === 'the-co' && b === 'van-cua-ban')))
   useEffect(() => {
@@ -94,12 +94,14 @@ export function App() {
 
   let page = sport.id === 'poker' ? <PokerHome /> : sport.id === 'horses' ? <HorseHome /> : sport.id === 'binh' ? <BinhHome /> : sport.id === 'ships' ? <ShipHome /> : sport.id === 'land' ? <LandHome /> : sport.id === 'wolf' ? <WolfHome /> : <Home />
   const room = b?.toLowerCase() ?? ''
-  if (a === 'phong' && isPokerId(room)) page = <PokerRoomPage id={room} watch={watch} />
-  else if (a === 'phong' && isBinhId(room)) page = <BinhRoomPage id={room} watch={watch} />
-  else if (a === 'phong' && isShipId(room)) page = <ShipRoomPage id={room} watch={watch} />
-  else if (a === 'phong' && isLandId(room)) page = <LandRoomPage id={room} watch={watch} />
-  else if (a === 'phong' && isWolfId(room)) page = <WolfRoomPage id={room} watch={watch} />
-  else if (a === 'phong' && isHorseId(room)) page = <HorseRoomPage id={room} watch={watch} />
+  // Links from before there was only one for everybody.
+  if (a === 'phong' && c === 'xem') page = <Elsewhere to={`${sport.path}/phong/${b}`} />
+  else if (a === 'phong' && isPokerId(room)) page = <PokerRoomPage id={room} />
+  else if (a === 'phong' && isBinhId(room)) page = <BinhRoomPage id={room} />
+  else if (a === 'phong' && isShipId(room)) page = <ShipRoomPage id={room} />
+  else if (a === 'phong' && isLandId(room)) page = <LandRoomPage id={room} />
+  else if (a === 'phong' && isWolfId(room)) page = <WolfRoomPage id={room} />
+  else if (a === 'phong' && isHorseId(room)) page = <HorseRoomPage id={room} />
   else if (a === 'phong' && b && !isSport(sport)) page = <Elsewhere to={`/phong/${parts.slice(1).join('/')}`} />
   else if (sport.id === 'horses') {
     if (a === 'dau-may') page = <HorsePlay />
@@ -141,7 +143,7 @@ export function App() {
   else if (a === 'bai-hoc' && COURSES[sport.id]) page = <LessonPage id={b} />
   else if ('lesson' in sport && sport.lesson && a === 'hoc-choi') page = <Learn />
   else if (a === 'ban-be') page = sport.id === 'walls' && b === '4' ? <FourFriends /> : <Friends />
-  else if (a === 'phong' && b) page = isFourId(room) ? <FourRoomPage id={room} watch={watch} /> : <Room id={room} watch={watch} />
+  else if (a === 'phong' && b) page = isFourId(room) ? <FourRoomPage id={room} /> : <Room id={room} />
   else if (a === 'ho-so') page = sport.id === 'walls' && b === '4' && c ? <FourReplay id={c} /> : <Profile />
 
   return (

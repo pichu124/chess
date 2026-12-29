@@ -4,12 +4,13 @@ import { type PastHand, PastRow, pastHand } from '../components/BinhPast'
 import { PayBox, lastPay } from '../components/BinhPay'
 import { Buddy } from '../components/Buddy'
 import { useDeal } from '../components/Deal'
+import { useDoor } from '../components/Door'
 import { Closing, type Field, Fields, Gone, HostPanel, LeaveRoom, Opening, type Values } from '../components/Host'
 import { LongList, usePast } from '../components/LongList'
 import { Talk, useTalk } from '../components/Talk'
 import { Voice } from '../components/Voice'
 import { MotionNotice } from '../components/bits'
-import { useHere, useWayBack } from '../lib/host'
+import { opened, useHere, useWayBack } from '../lib/host'
 import { type Lay, type Pay, WHITES, samePay, settle, whiteOf } from '../lib/binh'
 import { onlineReady, sayIn } from '../lib/online'
 import { type BinhRoom, binhPast, binhState, createBinh, joinBinh, layBinh, leaveBinh, payBinh, readyBinh, restBinh, startBinh, tickBinh } from '../lib/onlineBinh'
@@ -19,7 +20,7 @@ import { useGame, useNav } from '../lib/sport'
 import { binhStore, store as settings } from '../lib/store'
 import { useSync } from '../lib/useSync'
 import { BinhDeal, LayBar, Rules, verdict } from './Binh'
-import { FriendsPage, Invite, NameField, WatchLink, message } from './Online'
+import { FriendsPage, Invite, NameField, Share, message } from './Online'
 
 const ROOM: Field[] = [
   { key: 'turn', label: 'Thời gian xếp bài', options: [{ value: 60, label: '1 phút' }, { value: 90, label: '1 phút rưỡi' }, { value: 180, label: '3 phút' }] },
@@ -33,12 +34,12 @@ export function BinhFriends() {
   const [error, setError] = useState('')
   const create = async () => {
     setBusy(true); setError('')
-    try { go(`/phong/${(await createBinh(+set.turn!, !!set.hints, pay)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
+    try { go(`/phong/${await opened(createBinh(+set.turn!, !!set.hints, pay))}`) } catch (e) { setError(message(e)); setBusy(false) }
   }
   return (
     <FriendsPage>
       <h1>Mở phòng bài binh</h1>
-      <p>Cho 2 đến 4 người, không cần tài khoản. Máy chủ chia bài nên không ai xem trước được bài của nhau. Bạn là chủ phòng: bạn bấm chia bài và chỉnh được cài đặt.</p>
+      <p>Cho 2 đến 4 người, không cần tài khoản. Máy chủ chia bài nên không ai xem trước được bài của nhau. Bạn là chủ phòng: bạn duyệt ai vào chơi, bấm chia bài và chỉnh cài đặt.</p>
       <Fields of={ROOM} value={set} onChange={setSet} />
       <PayBox live pay={pay} onSave={setPay} />
       {error && <p className="notice bad" role="alert">{error}</p>}
@@ -47,14 +48,14 @@ export function BinhFriends() {
   )
 }
 
-export function BinhRoomPage({ id, watch }: { id: string; watch: boolean }) {
+export function BinhRoomPage({ id }: { id: string }) {
   const right = useGame().id === 'binh'
-  useEffect(() => { if (!right) replaceWith(`${BINH_PATH}/phong/${id}${watch ? '/xem' : ''}`) }, [right, id])
+  useEffect(() => { if (!right) replaceWith(`${BINH_PATH}/phong/${id}`) }, [right, id])
   if (!right) return null
-  return onlineReady ? <RoomView key={id} id={id} watch={watch} /> : <BinhFriends />
+  return onlineReady ? <RoomView key={id} id={id} /> : <BinhFriends />
 }
 
-function RoomView({ id, watch }: { id: string; watch: boolean }) {
+function RoomView({ id }: { id: string }) {
   const { room, latest, fatal, offline, accept, fail } = useSync(id, binhState)
   const s = room?.s, mine = s?.seat != null, account = s?.book.find((b) => b.me)
   useWayBack(`${BINH_PATH}/phong/${id}`, (mine || !!s?.hosting) && !fatal, !!s || !!fatal)
@@ -64,16 +65,15 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   }, [account?.hands, account?.net])
   if (fatal) return <Gone why={fatal} />
   if (!s) return <Opening offline={offline} />
-  return <Room s={s} at={room!.at} watch={watch} offline={offline} accept={accept} fail={fail} latest={latest} />
+  return <Room s={s} at={room!.at} offline={offline} accept={accept} fail={fail} latest={latest} />
 }
 
-function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at: number; watch: boolean; offline: boolean; accept: (s: BinhRoom) => void; fail: (e: unknown) => void; latest: { current: BinhRoom | null } }) {
+function Room({ s, at, offline, accept, fail, latest }: { s: BinhRoom; at: number; offline: boolean; accept: (s: BinhRoom) => void; fail: (e: unknown) => void; latest: { current: BinhRoom | null } }) {
   const { id, seat: me } = s, own = me === null ? null : s.seats[me]!
   const says = useTalk(s.says, me === null ? null : String(me))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [wanted, setWanted] = useState<number | null>(null)
-  const [asking, setAsking] = useState(false)
   // What this person has laid out so far. It belongs to one hand.
   const [draft, setDraft] = useState<{ hand: number; lay: Lay } | null>(null)
   const sitting = useRef<HTMLDivElement>(null), alive = useRef(true)
@@ -130,20 +130,21 @@ function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at
     name: p.name || `Người ${i + 1}`, away: p.away || p.gone, total: s.hand ? total(i) : undefined, ready: playing ? p.done : p.ready,
     note: p.gone ? 'Đã rời' : p.away ? 'Đang nghỉ' : playing ? (!p.dealt ? 'Chờ ván sau' : p.done ? 'Xếp xong' : 'Đang xếp') : ended && p.ready ? 'Sẵn sàng' : undefined,
   })
-  const join = (x: number | null) => { setWanted(null); void attempt(() => joinBinh(id, settings.get().name.trim(), x)) }
+  const door = useDoor({ s, seated: me !== null, open: people < 4 || s.seats.some((p) => p?.away), host: s.host !== null && s.host !== me ? s.seats[s.host]?.name || undefined : undefined, accept, join: (x) => joinBinh(id, settings.get().name.trim(), x) })
+  const join = (x: number | null) => { setWanted(null); void attempt(() => (me !== null ? joinBinh(id, '', x) : door.enter(x))) }
   // Somebody without a name is asked for one first; the seat stays chosen meanwhile.
   const choose = (x: number) => {
     if (busy) return
     if (me !== null || settings.get().name.trim() || wanted === x) return join(x)
     setWanted(x); sitting.current?.querySelector('input')?.focus({ preventScroll: true })
   }
-  const path = `${BINH_PATH}/phong/${id}`, invite = <Invite quiet={!waiting || people > 1} path={path} text="Vào chơi bài binh với mình nhé" />
+  const path = `${BINH_PATH}/phong/${id}`, invite = <Invite s={s} quiet={!waiting || people > 1} path={path} text="Vào chơi bài binh với mình nhé" />
   const others = s.seats.flatMap((p, i) => (p && !p.gone && i !== me ? [{ seat: i, name: p.name || `Người ${i + 1}` }] : [])), host = others.find((p) => p.seat === s.host)?.name, set = { turn_ms: s.turnMs, hints: s.hints, ...s.setup }
   return (
     <div className="play binh">
       <div className={`play-board${deal === 'fly' ? ' dealing' : deal ? ' turning' : ''}`}>
         {deal === 'fly' && <BinhDeal key={s.hand} seats={[0, 1, 2, 3].filter(inHand)} me={me} />}
-        <Sitters seats={seats} me={me} says={says} busy={busy} wanted={wanted} onSit={!watch && (me === null || waiting) ? choose : undefined} />
+        <Sitters seats={seats} me={me} says={says} busy={busy} wanted={wanted} onSit={me === null || waiting ? choose : undefined} asked={door.at} />
         <Mat className={between ? 'open' : ''}>
           {between && r ? <Reveal lays={r.laid} pay={s.pay} names={names} seats={[0, 1, 2, 3]} me={mine} step={step} />
             : laying ? <Arrange key={s.hand} pay={s.pay} lay={white?.lay ?? lay!} locked={own!.done || busy} onLay={(l) => setDraft({ hand: s.hand, lay: l })} />
@@ -163,25 +164,26 @@ function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at
             {s.nextMs !== null ? <Clock label="Ván sau trong" ms={s.nextMs} since={at} /> : <p role="status">Cần ít nhất hai người để chia ván sau.</p>}
           </>}
           {own?.away && <><p>{(s.lapses ?? 0) > 1 ? 'Bạn hết giờ hai ván liền nên app cho bạn nghỉ.' : 'Bạn đang nghỉ.'}</p><button className="btn primary" disabled={busy} onClick={() => void attempt(() => restBinh(id, false))}>Chơi tiếp</button></>}
-          {waiting && (me !== null || (s.hosting && !watch)) && <div className="sit">
+          {waiting && (me !== null || s.hosting) && <div className="sit">
             {people > 1 && !s.hosting ? <p role="status">Đang chờ {host ?? 'chủ phòng'} bấm chia bài.</p> : people > 1 ? <button className="btn primary big" disabled={busy} onClick={() => void attempt(() => startBinh(id))}>Chia bài</button> : <p>Gửi link này cho bạn bè nhé.</p>}
             {people < 4 && me !== null && invite}
             <Closing ms={s.closesMs} since={at} />
           </div>}
-          {me === null && !watch && <div className="sit" ref={sitting}>
+          {me === null && !door.asking && <div className="sit" ref={sitting}>
             {waiting && host && <p><strong>{host} mời bạn chơi bài binh</strong></p>}
             <p role="status">{wanted !== null ? `Bạn chọn chỗ ${wanted + 1}. Ghi tên rồi bấm nút bên dưới.` : people < 4 ? 'Chạm vào một chỗ trống để ngồi.' : 'Chiếu đã đủ 4 người. Bạn xem ở đây, có chỗ trống thì vào.'}</p>
             {people < 4 && <><NameField /><button className={wanted === null ? 'btn' : 'btn primary big'} disabled={busy} onClick={() => join(wanted)}>{busy ? 'Đang vào…' : wanted === null ? 'Ngồi chỗ bất kỳ' : 'Ngồi vào chiếu'}</button></>}
           </div>}
         </div>
         {error && <p className="notice bad" role="alert">{error}</p>}
+        {door.bar}
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, bài của bạn vẫn được giữ.</p>}
       </div>
       <aside className="play-side">
         {ended && mine !== null && <section><h2>Ván {s.hand}</h2><Account lays={r!.laid} pay={s.pay} names={names} me={mine} /></section>}
-        {me === null && watch && <p className="notice">{waiting ? 'Khi có người bấm chia bài, ván sẽ tự hiện ra ở đây.' : 'Bạn đang xem chiếu này. Bài chỉ hiện khi mọi người cùng mở.'}</p>}
+        {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Chủ phòng bấm chia bài là ván hiện ra ở đây.' : 'Bạn đang xem chiếu này. Bài chỉ hiện khi mọi người cùng mở.'}</p>}
         <HostPanel s={s} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} value={{ turn: +set.turn_ms / 1000, hints: set.hints ? 1 : 0 }} pack={(v) => ({ turn: v.turn, hints: !!v.hints })} />
-        {me !== null && <Voice topic={id} name={s.seats[me]?.name ?? ''} />}
+        {me !== null && <Voice s={s} accept={accept} topic={id} name={s.seats[me]?.name ?? ''} />}
         {me !== null && <Talk onSay={(c) => sayIn<BinhRoom>(id, c).then(accept)} />}
         {s.book.length > 0 && (ended || !between) && <section><h2>Tổng điểm</h2><ul className="book">{s.book.map((b, i) => <li key={i}><span>{b.me ? 'Bạn' : b.name || 'Một người'}</span><small>{b.hands} ván</small><Points n={b.net} /></li>)}</ul></section>}
         {older.list.length > 0 && <section><h2>Các ván trước</h2><p className="quiet">Chạm vào ván để xem lại bài mọi người.</p><LongList label="Các ván trước" more={older.more} busy={older.busy} onMore={older.next}>{older.list.map((p) => <PastRow key={p.hand} h={p} load={() => binhPast(id, p.hand + 1).then((l) => l.find((x) => x.hand === p.hand))} />)}</LongList></section>}
@@ -190,8 +192,7 @@ function Room({ s, at, watch, offline, accept, fail, latest }: { s: BinhRoom; at
         <Rules pay={s.pay} />
         <MotionNotice what="bài không bay ra chiếu lúc chia" />
         {(own || s.hosting) && <div className="row">{own && !own.away && !waiting && <button className="btn" disabled={busy} onClick={() => void attempt(() => restBinh(id, true))}>{playing && own.dealt ? 'Nghỉ từ ván sau' : 'Nghỉ một lát'}</button>}<LeaveRoom s={s} seated={me !== null} others={others} busy={busy} leave={async () => accept(await leaveBinh(id))} /></div>}
-        {me !== null && !waiting && people < 4 && (asking ? <div className="panel watch"><p>Ai mở link này ngồi vào chỗ trống được, và chơi từ ván sau.</p>{invite}</div> : <div className="row"><button className="btn" onClick={() => setAsking(true)}>Mời thêm người chơi</button></div>)}
-        {me !== null && <WatchLink path={path} called="bài binh" about="Ai mở link này cũng xem được chiếu, nhưng không thấy bài trước khi mọi người cùng mở." />}
+        {(me !== null || s.hosting) && !(waiting && me !== null && people < 4) && <Share s={s} path={path} text="Vào chơi bài binh với mình nhé" about="Người mới vào chơi từ ván sau. Người xem không thấy bài trước khi mọi người cùng mở." />}
       </aside>
     </div>
   )

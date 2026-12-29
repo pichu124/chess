@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Buddy } from '../components/Buddy'
+import { Asked, useDoor } from '../components/Door'
 import { Closing, type Field, Gone, HostPanel, LeaveRoom, Opening } from '../components/Host'
 import { Choice } from '../components/bits'
-import { useHere, useWayBack } from '../lib/host'
+import { opened, useHere, useWayBack } from '../lib/host'
 import { Face, FourMoves, FourTable, SEAT_NAMES, Sides, TableSize } from '../components/FourTable'
 import { Talk, useTalk } from '../components/Talk'
 import { Voice } from '../components/Voice'
@@ -18,7 +19,7 @@ import { type FourOutcome, SEATS, type Seat, legalFour, replayFour, wonBy } from
 import { FOUR_LEVELS } from '../lib/walls4Bot'
 import { askFour } from '../lib/walls4Engine'
 import { TURN_TIMES, fourReason, fourTitle } from './Four'
-import { FriendsPage, Invite, NameField, WatchLink, message } from './Online'
+import { FriendsPage, Invite, NameField, Share, message } from './Online'
 
 const ROOM: Field[] = [
   { key: 'teams', label: 'Kiểu chơi', options: [{ value: 0, label: 'Ai chơi nấy' }, { value: 1, label: '2 đấu 2' }] },
@@ -33,13 +34,13 @@ export function FourFriends() {
   const [error, setError] = useState('')
   const create = async () => {
     setBusy(true); setError('')
-    try { go(`/phong/${(await createFour(settings.get().name.trim(), time, level, teams)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
+    try { go(`/phong/${await opened(createFour(settings.get().name.trim(), time, level, teams))}`) } catch (e) { setError(message(e)); setBusy(false) }
   }
   return (
     <FriendsPage>
       <h1>Chơi 4 người với bạn bè</h1>
       <TableSize four page="ban-be" />
-      <p>Gửi một link cho cả nhóm, không cần tài khoản. Rủ được 2 hay 3 người cũng chơi được: máy ngồi vào ghế còn trống.</p>
+      <p>Gửi một link cho cả nhóm, không cần tài khoản. Ai mở link cũng xem được, bạn duyệt ai vào chơi. Ghế còn trống thì máy ngồi.</p>
       <NameField />
       <Sides value={teams} onChange={setTeams} />
       <Choice label="Thời gian mỗi lượt" value={time} onChange={setTime} options={TURN_TIMES} />
@@ -50,11 +51,11 @@ export function FourFriends() {
   )
 }
 
-export function FourRoomPage({ id, watch }: { id: string; watch: boolean }) {
+export function FourRoomPage({ id }: { id: string }) {
   const sport = useSport()
-  useEffect(() => { if (sport.id !== 'walls') replaceWith(`${WALLS_PATH}/phong/${id}${watch ? '/xem' : ''}`) }, [sport, id])
+  useEffect(() => { if (sport.id !== 'walls') replaceWith(`${WALLS_PATH}/phong/${id}`) }, [sport, id])
   if (sport.id !== 'walls') return null
-  return onlineReady ? <RoomView key={id} id={id} watch={watch} /> : <FourFriends />
+  return onlineReady ? <RoomView key={id} id={id} /> : <FourFriends />
 }
 
 /** One room, our move on its way to it, and what the app plays for machines and for people out of time. */
@@ -103,7 +104,7 @@ function useFour(id: string) {
   return { room, fatal, offline, pending, setPending, accept }
 }
 
-function RoomView({ id, watch }: { id: string; watch: boolean }) {
+function RoomView({ id }: { id: string }) {
   const { go, href } = useNav()
   const { room, fatal, offline, pending, setPending, accept } = useFour(id)
   const [view, setView] = useState<number | null>(null)
@@ -142,6 +143,8 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   useWayBack(`${WALLS_PATH}/phong/${id}`, mine && !fatal, !!s || !!fatal)
   useHere(id, s?.hosting && !fatal && !over)
 
+  const door = useDoor({ s, seated: me !== null, open: s?.status === 'waiting' && s.people.some((p) => !p), host: s && s.host !== me && s.people[s.host] ? s.names[s.host] || SEAT_NAMES[s.host] : undefined, accept, join: () => joinFour(id, settings.get().name.trim()) })
+
   if (fatal) return <Gone why={fatal} back="/ban-be/4" />
   if (!s) return <Opening offline={offline} />
 
@@ -156,23 +159,24 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
   const others = SEATS.filter((x) => s.people[x] && !s.gone[x] && x !== me).map((x) => ({ seat: x, name: called(x) }))
   if (s.status === 'waiting') {
     const move = (x: Seat) => void attempt(async () => accept(await sitFour(id, x)))
-    const here = s.people.filter(Boolean).length, host = me === s.host
-    const enter = () => void attempt(async () => accept(await joinFour(id, settings.get().name.trim())))
+    const here = s.people.filter(Boolean).length, host = me === s.host, vacant = SEATS.filter((x) => !s.people[x])
+    const enter = () => void attempt(async () => accept(await door.enter(null)))
     return (
       <div className="page narrow setup">
-        <h1>{watch && me === null ? 'Ván chưa bắt đầu' : me === null ? `${called(s.host)} mời bạn chơi 4 người` : host ? 'Gửi link này cho cả nhóm' : 'Bạn đã vào phòng'}</h1>
-        {me !== null && <Voice topic={id} name={called(me)} />}
+        <h1>{me === null ? `${called(s.host)} mời bạn chơi 4 người` : host ? 'Gửi link này cho cả nhóm' : 'Bạn đã vào phòng'}</h1>
+        {me !== null && <Voice s={s} accept={accept} topic={id} name={called(me)} />}
         {teams && <p>2 đấu 2: hai ghế cạnh nhau dưới đây là một đội. {me !== null && here > 1 ? 'Đổi chỗ để chọn đồng đội.' : ''}</p>}
         <ul className={`chairs${teams ? ' teams' : ''}`} aria-label="Bốn ghế">{(teams ? [0, 2, 1, 3] as Seat[] : SEATS).map((x) => (
-          <li key={x} className={s.people[x] ? 'filled' : ''} data-chair={x}><Face seat={x} /><strong>{s.people[x] ? s.names[x] || SEAT_NAMES[x] : 'Còn trống'}</strong><small>{x === me ? 'bạn' : x === s.host ? 'chủ phòng' : s.people[x] ? 'đã vào' : 'máy ngồi thay'}</small>
+          <li key={x} className={s.people[x] ? 'filled' : ''} data-chair={x}><Face seat={x} />{!s.people[x] && door.queue[vacant.indexOf(x)] ? <Asked name={door.queue[vacant.indexOf(x)]!} /> : <><strong>{s.people[x] ? s.names[x] || SEAT_NAMES[x] : 'Còn trống'}</strong><small>{x === me ? 'bạn' : x === s.host ? 'chủ phòng' : s.people[x] ? 'đã vào' : 'máy ngồi thay'}</small></>}
             {teams && me !== null && x !== me && (!s.people[x] || host) && <button className="btn" disabled={busy} onClick={() => move(x)}>{s.people[x] ? 'Đổi chỗ' : 'Ngồi đây'}</button>}</li>
         ))}</ul>
         <p>{s.turnMs >= 60_000 ? `${s.turnMs / 60_000} phút` : `${s.turnMs / 1000} giây`} mỗi lượt. Hết giờ thì app đi hộ một bước, hai lượt liền thì {teams ? 'máy chơi thay' : 'rời ván'}.</p>
-        {me === null && watch ? <p className="notice" role="status">Khi {called(s.host)} bấm bắt đầu, ván sẽ tự hiện ra ở đây.</p> : me === null ? here < 4 ? <>
+        {me === null ? here < 4 ? <>
           <NameField />
-          <button className="btn primary big" disabled={busy} onClick={enter}>{busy ? 'Đang vào…' : 'Vào phòng'}</button>
-        </> : <p className="notice">Phòng này đã đủ bốn người.</p> : <>
-          {here < 4 && <Invite quiet={host && here > 1} path={`${WALLS_PATH}/phong/${id}`} text="Vào chơi Vượt Tường 4 người với mình nhé" />}
+          {!door.asking && <button className="btn primary big" disabled={busy} onClick={enter}>{busy ? 'Đang vào…' : 'Vào chơi'}</button>}
+          <p className="quiet">Chỉ muốn xem thì cứ ở đây, ván bắt đầu là hiện ra.</p>
+        </> : <p className="notice">Phòng này đã đủ bốn người. Ván bắt đầu là hiện ra ở đây cho bạn xem.</p> : <>
+          {here < 4 && <Invite s={s} quiet={host && here > 1} path={`${WALLS_PATH}/phong/${id}`} text="Vào chơi Vượt Tường 4 người với mình nhé" />}
           {host ? <button className={here > 1 ? 'btn primary big' : 'btn'} disabled={busy} onClick={() => void attempt(async () => accept(await startFour(id)))}>{here === 4 ? 'Bắt đầu ván' : `Bắt đầu luôn với ${4 - here} máy`}</button>
             : <p className="notice" role="status">Đang chờ {called(s.host)} bấm bắt đầu.</p>}
           <p className="quiet">Mã phòng: <strong>{id}</strong>. Giữ trang này mở để chờ.</p>
@@ -180,6 +184,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
           <HostPanel s={s} seated others={others} playing={false} accept={accept} fields={ROOM} value={{ teams: teams ? 1 : 0, turn: s.turnMs / 1000, level: s.level }} pack={(v) => ({ ...v, teams: !!v.teams })} />
           <LeaveRoom s={s} seated others={others} back="/ban-be/4" busy={busy} leave={async () => { await leaveFour(id); settings.update(() => ({ room: '' })); go('/ban-be/4') }} />
         </>}
+        {door.bar}
         {error && <p className="notice bad" role="alert">{error}</p>}
         {offline && <p className="notice bad">Mất kết nối. Đang thử lại.</p>}
       </div>
@@ -195,6 +200,7 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
     <div className="play">
       <FourTable pos={live ? pos : replayFour(moves.slice(0, ply), first)} over={over} bottom={me ?? 0} me={me} teams={teams} says={says} names={names} movable={myTurn && !stuck && live} lastMove={moves[ply - 1]}
         clock={!over && live && s.people[s.side] ? { ms: s.turnMs - s.elapsedMs, since: room.at } : null} onMove={(m) => { setView(null); setPending({ ply: moves.length, move: m }) }} />
+      {door.bar}
       <aside className="play-side">
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván cờ vẫn được giữ.</p>}
         {broken && <div className="notice bad"><p>Có một nước đi không hợp lệ nên ván này không tiếp tục được.</p><a className="btn" href={href('/ban-be/4')}>Tạo phòng mới</a></div>}
@@ -209,21 +215,21 @@ function RoomView({ id, watch }: { id: string; watch: boolean }) {
                 <div className="row"><button className="btn primary" disabled={busy} onClick={again}>{s.nextId ? 'Vào ván mới' : 'Chơi ván nữa'}</button>
                   {!out && result && <a className="btn" href={href(`/ho-so/4/${s.id}`)}>Xem lại ván</a>}</div>
               </>}
-              {me === null && s.nextId && <a className="btn primary" href={href(`/phong/${s.nextId}/xem`)}>Xem ván tiếp theo</a>}
+              {me === null && s.nextId && <a className="btn primary" href={href(`/phong/${s.nextId}`)}>Xem ván tiếp theo</a>}
               {error && <><p role="alert">{error}</p><a className="btn" href={href('/ban-be/4')}>Tạo phòng mới</a></>}
             </div>
           </div>
         )}
-        {!over && me === null && <p className="notice">{watch ? 'Bạn đang xem ván này.' : 'Bạn đang xem. Ván này đã bắt đầu.'}</p>}
+        {!over && me === null && <p className="notice">Bạn đang xem ván này.</p>}
         {!over && out && <p className="notice">Bạn đã rời ván. Những người khác vẫn đang chơi.</p>}
         {myTurn && s.lapses[me!]! > 0 && <p className="notice" role="alert">Lượt trước bạn hết giờ nên app đã đi hộ. Hết giờ lần nữa là {teams ? 'máy chơi thay bạn' : 'rời ván'}.</p>}
-        {me !== null && !out && <Voice topic={id} name={s.names[me] ?? ''} heir={s.nextId} />}
+        {me !== null && !out && <Voice s={s} accept={accept} topic={id} name={s.names[me] ?? ''} heir={s.nextId} />}
         {me !== null && !out && <Talk onSay={(c) => sayIn<FourRoom>(id, c).then(accept)} />}
         <FourMoves pos={pos} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
         {!live && <button className="btn" onClick={() => setView(null)}>Về thế hiện tại</button>}
         {!over && me !== null && !out && <HostPanel s={s} seated others={others} playing accept={accept} />}
         {!over && me !== null && !out && <div className="row"><LeaveRoom s={s} seated others={others} label="Rời ván" back="/ban-be/4" leave={async () => accept(await leaveFour(id))} /></div>}
-        {!over && me !== null && !out && <WatchLink path={`${WALLS_PATH}/phong/${id}`} called="Vượt Tường 4 người" />}
+        {!over && me !== null && !out && <Share s={s} path={`${WALLS_PATH}/phong/${id}`} text="Vào xem ván Vượt Tường 4 người của mình" />}
       </aside>
     </div>
   )

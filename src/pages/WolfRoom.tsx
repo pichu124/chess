@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Asked, useDoor } from '../components/Door'
 import { Closing, type Field, Fields, Gone, HostPanel, LeaveRoom, Opening, type Values } from '../components/Host'
 import { Countdown } from '../components/HorseBoard'
 import { Bubble, Talk, useTalk } from '../components/Talk'
 import { Voice } from '../components/Voice'
 import { RoleSign, Sky, Villager } from '../components/WolfArt'
-import { useHere, useWayBack } from '../lib/host'
+import { opened, useHere, useWayBack } from '../lib/host'
 import { RoomError, onlineReady, sayIn } from '../lib/online'
 import { type Act, actWolf, createWolf, joinWolf, leaveWolf, startWolf, tickWolf, wolfState } from '../lib/onlineWolf'
 import { WOLF_PATH, replaceWith } from '../lib/route'
@@ -15,7 +16,7 @@ import { useSync } from '../lib/useSync'
 import { voice } from '../lib/voice'
 import { MAX, MIN, NOBODY, ROLES, SEATS, SPECIALS, type Seat, type WolfEvent, type WolfRoom, asked, countText, silent, tally, tell, villageOf } from '../lib/wolf'
 import { HowTo, WolfFinish } from './Wolf'
-import { FriendsPage, Invite, NameField, WatchLink, message } from './Online'
+import { FriendsPage, Invite, NameField, Share, message } from './Online'
 
 const ROOM: Field[] = [
   { key: 'wolves', label: 'Số ma sói', options: [{ value: 0, label: 'Tự chọn theo số người' }, ...[1, 2, 3, 4].map((value) => ({ value, label: `${value}` }))] },
@@ -32,12 +33,12 @@ export function WolfFriends() {
   const [error, setError] = useState('')
   const create = async () => {
     setBusy(true); setError('')
-    try { const { turn, wolves, roles } = pack(set); go(`/phong/${(await createWolf(turn, wolves, roles)).id}`) } catch (e) { setError(message(e)); setBusy(false) }
+    try { const { turn, wolves, roles } = pack(set); go(`/phong/${await opened(createWolf(turn, wolves, roles))}`) } catch (e) { setError(message(e)); setBusy(false) }
   }
   return (
     <FriendsPage>
       <h1>Mở làng mới</h1>
-      <p>Cần từ {MIN} người, hay nhất là 7 đến 10. App làm quản trò. Bạn là chủ phòng: bạn bấm bắt đầu và chỉnh được cài đặt.</p>
+      <p>Cần từ {MIN} người, hay nhất là 7 đến 10. App làm quản trò. Bạn là chủ phòng: bạn duyệt ai vào chơi, bấm bắt đầu và chỉnh cài đặt.</p>
       <div className="wo-fields"><Fields of={ROOM} value={set} onChange={setSet} /></div>
       {error && <p className="notice bad" role="alert">{error}</p>}
       <button className="btn primary big" disabled={busy} onClick={() => void create()}>{busy ? 'Đang mở phòng…' : 'Mở phòng'}</button>
@@ -45,21 +46,21 @@ export function WolfFriends() {
   )
 }
 
-export function WolfRoomPage({ id, watch }: { id: string; watch: boolean }) {
+export function WolfRoomPage({ id }: { id: string }) {
   const right = useGame().id === 'wolf'
-  useEffect(() => { if (!right) replaceWith(`${WOLF_PATH}/phong/${id}${watch ? '/xem' : ''}`) }, [right, id])
+  useEffect(() => { if (!right) replaceWith(`${WOLF_PATH}/phong/${id}`) }, [right, id])
   if (!right) return null
-  return onlineReady ? <RoomView key={id} id={id} watch={watch} /> : <WolfFriends />
+  return onlineReady ? <RoomView key={id} id={id} /> : <WolfFriends />
 }
 
-function RoomView({ id, watch }: { id: string; watch: boolean }) {
+function RoomView({ id }: { id: string }) {
   const { room, latest, fatal, offline, accept, fail } = useSync(id, wolfState)
   const s = room?.s, mine = s?.seat != null
   useWayBack(`${WOLF_PATH}/phong/${id}`, (mine || !!s?.hosting) && !fatal, !!s || !!fatal)
   useHere(id, s?.hosting && !fatal)
   if (fatal) return <Gone why={fatal} />
   if (!s) return <Opening offline={offline} />
-  return <Village s={s} at={room!.at} watch={watch} offline={offline} accept={accept} fail={fail} latest={latest} />
+  return <Village s={s} at={room!.at} offline={offline} accept={accept} fail={fail} latest={latest} />
 }
 
 /** What everybody heard since the night or the vote ended. */
@@ -67,7 +68,7 @@ const newsOf = (story: WolfEvent[]) => { const l = story.filter((e) => ['dawn', 
 const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const VERB = { bite: 'Cắn', look: 'Soi', guard: 'Che cho', vote: 'Treo', shoot: 'Bắn', potion: 'Độc' }
 
-function Village({ s, at, watch, offline, accept, fail, latest }: { s: WolfRoom; at: number; watch: boolean; offline: boolean; accept: (s: WolfRoom) => void; fail: (e: unknown) => void; latest: { current: WolfRoom | null } }) {
+function Village({ s, at, offline, accept, fail, latest }: { s: WolfRoom; at: number; offline: boolean; accept: (s: WolfRoom) => void; fail: (e: unknown) => void; latest: { current: WolfRoom | null } }) {
   const { id, seat: me } = s, says = useTalk(s.says, me === null ? null : String(me))
   const [busy, setBusy] = useState(false)
   const [sending, setSending] = useState(false)
@@ -139,7 +140,8 @@ function Village({ s, at, watch, offline, accept, fail, latest }: { s: WolfRoom;
   }, [over])
 
   const people = s.seats.filter((p) => p?.here).length
-  const join = (x: Seat | null) => { setWanted(null); void attempt(() => joinWolf(id, settings.get().name.trim(), x)) }
+  const door = useDoor({ s, seated: me !== null, open: !playing && people < MAX, host: s.host !== null && s.host !== me ? s.seats[s.host]?.name || undefined : undefined, accept, join: (x) => joinWolf(id, settings.get().name.trim(), x as Seat | null) })
+  const join = (x: Seat | null) => { setWanted(null); void attempt(() => (me !== null ? joinWolf(id, '', x) : door.enter(x))) }
   // Somebody without a name is asked for one first; the place stays chosen meanwhile.
   const sit = (x: Seat) => {
     if (busy) return
@@ -184,12 +186,12 @@ function Village({ s, at, watch, offline, accept, fail, latest }: { s: WolfRoom;
           <header><h1>{heading}</h1>{playing && s.phase !== 'verdict' && <Countdown key={s.step} ms={s.limitMs - s.elapsedMs} since={at} />}<p key={`${s.step}${news.length}`} role="status">{line}</p></header>
           <ul className={`wo-folk n${shown.length > 9 ? 12 : shown.length > 6 ? 9 : 6}`}>{shown.map((x) => {
             const p = s.seats[x], known = over ? (p && p.name === s.result!.names[x] ? s.result!.cast[x] : null) : s.cast?.[x] ?? null, gone = !waiting && !!p?.plays && !p.alive, may = todo.from.includes(x), by = votes.find((v) => v.at === x + 1)?.by ?? []
-            const pack = playing && s.phase === 'night' && !s.ghost && role === 1 ? SEATS.filter((w) => s.picks![w] === x + 1) : [], open = !watch && !playing && !p?.here
+            const pack = playing && s.phase === 'night' && !s.ghost && role === 1 ? SEATS.filter((w) => s.picks![w] === x + 1) : [], who = !playing && !p?.here ? door.at(x) : null, open = !who && !playing && !p?.here
             const kept = playing && s.phase === 'night' && role === 3 && own === x + 1, label = [known && ROLES[known].name, gone && 'đã chết', seen.has(x) && (seen.get(x) ? 'là sói' : 'không phải sói'), by.length && `${by.length} phiếu`].filter(Boolean).join(', ')
             const body = <>
               <span className="wo-face"><Villager seat={x} mood={gone || (dark && !(x === me && todo.what)) ? 'asleep' : over && !gone && known && (known === 1) === s.result!.wolves ? 'joy' : 'awake'} />
                 {known && <RoleSign role={known} />}{!known && seen.has(x) && <i className={seen.get(x) ? 'bad' : 'good'}>{seen.get(x) ? 'Sói' : 'Không phải sói'}</i>}</span>
-              <strong>{p ? name(x) : open && me === null ? 'Ngồi đây' : 'Trống'}</strong>
+              {who ? <Asked name={who} /> : <strong>{p ? name(x) : open && me === null ? 'Ngồi đây' : 'Trống'}</strong>}
               {(by.length > 0 || pack.length > 0) && <span className="wo-votes">{(by.length ? by : pack).map((v) => <Villager key={v} seat={v} size={20} />)}</span>}
               {kept && <span className="wo-votes"><RoleSign role={3} size={20} /></span>}
             </>
@@ -203,12 +205,12 @@ function Village({ s, at, watch, offline, accept, fail, latest }: { s: WolfRoom;
         </div>
         <div className="bar" ref={box}>
           {bar}
-          {!playing && (me !== null || (s.hosting && !watch)) && <div className="sit">
+          {!playing && (me !== null || s.hosting) && <div className="sit">
             {!s.hosting ? <p role="status">Đang chờ {host ?? 'chủ phòng'} bấm {over ? 'chơi ván nữa' : 'bắt đầu'}.</p> : people >= MIN ? <button className="btn primary big" disabled={busy} onClick={() => void attempt(() => startWolf(id))}>{over ? 'Chơi ván nữa' : 'Bắt đầu ván'}</button> : <p>{me === null ? 'Chọn chỗ của bạn ở trên, rồi gửi link cho bạn bè.' : `Còn thiếu ${MIN - people} người nữa mới bắt đầu được.`}</p>}
-            {people < MAX && me !== null && <Invite quiet={people >= MIN} path={path} text="Vào chơi Ma sói với mình nhé" />}
+            {people < MAX && me !== null && <Invite s={s} quiet={people >= MIN} path={path} text="Vào chơi Ma sói với mình nhé" />}
             <Closing ms={s.closesMs} since={at} />
           </div>}
-          {!playing && me === null && !watch && people < MAX && <div className="sit" ref={sitting}>
+          {!playing && me === null && !door.asking && people < MAX && <div className="sit" ref={sitting}>
             {host && <p><strong>{host} mời bạn chơi Ma sói</strong></p>}
             <p role="status">{wanted === null ? 'Chạm vào một chỗ trống để ngồi.' : 'Ghi tên rồi bấm nút bên dưới.'}</p>
             <NameField />
@@ -217,20 +219,21 @@ function Village({ s, at, watch, offline, accept, fail, latest }: { s: WolfRoom;
         </div>
         {role && <div key={s.game} className={`wo-mine r${role}`}><RoleSign role={role} size={64} /><div><strong>Bạn là {ROLES[role].name}{mine && !mine.alive ? ', đã chết' : ''}</strong><p>{ROLES[role].about}</p></div></div>}
         {error && <p className="notice bad" role="alert">{error}</p>}
+        {door.bar}
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván vẫn được giữ.</p>}
       </div>
       <aside className="play-side">
         {over && <WolfFinish s={s} me={me !== null && s.seats[me]?.name === s.result!.names[me] ? me : null} name={name} />}
-        {me === null && <p className="notice">{waiting ? (watch ? 'Khi chủ phòng bấm bắt đầu, ván sẽ tự hiện ra ở đây.' : 'Trước khi bắt đầu, bạn vẫn đổi chỗ được.') : playing && !watch ? 'Ván đang chơi nên chưa vào được. Bạn xem đến hết ván rồi vào ván sau.' : 'Bạn đang xem ván này. Vai của người còn sống được giấu.'}</p>}
+        {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Chủ phòng bấm bắt đầu là ván hiện ra ở đây.' : playing ? 'Bạn đang xem, vai của người còn sống được giấu. Muốn chơi thì chờ hết ván này rồi chọn chỗ.' : 'Bạn đang xem ván này. Vai của người còn sống được giấu.'}</p>}
         <HostPanel s={s} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} pack={pack} value={unpack(+next.turn_ms, +next.wolves, +next.roles)} />
-        {me !== null && <Voice topic={id} name={s.seats[me]?.name ?? ''} />}
+        {me !== null && <Voice s={s} accept={accept} topic={id} name={s.seats[me]?.name ?? ''} />}
         {me !== null && !quiet && <Talk onSay={(c) => sayIn<WolfRoom>(id, c).then(accept)} />}
         {s.story.length > 0 && !waiting && <section><h2>{over ? 'Chuyện đã xảy ra' : 'Nhật ký'}</h2><ol className="past long wo-story" tabIndex={0} aria-label="Nhật ký ván này">{s.story.slice().reverse().map((e) => <li key={e.n} className={e.t}>{e.t !== 'start' && e.t !== 'end' && <small>{['vote', 'shot', 'left'].includes(e.t) ? 'Ngày' : 'Đêm'} {e.day}</small>}<span>{told(e)}{e.t === 'vote' && tally(e.votes).map((v) => <em key={v.at}>{upper(v.by.map(inside).join(', '))} {v.at === NOBODY ? 'không treo ai' : `chọn ${inside(v.at - 1)}`}</em>)}</span></li>)}</ol></section>}
         {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số ván thắng</h2><ul className="book">{SEATS.filter((x) => s.seats[x]?.here).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{x === me ? 'Bạn' : s.seats[x]!.name}</span><small /><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}
         {waiting && <p className="quiet">Bàn bạc {s.turnMs / 60_000} phút mỗi ngày. Mã phòng: <strong>{id}</strong>.</p>}
         <HowTo />
         <div className="row"><LeaveRoom s={s} seated={me !== null} others={others} busy={busy} leave={async () => accept(await leaveWolf(id))} /></div>
-        {me !== null && <WatchLink path={path} called="Ma sói" about="Ai mở link này cũng xem được ván, nhưng không biết vai của ai và không chơi được." />}
+        {(me !== null || s.hosting) && (playing || me === null || people >= MAX) && <Share s={s} path={path} text="Vào chơi Ma sói với mình nhé" about="Người xem không biết vai của ai. Muốn chơi thì chờ ván sau." />}
       </aside>
     </div>
   )

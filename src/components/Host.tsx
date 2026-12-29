@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { type Hosted, hostClaim, hostClose, hostGive, hostSet } from '../lib/host'
+import { type Hosted, hostClaim, hostClose, hostDoor, hostGive, hostHush, hostSet } from '../lib/host'
 import { isClosed, message } from '../lib/online'
 import { useNav } from '../lib/sport'
 import { store as settings } from '../lib/store'
@@ -10,6 +10,8 @@ export type Values = Record<string, number | string>
 /** One setting of a room: the same list serves the page that opens a room and the host's panel in it. */
 export interface Field { key: string; label: string; options: { value: number | string; label: string }[] }
 export const Fields = ({ of, value, onChange }: { of: Field[]; value: Values; onChange: (v: Values) => void }) => <>{of.map((f) => <Choice key={f.key} label={f.label} value={value[f.key]!} onChange={(v) => onChange({ ...value, [f.key]: v })} options={f.options} />)}</>
+
+export const Switch = ({ on, disabled, onChange, children }: { on: boolean; disabled?: boolean; onChange: (on: boolean) => void; children: string }) => <button type="button" className="voice-switch" role="switch" aria-checked={on} disabled={disabled} onClick={() => onChange(!on)}><span>{children}</span><i /></button>
 
 export interface Other { seat: number; name: string }
 
@@ -34,6 +36,11 @@ export function HostPanel<T extends Hosted & { id: string }>({ s, seated, others
     <section className="host-box">
       <h2>{s.hosting ? `Bạn là chủ ${room}` : `Chủ ${room}: ${host ?? 'chưa ngồi vào'}`}</h2>
       {!s.hosting && s.hostAway && seated && <><p>Chủ {room} vắng mặt một lúc rồi. Bạn nhận làm chủ để chơi tiếp được.</p><button className="btn primary" disabled={busy} onClick={() => void run(() => hostClaim<T>(s.id))}>Làm chủ {room}</button></>}
+      {s.hosting && <div className="switches">
+        <Switch on={!s.door} disabled={busy} onChange={(on) => void run(() => hostDoor<T>(s.id, !on))}>Ai cũng vào chơi được</Switch>
+        <p className="quiet">{s.door ? 'Đang tắt: ai muốn chơi thì bạn duyệt.' : `Đang bật: ai có link cũng ngồi vào chơi được luôn.`}</p>
+        <Switch on={!s.hush} disabled={busy} onChange={(on) => void run(() => hostHush<T>(s.id, !on))}>{`Voice cho cả ${room}`}</Switch>
+      </div>}
       {s.hosting && fields && value && <details open={!playing}>
         <summary>Cài đặt</summary>
         <Fields of={fields} value={sent ?? value} onChange={(v) => { if (busy) return; setSent(v); void run(() => hostSet<T>(s.id, pack(v))) }} />

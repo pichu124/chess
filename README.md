@@ -5,7 +5,7 @@
 - **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
 - **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro, cờ lật, ô ăn quan và Vượt Tường có bài học luật chơi.
 - **Đấu với máy:** 14 mức từ 1200 đến 2500. Chế độ luyện tập có gợi ý, đi lại và cảnh báo nước hỏng.
-- **Chơi với bạn bè:** tạo phòng, gửi link, không cần tài khoản. Trong ván có câu nói và biểu cảm sẵn, link cho người khác vào xem, và bảng thắng thua với từng người bạn.
+- **Chơi với bạn bè:** tạo phòng, gửi link, không cần tài khoản. Mỗi phòng một link: ai mở cũng xem được, muốn chơi thì chọn chỗ và chủ phòng duyệt. Trong ván có câu nói và biểu cảm sẵn, và bảng thắng thua với từng người bạn.
 - **Phân tích ván:** độ chính xác, chất lượng từng nước, nước tốt nhất, tên khai cuộc. Cờ vua dán được PGN từ nơi khác.
 - **Hồ sơ:** điểm, lịch sử ván, chuỗi ngày luyện. Mỗi môn tính riêng, lưu trên trình duyệt đang dùng.
 
@@ -82,6 +82,8 @@ Tạo lại kho thế cờ (cần bản Fairy-Stockfish chạy trên máy, xem `
 ## Nói chuyện trong phòng
 
 - Mọi phòng bạn bè đều có nút Voice ở đầu trang, chỉ hiện với người đang ngồi chơi. Không vào thì không nghe ai và không ai nghe mình; vào rồi thì bật tắt micro và tắt tiếng cả bàn riêng từng thứ. Tải lại trang là ra ngoài.
+- Vào chơi phải qua chủ phòng, trừ khi chủ phòng bật "Ai cũng vào chơi được" (`supabase/migrations/20270107000000_doors.sql`, `src/components/Door.tsx`). Máy chủ chặn mọi hàm `*_join` khi chưa được duyệt; duyệt một lần là ra vào tự do trong phòng đó, từ chối thì chờ một phút mới xin lại được. Trình duyệt của người được duyệt tự ngồi vào, nên người đã bỏ đi không chiếm chỗ.
+- Chủ phòng tắt được voice cả phòng: mọi trình duyệt rời cuộc nói chuyện, bật lại thì ai muốn tự vào.
 - Tiếng nói đi thẳng giữa các trình duyệt bằng WebRTC (`src/lib/voice.ts`), không qua máy chủ và không được ghi lại. Kênh trực tiếp của Supabase chỉ báo ai đang ở đó và cách nối; cơ sở dữ liệu không liên quan.
 - Mạng khựng một nhịp là trình duyệt giữ mọi tiếng nói sau đó lại lâu hơn. `src/lib/voiceGate.ts` bỏ những mẩu đến quá muộn, nên chỉ hụt một nhịp ngắn thay vì trễ dài. Đo trên đường mạng giả lập cứ 6 giây khựng một lần: trễ từ khoảng 270 ms còn khoảng 130 ms. Trình duyệt không có `RTCRtpScriptTransform` thì chạy như cũ. Tai nghe Bluetooth tự trễ thêm, app không chỉnh được.
 - Chưa có máy chủ chuyển tiếp (TURN), nên có mạng sẽ không nối được, hay gặp nhất là 4G hoặc Wi-Fi công ty. Khi đó app báo rõ và cho thử lại. Có TURN thì thêm vào `SERVERS`.

@@ -4,6 +4,7 @@ import { type Card, cardName, handName, handOf } from '../lib/poker'
 import { play } from '../lib/sound'
 import { times } from './BinhPay'
 import { PlayingCard } from './Cards'
+import { Asked } from './Door'
 import { Bubble } from './Talk'
 import { Face, Stool } from './Faces'
 
@@ -141,11 +142,12 @@ export function Account({ lays, pay = PAY, names, me }: { pay?: Pay; lays: (Lay 
 
 export interface Sitter { name: string; note?: string; ready?: boolean; away?: boolean; total?: number; turn?: boolean }
 /** Who sits around the mat. An empty place can be a button. */
-export function Sitters({ seats, me, says, onSit, wanted, busy }: { seats: (Sitter | null)[]; me: number | null; says?: Record<string, number>; onSit?: (i: number) => void; wanted?: number | null; busy?: boolean }) {
+export function Sitters({ seats, me, says, onSit, asked, wanted, busy }: { seats: (Sitter | null)[]; me: number | null; says?: Record<string, number>; onSit?: (i: number) => void; asked?: (i: number) => string | null; wanted?: number | null; busy?: boolean }) {
   return (
     <ul className="bi-seats">{seats.map((p, i) => (
       <li key={i} className={`${p ? '' : 'free'}${i === me ? ' own' : ''}${p?.away ? ' out' : ''}${p?.ready ? ' ready' : ''}`}>
         {p ? <><Bubble code={says?.[String(i)]} /><Face seat={i} mood={p.away ? 'asleep' : 'awake'} /><strong>{i === me ? 'Bạn' : p.name}</strong>{p.total !== undefined && <Points n={p.total} />}{p.note && <small>{p.note}</small>}</>
+          : asked?.(i) ? <><Stool /><Asked name={asked(i)!} /></>
           : onSit ? <button type="button" disabled={busy} aria-pressed={wanted === i} aria-label={`Ngồi chỗ ${i + 1}`} onClick={() => onSit(i)}><Stool /><strong>{me === null ? 'Ngồi đây' : 'Đổi chỗ'}</strong></button> : <><Stool /><small>Trống</small></>}
       </li>
     ))}</ul>
