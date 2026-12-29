@@ -30,10 +30,11 @@ describe('ships', () => {
     expect(lost(seaOf(ROWS, ALL, false))).toBe(true); expect(seaOf(ROWS, [], true).ships).toEqual(ROWS)
   })
   it('are found sooner by a stronger machine, which never fires twice at one cell', () => {
+    // The last two are about seven shots apart; fewer games would now and then hide that.
     const mean = [1, 2, 3].map((level) => {
       let n = 0
-      for (let g = 0; g < 40; g++) { const f = randomFleet(), cells: number[] = []; while (!lost(seaOf(f, cells, false))) { const c = aim(seaOf(f, cells, false), level); expect(cells).not.toContain(c); cells.push(c) } n += cells.length }
-      return n / 40
+      for (let g = 0; g < 300; g++) { const f = randomFleet(), cells: number[] = []; while (!lost(seaOf(f, cells, false))) { const c = aim(seaOf(f, cells, false), level); expect(cells).not.toContain(c); cells.push(c) } n += cells.length }
+      return n / 300
     })
     expect(mean[0]!).toBeGreaterThan(mean[1]! + 2); expect(mean[1]!).toBeGreaterThan(mean[2]! + 4); expect(mean[2]!).toBeLessThan(50)
   }, 20_000)
