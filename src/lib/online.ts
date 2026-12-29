@@ -29,6 +29,8 @@ const MESSAGES: Record<string, string> = {
   ROOM_FULL: 'Phòng này đã đủ hai người.',
   FOUR_FULL: 'Phòng này đã đủ bốn người.',
   WOLF_FULL: 'Làng này đã đủ mười hai người.',
+  UNO_FULL: 'Phòng này đã đủ tám người.',
+  NOT_YOUR_TURN: 'Chưa đến lượt bạn.',
   ROOM_STARTED: 'Ván này đã bắt đầu nên không vào thêm được.',
   NOT_A_PLAYER: 'Bạn không ngồi trong ván này.',
   TOO_MANY_ROOMS: 'Đang có quá nhiều phòng được tạo. Thử lại sau một phút.',

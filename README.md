@@ -1,6 +1,6 @@
 # Ô Cờ
 
-Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, cờ lật, ô ăn quan và Vượt Tường, có thêm bắn tàu, cá ngựa, Khai Hoang, Ma sói, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
+Ứng dụng web chơi cờ vua, cờ tướng, cờ caro, cờ lật, ô ăn quan và Vượt Tường, có thêm bắn tàu, cá ngựa, Khai Hoang, Ma sói, Lá Cuối, bài binh và bàn poker cho nhóm bạn, bằng tiếng Việt, dùng được trên điện thoại và máy tính.
 
 - **Thế cờ:** bài khó dần theo điểm của bạn, luyện theo chủ đề (24 chủ đề cờ vua, 16 chủ đề cờ tướng), bài mỗi ngày, tính giờ 3 và 5 phút, ôn bài đã sai. Những nước bạn bỏ lỡ trong ván thật cũng thành bài tập riêng.
 - **Bài học:** cờ vua có 7 bài khai cuộc và 7 bài cờ tàn, cờ tướng mỗi loại 5 bài; cờ caro, cờ lật, ô ăn quan và Vượt Tường có bài học luật chơi.
@@ -13,7 +13,7 @@
 
 **Cờ caro** chơi trên giấy ô 15x15, đủ các phần như trên với 5 mức máy và 1.038 thế cờ.
 
-**Cờ lật** kẹp quân đối thủ để lật thành quân mình trên bàn 8x8, đủ các phần như trên với 5 mức máy và 900 thế cờ. **Bắn tàu** giấu năm con tàu rồi thay nhau đoán ô, đấu với máy 3 mức hoặc với một người bạn. **Khai Hoang** dựng làng, làm đường và trao đổi tài nguyên trên một hòn đảo, cho 2 đến 4 người bạn. **Ma sói** cho 4 đến 12 người bạn, app làm quản trò.
+**Cờ lật** kẹp quân đối thủ để lật thành quân mình trên bàn 8x8, đủ các phần như trên với 5 mức máy và 900 thế cờ. **Bắn tàu** giấu năm con tàu rồi thay nhau đoán ô, đấu với máy 3 mức hoặc với một người bạn. **Khai Hoang** dựng làng, làm đường và trao đổi tài nguyên trên một hòn đảo, cho 2 đến 4 người bạn. **Ma sói** cho 4 đến 12 người bạn, app làm quản trò. **Lá Cuối** đánh bài hợp màu hợp số theo luật kiểu Uno, 2 đến 8 người và máy.
 
 **Ô ăn quan** là trò rải dân ăn quan quen thuộc, đủ các phần như trên với 5 mức máy và 737 thế cờ. **Cá ngựa** chơi 2 đến 4 người, máy ngồi vào chuồng trống. **Bài binh** chơi 2 đến 4 người với bạn bè hoặc với máy.
 
@@ -120,6 +120,14 @@ Trò đoán vai cho 4 đến 12 người bạn (`#/ma-soi`), có Ma sói, Tiên 
 - Máy chủ làm quản trò: chia vai, chạy đêm ngày, đếm phiếu, xét thắng thua, tất cả ở `supabase/migrations/20270106000000_wolves.sql`. Trình duyệt chỉ nhận vai của chính mình, vai người đã chết, và đồng bọn nếu là sói. Người chết thấy mọi vai ngay, người xem phải chờ hết ván. `tests/wolf.test.ts` kiểm tra điều này và chơi thử các ván ngẫu nhiên.
 - `src/lib/wolf.ts` chỉ giữ những gì màn hình cần: ai được chọn lúc này, lời kể từng việc, số vai theo số người.
 - Ban đêm app khóa micro cả làng, người chết thì khóa đến hết ván (`hold` trong `src/lib/voice.ts`).
+
+## Lá Cuối
+
+Đánh bài hợp màu, hợp số, hết bài trước thì thắng (`#/la-cuoi`), luật kiểu Uno nhưng tên và hình vẽ là của app. Cho 2 đến 8 chỗ, người hoặc máy.
+
+- Luật, xáo bài và nước đi của máy nằm hết trong `supabase/migrations/20270108000000_uno.sql`. Trình duyệt chỉ nhận bài của chính mình và số lá của người khác, hết ván mới thấy bài còn lại. `tests/uno.test.ts` thử từng luật, đếm lại đủ 108 lá trong lúc máy chơi trọn ván, và so luật trên màn hình với luật của máy chủ.
+- `src/lib/uno.ts` giữ cách đánh số lá bài và luật để làm sáng lá đánh được. Lá bài vẽ ở `src/components/UnoCard.tsx`, mỗi màu có một hình lá riêng cho người khó phân biệt màu.
+- Chơi với máy cũng là một phòng trên máy chủ, nên giữa chừng gửi link là bạn bè vào thay chỗ máy được.
 
 ## Bắn tàu
 

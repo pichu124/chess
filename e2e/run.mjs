@@ -14,12 +14,14 @@ import { startFake } from './fake-supabase.mjs'
 
 const { chromium } = createRequire('/')('playwright')
 const shots = process.argv[2]
+/** PART=1/3 runs the first of three shares of the scenarios. Each share has ports of its own, so two can run side by side. */
+const [share, shares] = (process.env.PART ?? '1/1').split('/').map(Number), port = 4271 + share * 2
 const outDir = mkdtempSync(join(tmpdir(), 'o-co-e2e-'))
-const built = spawnSync('npx', ['vite', 'build', '--outDir', outDir], { env: { ...process.env, VITE_SUPABASE_URL: 'http://localhost:4274', VITE_SUPABASE_KEY: 'test' }, encoding: 'utf8' })
+const built = spawnSync('npx', ['vite', 'build', '--outDir', outDir], { env: { ...process.env, VITE_SUPABASE_URL: `http://localhost:${port + 1}`, VITE_SUPABASE_KEY: 'test' }, encoding: 'utf8' })
 assert.equal(built.status, 0, built.stderr)
-const fake = await startFake(4274)
-const server = await preview({ build: { outDir }, preview: { port: 4273, strictPort: true }, logLevel: 'silent' })
-const base = 'http://localhost:4273/'
+const fake = await startFake(port + 1)
+const server = await preview({ build: { outDir }, preview: { port, strictPort: true }, logLevel: 'silent' })
+const base = `http://localhost:${port}/`
 // The pretend microphone beeps once a second, and every page may use it.
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 
@@ -1318,6 +1320,41 @@ const tests = {
     for (const p of [b, c, w]) assert.deepEqual(p.problems, [])
     return a
   },
+  'la cuoi: friends, machines, colours, a forgotten call and a stack of draw cards': async () => {
+    const phone = { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }, a = await open(), b = await open(phone), c = await open({ ...phone, colorScheme: 'dark' }), w = await open(), btn = (p, name, exact = false) => p.getByRole('button', { name, exact })
+    await a.goto(`${base}#/la-cuoi`); await saw(a, 'Luật kiểu Uno'); await shot(a, 'uno-home'); await a.goto(`${base}#/la-cuoi/huong-dan`); await saw(a, 'Các lá bài'); await shot(a, 'uno-guide')
+    await b.goto(`${base}#/la-cuoi/huong-dan`); await saw(b, 'Các lá bài'); await b.waitForTimeout(600); await shot(b, 'uno-guide-phone'); assert.equal(await wide(b), false)
+    await a.getByRole('link', { name: 'Bạn bè', exact: true }).click(); await shot(a, 'uno-new'); await btn(a, 'Mở phòng', true).click(); await btn(a, 'Ngồi ghế 1', true).click(); await a.getByLabel('Tên của bạn').fill('An'); await btn(a, 'Ngồi vào ghế').click(); await saw(a, 'Bạn là chủ phòng')
+    const link = a.url(), id = link.split('/').at(-1); assert.match(id, /^2[a-z0-9]{8}$/)
+    for (const [p, n, name] of [[b, 3, 'Bình'], [c, 5, 'Chi']]) { await p.goto(link); await btn(p, `Ngồi ghế ${n}`, true).click(); await p.getByLabel('Tên của bạn').fill(name); await btn(p, 'Ngồi vào ghế').click(); await saw(p, 'Đang chờ An đồng ý'); if (n === 3) await shot(a, 'uno-ask'); await admit(a); await saw(p, 'bấm chia bài') }
+    await btn(a, 'Thêm máy ghế 7').click(); await saw(a, 'Máy 1'); await a.waitForTimeout(500); await shot(a, 'uno-waiting'); if (shots) { await a.setViewportSize({ width: 360, height: 740 }); await a.waitForTimeout(300); await shot(a, 'uno-waiting-host-phone'); await a.setViewportSize({ width: 1280, height: 860 }) } await shot(b, 'uno-waiting-phone'); assert.equal(await wide(b), false); await w.goto(link); await saw(w, 'Bạn đang xem')
+    await btn(a, 'Chia bài', true).click(); await a.waitForTimeout(550); await shot(a, 'uno-deal'); await a.waitForTimeout(2200); await shot(a, 'uno-hand'); await shot(b, 'uno-hand-phone'); await shot(c, 'uno-hand-dark'); assert.equal(await wide(b), false); assert.equal(await w.locator('.un-hand').count(), 0); await shot(w, 'uno-watch')
+    // Kinds as numbers: colour * 13 + face. Red 5 on top; seats 0, 2 and 4 are people, 6 is the machine.
+    const put = (hands, top, turn, set = '') => fake.admin(`update private.uno_rooms set hands = $2::jsonb, pile = array[$3::int], colour = $3::int / 13, deck = array(select g from generate_series(0, 215) g where (case when g % 54 >= 52 then true when g % 54 % 13 = 0 then g < 54 else g < 108 end) and g <> $3::int and not exists (select 1 from jsonb_array_elements($2::jsonb) h, jsonb_array_elements_text(h) x where x::int = g)), turn = $4, dir = 1, due = 0, drawn = null, naked = 0, away = array_fill(false, array[8]), lapses = array_fill(0, array[8]), turn_ms = 60000${set}, turn_at = clock_timestamp(), step = step + 1, version = version + 1 where id = $1`, [id, JSON.stringify(hands), top, turn])
+    const cards = (p) => p.locator('.un-hand li').count(), has = (p, n) => p.waitForFunction((n) => document.querySelectorAll('.un-hand li').length === n, n)
+    await put([[1, 52], [], [2, 15, 28], [], [3, 16, 40], [], [29, 30, 31], []], 5, 1); await btn(a, 'Đánh đổi màu').waitFor(); await btn(a, 'Đánh 1 đỏ').click()
+    await saw(a, 'An').catch(() => {}); await btn(a, 'Lá cuối!', true).waitFor(); await btn(b, 'Bắt An quên hô!').waitFor(); await shot(b, 'uno-catch-phone'); await btn(b, 'Bắt An quên hô!').click(); await saw(a, 'Bạn quên hô, bị Bình bắt và rút 2 lá'); await has(a, 3)
+    // Said in time, with a wild card and its colour chosen.
+    await put([[1, 52], [], [2, 15, 28], [], [3, 16, 40], [], [29, 30, 31], []], 5, 1); await has(a, 2); await btn(a, 'Hô “Lá cuối!”').click(); await btn(a, 'Đánh đổi màu').click(); await saw(a, 'Chọn màu cho lá'); await shot(a, 'uno-colour'); await btn(a, 'Xanh lá', true).click()
+    await saw(b, 'Màu xanh lá'); await b.locator('.un-seat', { hasText: 'Lá cuối!' }).waitFor(); assert.equal(await btn(b, 'Bắt An quên hô!').count(), 0)
+    // Two draw cards in a row: Chi has none and takes four.
+    await put([[1, 14, 27], [], [12, 15, 28], [], [3, 16, 40], [], [25, 30, 31], []], 5, 3); await btn(b, 'Đánh cộng 2 đỏ').click(); await btn(c, 'Rút 2 lá').first().waitFor(); await c.waitForTimeout(600); await shot(c, 'uno-due-dark'); await c.locator('.un-do').getByRole('button', { name: 'Rút 2 lá' }).click(); await has(c, 5); await saw(b, 'Chi phải rút 2 lá')
+    // Many cards on a small phone.
+    await put([[1, 14, 27], [], Array.from({ length: 24 }, (_, i) => i * 2 + 1), [], [3, 16, 40], [], [25, 30, 31], []], 5, 3); await has(b, 24); await b.waitForTimeout(700); await shot(b, 'uno-many-phone'); assert.equal(await wide(b), false)
+    if (shots) await b.screenshot({ path: join(shots, 'uno-many-full.png'), fullPage: true })
+    // The last card, then the hands of the others for everybody to see, and the next hand once all agree.
+    await put([[1], [], [2, 15, 53], [], [3, 16, 40], [], [25, 30, 31], []], 5, 1); await has(a, 1); await btn(a, 'Đánh 1 đỏ').click(); await saw(a, 'thắng ván này!'); await saw(b, 'An thắng ván này'); await a.waitForTimeout(500); await shot(a, 'uno-over'); await shot(c, 'uno-over-dark'); assert.equal(await wide(c), false)
+    for (const p of [a, b, c]) await btn(p, 'Ván tiếp').click(); await a.locator('.un-hand').waitFor(); await saw(a, 'Ván 1')
+    await fake.admin('update private.uno_rooms set turn = 7, turn_at = clock_timestamp(), step = step + 1, version = version + 1 where id = $1', [id]); await a.waitForFunction(() => /Máy 1 (đánh|rút)/.test(document.querySelector('.un-log')?.textContent ?? ''))
+    // Somebody new takes the machine's cards at once.
+    await w.getByLabel('Tên của bạn').fill('Dũng'); await btn(w, 'Vào chơi thay máy').click(); await admit(a); await w.locator('.un-hand').waitFor(); await saw(a, 'Dũng')
+    await a.goto(`${base}#/la-cuoi/ho-so`); await saw(a, 'An').catch(() => {}); await saw(a, 'Tổng điểm'); await shot(a, 'uno-profile')
+    // Alone against seven machines.
+    const z = await open(phone); await z.goto(`${base}#/la-cuoi/dau-may`); await btn(z, '7 máy').click(); await z.getByLabel('Tên của bạn').fill('Em'); await shot(z, 'uno-solo'); await btn(z, /^Đổi môn/).click(); await z.waitForTimeout(300); await shot(z, 'uno-menu-phone'); await z.keyboard.press('Escape'); if (await z.locator('#sport-list').isVisible()) await btn(z, /^Đổi môn/).click(); await btn(z, 'Chia bài', true).click(); await z.locator('.un-hand li').nth(6).waitFor(); await z.waitForTimeout(2600); await shot(z, 'uno-eight-phone'); assert.equal(await wide(z), false)
+    if (shots) await z.screenshot({ path: join(shots, 'uno-eight-full.png'), fullPage: true })
+    for (const p of [a, b, c, w, z]) assert.deepEqual(p.problems, [])
+    return a
+  },
   'ma soi: a village of six through nights, votes, a hunter and a witch': async () => {
     const phone = { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true }, a = await open(), b = await open(phone), c = await open({ colorScheme: 'dark' }), d = await open(), e = await open(), f = await open(), all = [a, b, c, d, e, f], names = ['An', 'Bình', 'Chi', 'Dũng', 'Em', 'Phúc']
     await a.goto(`${base}#/ma-soi`); await saw(a, 'app làm quản trò'); await shot(a, 'wolf-home'); await a.goto(`${base}#/ma-soi/huong-dan`); await saw(a, 'Sáu vai'); await shot(a, 'wolf-guide')
@@ -1434,8 +1471,6 @@ const tests = {
 }
 
 const only = process.env.ONLY
-/** PART=1/3 runs the first of three shares of the scenarios. */
-const [share, shares] = (process.env.PART ?? '1/1').split('/').map(Number)
 const results = await Promise.all(Object.entries(tests).filter(([n], i) => (!only || n.includes(only)) && i % shares === share - 1).map(async ([name, run]) => {
   const t = Date.now()
   try {

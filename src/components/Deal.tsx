@@ -32,7 +32,7 @@ export function Deal({ to, deck, className = '', back }: { to: (table: Element) 
   useLayoutEffect(() => {
     const own = box.current!.getBoundingClientRect(), at = (el: Element) => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2 - own.left, y: b.top + b.height / 2 - own.top } }
     // Somebody whose cards do not lie on the table takes them up at once.
-    const size = (el: Element) => (el.classList.contains('pc') ? { w: (el as HTMLElement).offsetWidth, gone: false } : { w: 34, gone: true })
+    const size = (el: Element) => (el.matches('.pc, .uc') ? { w: el.clientWidth || (el as HTMLElement).offsetWidth, gone: false } : { w: 34, gone: true })
     const table = box.current!.parentElement!, middle = deck(table)
     setFrom(middle ? at(middle) : { x: own.width / 2, y: own.height / 2 })
     setPlaces(to(table).flatMap((el, i) => (el ? [{ ...at(el), ...size(el), a: ((i * 47) % 13) - 6 }] : [])))

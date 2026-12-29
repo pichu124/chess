@@ -17,6 +17,7 @@ const KINDS: Kind[] = [
   { name: 'Bài binh', table: 'binh_rooms', seated: false, picks: true, pre: 'binh', leave: 'binh_leave', make: () => call('binh_create', A, 90, true) },
   { name: 'Khai Hoang', table: 'land_rooms', seated: false, picks: true, pre: 'land', leave: 'land_leave', make: () => call('land_create', A, 60, 10, 1) },
   { name: 'Ma sói', table: 'wolf_rooms', seated: false, picks: true, pre: 'wolf', leave: 'wolf_leave', make: () => call('wolf_create', A, 120, 0, 15) },
+  { name: 'Lá Cuối', table: 'uno_rooms', seated: false, picks: true, pre: 'uno', leave: 'uno_leave', make: () => call('uno_create', A, 30, true, false) },
 ]
 const seatOf = (s: any) => (s.seat === 'w' ? 0 : s.seat === 'b' ? 1 : s.seat)
 

@@ -6,6 +6,7 @@ import { Pebble, QuanStone } from './QuanBoard'
 import { DayFace, NightFace } from './FlipBoard'
 import { Islet } from './LandArt'
 import { RoleSign } from './WolfArt'
+import { UnoCard } from './UnoCard'
 import { ShipMark } from './Sea'
 import { Runner } from './Garden'
 import { Horse } from './HorseBoard'
@@ -20,12 +21,13 @@ function SportIcon({ id }: { id: Game['id'] }) {
   if (id === 'quan') return <span className="sport-icon qu-icon"><svg viewBox="-6 -7 12 12" aria-hidden="true"><QuanStone /><Pebble x={-4} y={3.4} tint={1} /><Pebble x={3.9} y={3.6} tint={3} /></svg></span>
   if (id === 'flip') return <span className="sport-icon fl-icon"><DayFace /><NightFace /></span>
   if (id === 'land') return <span className="sport-icon la-icon"><Islet /></span>
+  if (id === 'uno') return <span className="sport-icon un-icon"><UnoCard c={12} /><UnoCard c={39 + 7} /></span>
   if (id === 'wolf') return <span className="sport-icon wo-icon"><RoleSign role={1} /></span>
   if (id === 'ships') return <span className="sport-icon sh-icon"><ShipMark /></span>
   if (id === 'caro') return <span className="sport-icon ca-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><g transform="translate(5 5)"><Pen side="w" /></g><g transform="translate(15 15)"><Pen side="b" /></g></svg></span>
   return <span className="sport-icon"><svg viewBox="-6 -6.4 12 12" aria-hidden="true"><Runner color="w" /></svg></span>
 }
-const ABOUT: Record<Game['id'], string> = { chess: 'Thế cờ, đấu máy, phân tích', xiangqi: 'Thế cờ, đấu máy, phân tích', walls: 'Đi quân, đặt tường, học trong 1 phút', caro: 'Năm quân liền nhau là thắng', quan: 'Rải dân, ăn quan, trò chơi dân gian', flip: 'Kẹp quân để lật, ai nhiều quân hơn thắng', land: 'Dựng làng, đổi tài nguyên, 2 đến 4 người', wolf: 'Đêm cắn người, ngày treo sói, 4 đến 12 người', ships: 'Giấu tàu, đoán ô, ai chìm hết thì thua', horses: 'Gieo xúc xắc, đá ngựa, 2 đến 4 người', binh: 'Xếp 13 lá thành ba chi, ăn từng chi', poker: 'Bàn cho 2 đến 8 người bạn' }
+const ABOUT: Record<Game['id'], string> = { chess: 'Thế cờ, đấu máy, phân tích', xiangqi: 'Thế cờ, đấu máy, phân tích', walls: 'Đi quân, đặt tường, học trong 1 phút', caro: 'Năm quân liền nhau là thắng', quan: 'Rải dân, ăn quan, trò chơi dân gian', flip: 'Kẹp quân để lật, ai nhiều quân hơn thắng', land: 'Dựng làng, đổi tài nguyên, 2 đến 4 người', uno: 'Hợp màu hợp số, hết bài thì thắng, 2 đến 8 người', wolf: 'Đêm cắn người, ngày treo sói, 4 đến 12 người', ships: 'Giấu tàu, đoán ô, ai chìm hết thì thua', horses: 'Gieo xúc xắc, đá ngựa, 2 đến 4 người', binh: 'Xếp 13 lá thành ba chi, ăn từng chi', poker: 'Bàn cho 2 đến 8 người bạn' }
 
 /** The list of games in the header. */
 export function SportMenu({ onChoose }: { onChoose: (s: Game) => void }) {

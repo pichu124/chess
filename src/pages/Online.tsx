@@ -15,10 +15,11 @@ import { codeIn, isFourId } from '../lib/online4'
 import { isHorseId } from '../lib/onlineHorses'
 import { isBinhId } from '../lib/onlineBinh'
 import { isWolfId } from '../lib/onlineWolf'
+import { isUnoId } from '../lib/onlineUno'
 import { isShipId } from '../lib/onlineShips'
 import { isPokerId } from '../lib/poker'
 import { isLandId } from '../lib/onlineLand'
-import { BINH_PATH, HORSE_PATH, LAND_PATH, POKER_PATH, SHIP_PATH, WALLS_PATH, WOLF_PATH, go as goTo, replaceWith } from '../lib/route'
+import { BINH_PATH, HORSE_PATH, LAND_PATH, POKER_PATH, SHIP_PATH, UNO_PATH, WALLS_PATH, WOLF_PATH, go as goTo, replaceWith } from '../lib/route'
 import type { Rules } from '../lib/rules'
 import { play } from '../lib/sound'
 import { SPORTS, isSport, reasonText, titleOf, useGame, useNav, useSport } from '../lib/sport'
@@ -75,7 +76,7 @@ export function FriendsPage({ children }: { children: ReactNode }) {
   const enter = () => {
     const id = codeIn(code)
     if (!id) return setWrong(true)
-    goTo(`${isBinhId(id) ? BINH_PATH : isHorseId(id) ? HORSE_PATH : isShipId(id) ? SHIP_PATH : isLandId(id) ? LAND_PATH : isWolfId(id) ? WOLF_PATH : isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (isSport(game) ? game : SPORTS.chess)).path}/phong/${id}`)
+    goTo(`${isBinhId(id) ? BINH_PATH : isHorseId(id) ? HORSE_PATH : isShipId(id) ? SHIP_PATH : isLandId(id) ? LAND_PATH : isWolfId(id) ? WOLF_PATH : isUnoId(id) ? UNO_PATH : isPokerId(id) ? POKER_PATH : isFourId(id) ? WALLS_PATH : (Object.values(SPORTS).find((s) => s.path && code.includes(s.path)) ?? (isSport(game) ? game : SPORTS.chess)).path}/phong/${id}`)
   }
   return (
     <div className="page narrow setup">
