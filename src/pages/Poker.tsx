@@ -13,7 +13,7 @@ import { Choice, ConfirmButton, MotionNotice } from '../components/bits'
 import { opened, useHere, useWayBack } from '../lib/host'
 import { type Kept, keepHands, lastKept, useHands } from '../lib/journal'
 import { onlineReady, sayIn } from '../lib/online'
-import { type Act, POKER_KINDS, type PokerRoom, RoomError, actPoker, betName, betSizes, cards, chips, createPoker, joinPoker, leavePoker, namesOf, netOf, pokerHands, pokerName, pokerPast, pokerState, refillPoker, restPoker, sizes, startPoker, tickPoker } from '../lib/poker'
+import { type Act, POKER_KINDS, type PokerRoom, RoomError, SMALL_STOPS, START_STOPS, actPoker, betName, betSizes, cards, chips, createPoker, joinPoker, leavePoker, namesOf, netOf, pokerHands, pokerName, pokerPast, pokerState, refillPoker, restPoker, sizes, startPoker, tickPoker, withSmall, withStart } from '../lib/poker'
 import { POKER_PATH, replaceWith } from '../lib/route'
 import { play } from '../lib/sound'
 import { useGame, useNav } from '../lib/sport'
@@ -40,9 +40,14 @@ export function PokerHome() {
   )
 }
 
+const stakes = (v: Values) => ({ start: +v.start!, big: +v.big! })
 const TABLE: Field[] = [
-  { key: 'start', label: 'Stack khi vào bàn (buy-in)', options: [500, 1000, 2000, 5000].map((value) => ({ value, label: chips(value) })) },
-  { key: 'big', label: 'Blinds (small/big)', options: [2, 10, 20, 50].map((value) => ({ value, label: `${value / 2}/${value}` })) },
+  { key: 'start', label: 'Stack khi vào bàn (buy-in)', options: [], slide: {
+    stops: START_STOPS, at: (v) => +v.start!, set: (v, n) => ({ ...v, ...withStart(stakes(v), n) }), show: chips,
+    inputs: [{ label: 'Buy-in', times: 1 }], note: (v) => `Bằng ${chips(Math.floor(+v.start! / +v.big!))} big blind` } },
+  { key: 'big', label: 'Blinds (small/big)', options: [], slide: {
+    stops: SMALL_STOPS, at: (v) => +v.big! / 2, set: (v, n) => ({ ...v, ...withSmall(stakes(v), n) }), show: (n) => `${chips(n)}/${chips(n * 2)}`,
+    inputs: [{ label: 'Small blind', times: 1 }, { label: 'Big blind', times: 2 }], note: () => 'Buy-in ít nhất 10 big blind, thiếu thì app tự chỉnh mức kia theo.' } },
   { key: 'turn', label: 'Thời gian mỗi lượt', options: [15, 30, 60].map((value) => ({ value, label: `${value} giây` })) },
 ]
 export function PokerFriends() {

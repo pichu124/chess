@@ -140,6 +140,15 @@ export const actPoker = (id: string, a: Act) => call('act', { p_id: id, p_hand: 
 /** A code of nine characters starting with 5 belongs to a poker table. */
 export const isPokerId = (id: string) => /^5[a-z0-9]{8}$/.test(id)
 export const chips = (n: number) => n.toLocaleString('vi-VN')
+/** Where the sliders for a new table stop. Anything in between can be typed. */
+export const START_STOPS = [20, 50, 100, 200, 300, 400, 500, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000, 30000, 50000, 75000, 100000]
+export const SMALL_STOPS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500]
+export interface Stakes { start: number; big: number }
+const within = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)))
+/** The server wants ten big blinds or more to sit down with: whichever amount was just chosen stays, and the other follows if it has to. */
+export const withStart = (s: Stakes, n: number): Stakes => { const start = within(n, 20, 100000); return { start, big: Math.min(s.big, Math.floor(start / 20) * 2) } }
+/** The big blind is always twice the small one. */
+export const withSmall = (s: Stakes, n: number): Stakes => { const big = within(n, 1, 500) * 2; return { start: Math.max(s.start, big * 10), big } }
 /** One of the four quick amounts: a share of the pot in percent, counted after calling, or a number of big blinds. */
 export interface BetSize { n: number; of: 'pot' | 'bb' }
 export const BET_SIZES: BetSize[] = [{ n: 33, of: 'pot' }, { n: 50, of: 'pot' }, { n: 75, of: 'pot' }, { n: 100, of: 'pot' }]

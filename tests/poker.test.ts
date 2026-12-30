@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { type Card, type PokerHand, type PokerRoom, BET_SIZES, betSizes, cards, handName, handOf, namesOf, netOf, pokerName, rank, sizes, suit } from '../src/lib/poker'
+import { type Card, type PokerHand, type PokerRoom, BET_SIZES, betSizes, cards, handName, handOf, namesOf, netOf, pokerName, rank, sizes, suit, SMALL_STOPS, START_STOPS, withSmall, withStart } from '../src/lib/poker'
 
 const T = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${n}`.repeat(8) + `-1111-4111-8111-${`${n}`.repeat(12)}`)
 const NAMES = ['An', 'Bình', 'Chi', 'Dũng', 'Em', 'Phúc', 'Giang', 'Hà', 'Inh']
@@ -438,5 +438,18 @@ describe('names of bets', () => {
     expect(namesOf([[0, 'check', 0, 3], [1, 'bet', 20, 3], [0, 'raise', 60, 3], [1, 'raise', 180, 3]])).toEqual({ names: ['Check', 'Bet', 'Raise', '3-bet'], bets: 3 })
     // All in for less than the bet is no raise.
     expect(namesOf([[0, 'bet', 100, 3], [1, 'allin', 40, 3]]).bets).toBe(1)
+  })
+})
+
+describe('the stakes of a new table', () => {
+  const fits = ({ start, big }: { start: number; big: number }) => Number.isInteger(start) && Number.isInteger(big) && big % 2 === 0 && big >= 2 && big <= 1000 && start >= big * 10 && start <= 100000
+  it('keep what was just chosen and let the other follow only when it has to', () => {
+    expect(withSmall({ start: 1000, big: 10 }, 25)).toEqual({ start: 1000, big: 50 }); expect(withSmall({ start: 1000, big: 10 }, 100)).toEqual({ start: 2000, big: 200 })
+    expect(withStart({ start: 1000, big: 50 }, 1234)).toEqual({ start: 1234, big: 50 }); expect(withStart({ start: 1000, big: 50 }, 330)).toEqual({ start: 330, big: 32 })
+  })
+  it('are always such that the server takes them', async () => {
+    const typed = [0, 1, 7, 19, 21, 39, 333, 499, 501, 99999, 9999999]
+    for (const start of [20, 21, 1000, 100000]) for (const n of [...typed, ...START_STOPS, ...SMALL_STOPS]) { const from = withStart({ start: 1000, big: 1000 }, start); expect(fits(withStart(from, n))).toBe(true); expect(fits(withSmall(from, n))).toBe(true) }
+    for (const { start, big } of [withStart({ start: 1000, big: 10 }, 0), withStart({ start: 1000, big: 1000 }, 333), withSmall({ start: 20, big: 2 }, 500), withStart({ start: 20, big: 2 }, 1e9)]) expect((await db.query<{ r: PokerRoom }>("select public.poker_create($1, '', $2, $3, 30, false) as r", ['1'.repeat(8) + '-1111-4111-8111-' + '1'.repeat(12), start, big])).rows[0]!.r).toMatchObject({ start, big })
   })
 })

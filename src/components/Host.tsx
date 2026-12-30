@@ -4,12 +4,13 @@ import { isClosed, message } from '../lib/online'
 import { useNav } from '../lib/sport'
 import { store as settings } from '../lib/store'
 import { Buddy } from './Buddy'
+import { Slide, type Slider } from './Slide'
 import { Choice, ConfirmButton } from './bits'
 
 export type Values = Record<string, number | string>
 /** One setting of a room: the same list serves the page that opens a room and the host's panel in it. */
-export interface Field { key: string; label: string; options: { value: number | string; label: string }[] }
-export const Fields = ({ of, value, onChange }: { of: Field[]; value: Values; onChange: (v: Values) => void }) => <>{of.map((f) => <Choice key={f.key} label={f.label} value={value[f.key]!} onChange={(v) => onChange({ ...value, [f.key]: v })} options={f.options} />)}</>
+export interface Field { key: string; label: string; options: { value: number | string; label: string }[]; /** Chosen on a slider or typed, instead of from the options. */ slide?: Slider }
+export const Fields = ({ of, value, onChange }: { of: Field[]; value: Values; onChange: (v: Values) => void }) => <>{of.map((f) => (f.slide ? <Slide key={f.key} label={f.label} of={f.slide} value={value} onChange={onChange} /> : <Choice key={f.key} label={f.label} value={value[f.key]!} onChange={(v) => onChange({ ...value, [f.key]: v })} options={f.options} />))}</>
 
 export const Switch = ({ on, disabled, onChange, children }: { on: boolean; disabled?: boolean; onChange: (on: boolean) => void; children: string }) => <button type="button" className="voice-switch" role="switch" aria-checked={on} disabled={disabled} onClick={() => onChange(!on)}><span>{children}</span><i /></button>
 

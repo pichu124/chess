@@ -1447,7 +1447,7 @@ const tests = {
     // Poker: a host who goes quiet is replaced, and closing sends everybody away.
     await a.goto(`${base}#/poker/ban-be`); await a.getByRole('button', { name: 'Mở bàn' }).click(); await a.getByRole('button', { name: 'Ngồi đây, ghế 1', exact: true }).click(); await a.locator('.pod.own').waitFor(); await saw(a, 'Bạn là chủ bàn')
     const link = await a.getByLabel('Link mời').inputValue(), id = link.split('/').pop(); await b.goto(link); await b.getByRole('button', { name: 'Ngồi đây, ghế 5', exact: true }).click(); await admit(a); await b.locator('.pod.own').waitFor()
-    await a.locator('.host-box').getByRole('button', { name: '25/50' }).click(); await saw(b, 'blinds 25/50'); await b.locator('.host-box').scrollIntoViewIfNeeded(); await saw(b, 'Chủ bàn: An'); await shot(b, 'host-poker-guest')
+    await a.locator('.host-box').getByLabel('Small blind').fill('25'); await a.keyboard.press('Enter'); await saw(b, 'blinds 25/50'); await a.locator('.host-box').getByLabel('Buy-in', { exact: true }).fill('100'); await a.keyboard.press('Enter'); await saw(b, 'Buy-in 100 chip, blinds 5/10'); await shot(a, 'host-poker-stakes'); await b.locator('.host-box').scrollIntoViewIfNeeded(); await saw(b, 'Chủ bàn: An'); await shot(b, 'host-poker-guest')
     await a.goto('about:blank'); await fake.admin("update private.poker_rooms set owner_at = now() - interval '3 minutes', version = version + 1 where id = $1", [id]); await b.getByRole('button', { name: 'Làm chủ bàn' }).click(); await saw(b, 'Bạn là chủ bàn')
     await a.goto(link); await saw(a, 'Chủ bàn: Bình'); await b.getByRole('button', { name: 'Rời bàn' }).click(); await b.locator('.leaving').scrollIntoViewIfNeeded(); await shot(b, 'host-poker-leave'); assert.equal(await wide(b), false)
     await b.getByRole('button', { name: 'Đóng bàn cho mọi người' }).click(); await b.getByRole('button', { name: 'Đóng thật?' }).click(); await b.waitForURL(/ban-be$/); await saw(a, 'Bàn đã đóng'); await saw(a, 'Chủ phòng đã đóng'); await shot(a, 'host-closed')
@@ -1455,6 +1455,21 @@ const tests = {
     // Five minutes without company.
     await a.goto(`${base}#/ca-ngua/ban-be`); await a.getByRole('button', { name: 'Mở phòng' }).click(); await a.locator('.race').waitFor(); await saw(a, /tự đóng sau/); await shot(a, 'host-horses')
     await fake.admin("update private.horse_rooms set alone_at = now() - interval '6 minutes', version = version + 1 where id = $1", [a.url().split('/').pop()]); await saw(a, 'Phòng đã đóng'); await saw(a, 'Sau 5 phút không có ai vào')
+    assert.deepEqual(b.problems, []); return a
+  },
+  'poker stakes: dragged or typed, one amount follows the other': async () => {
+    const a = await open(), b = await open({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, colorScheme: 'dark' }), box = (p, name) => p.getByLabel(name, { exact: true }), is = (p, name, v) => p.waitForFunction(([n, v]) => document.querySelector(`input[aria-label="${n}"]`).value === v, [name, v])
+    for (const p of [a, b]) { await p.goto(`${base}#/poker/ban-be`); await is(p, 'Buy-in', '1.000'); await is(p, 'Small blind', '5'); await is(p, 'Big blind', '10'); await saw(p, 'Bằng 100 big blind') }
+    await shot(a, 'stakes'); await shot(b, 'stakes-phone'); assert.equal(await wide(b), false)
+    // Dragging far up and back again leaves the buy-in as it was, since only letting go counts.
+    const bar = a.getByRole('slider', { name: 'Blinds (small/big)' }), r = await bar.boundingBox(), y = r.y + r.height / 2, start = await bar.evaluate((e) => Number(e.value) / Number(e.max))
+    await a.mouse.move(r.x + 8 + (r.width - 16) * start, y); await a.mouse.down(); await a.mouse.move(r.x + r.width, y, { steps: 5 }); await is(a, 'Big blind', '1.000'); await is(a, 'Buy-in', '1.000'); await a.mouse.move(r.x + r.width * .5, y, { steps: 5 }); await a.mouse.up(); await is(a, 'Small blind', '50'); await is(a, 'Buy-in', '1.000')
+    await bar.press('End'); await is(a, 'Small blind', '500'); await is(a, 'Buy-in', '10.000')
+    // Typed: anything goes, and what the server would refuse is put right.
+    await box(a, 'Big blind').fill('25'); await box(a, 'Buy-in').click(); await is(a, 'Big blind', '26'); await box(a, 'Buy-in').fill('5'); await a.keyboard.press('Enter'); await is(a, 'Buy-in', '20'); await is(a, 'Big blind', '2'); await box(a, 'Buy-in').fill(''); await a.keyboard.press('Enter'); await is(a, 'Buy-in', '20')
+    // Straight from typing to the button, as people do.
+    await box(b, 'Small blind').fill('30'); await box(b, 'Buy-in').fill('99999999'); await b.getByRole('button', { name: 'Mở bàn' }).click(); await b.waitForURL(/phong/); await saw(b, 'Buy-in 100.000 chip, blinds 30/60')
+    await b.getByRole('button', { name: 'Ngồi đây, ghế 1', exact: true }).click(); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: 'Ngồi vào bàn' }).click(); await b.locator('.pod.own').waitFor(); await b.waitForTimeout(400); await shot(b, 'stakes-table'); assert.equal(await wide(b), false); await b.locator('.host-box .slide').first().scrollIntoViewIfNeeded(); await shot(b, 'stakes-host')
     assert.deepEqual(b.problems, []); return a
   },
   'doors: one link, and the host says who plays': async () => {
