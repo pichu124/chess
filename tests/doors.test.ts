@@ -120,3 +120,39 @@ describe('the next game', () => {
     expect((await call('four_again', id, A)).hosting).toBe(true); await expect(call('four_join', next.id, C, 'Chi')).rejects.toThrow('ASK_FIRST')
   })
 })
+
+describe('what the review found', () => {
+  const ALL: [string, unknown[]][] = [['binh', [60, true]], ['crab', [20, 20, 0]], ['horse', [60, 1, 2]], ['land', [60, 10, 1]], ['uno', [30, 500, true]], ['wolf', [120, 0, 15]]]
+  it('tells only people at the table where the voices meet', async () => {
+    const seen = new Set<string>()
+    for (const [pre, args] of ALL) {
+      const { id } = await call(`${pre}_create`, A, ...args).catch(async () => (await KINDS.find((k) => k.pre === pre)!.make()))
+      const a = await call(`${pre}_join`, id, A, 'An', 0), b = await call(`${pre}_join`, id, B, 'Bình', 1)
+      expect(a.voice).toMatch(/^[0-9a-f]{32}$/); expect(b.voice).toBe(a.voice); seen.add(a.voice)
+      for (const t of [C, null]) expect((await call(`${pre}_state`, id, t)).voice).toBeNull()
+    }
+    expect(seen.size).toBe(ALL.length)
+    await expect(db.query('select * from private.salt')).rejects.toThrow()
+  })
+  it('lets the host turn down everybody at once, and nobody else', async () => {
+    const k = KINDS.find((x) => x.pre === 'binh')!, { id } = await k.make(); await call('host_door', id, A, true); await call('binh_join', id, A, 'An', 0)
+    for (const t of [B, C, D]) await call('seat_ask', id, t, 'Khách', null)
+    await expect(call('host_refuse', id, B)).rejects.toThrow()
+    expect((await call('host_refuse', id, A)).asks).toEqual([]); expect((await call('binh_state', id, C)).asked.state).toBe('no')
+  })
+  it('keeps the names of a finished game when seats change hands', async () => {
+    for (const pre of ['horse', 'land']) {
+      const { id } = await KINDS.find((x) => x.pre === pre)!.make()
+      await call(`${pre}_join`, id, A, 'An', 0); await call(`${pre}_join`, id, B, 'Bình', 1); await call(`${pre}_start`, id, A)
+      expect((await call(`${pre}_state`, id, A)).finish).toBeNull()
+      await admin(`update private.${pre}_rooms set status = 'over', winner = $2, turn_at = null where id = $1`, [id, pre === 'land' ? 2 : 1])
+      await call(`${pre}_leave`, id, B); await call(`${pre}_join`, id, C, 'Chi', 1)
+      expect((await call(`${pre}_state`, id, C)).finish).toMatchObject({ seat: null }); expect((await call(`${pre}_state`, id, B)).finish).toMatchObject({ seat: 1 })
+      expect((await call(`${pre}_state`, id, C)).finish.names[1]).toBe('Bình')
+    }
+  })
+  it('lets nobody leave a stable without a token', async () => {
+    const { id } = await KINDS.find((x) => x.pre === 'horse')!.make(); await call('horse_join', id, A, 'An', 0)
+    await call('horse_leave', id, null).catch(() => {}); expect((await call('horse_state', id, A)).seats[0].name).toBe('An')
+  })
+})

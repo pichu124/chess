@@ -102,10 +102,12 @@ export interface GardenProps {
   label?: string
   /** What to say under the board while no wall is being placed. */
   children?: React.ReactNode
+  /** The field to type a move in. */
+  type?: React.ReactNode
 }
 
 /** The board of Vượt Tường, for two or four, with all touching and drawing. */
-export function Garden({ id, quarter, four, pawns, walls, steps, mine, wallProblem, lastMove, marks = {}, onMove, onRefuse, label, children }: GardenProps) {
+export function Garden({ id, quarter, four, pawns, walls, steps, mine, wallProblem, lastMove, marks = {}, onMove, onRefuse, label, children, type }: GardenProps) {
   const host = useRef<SVGSVGElement>(null)
   const [draft, setDraft] = useState<{ id: string; wall: string } | null>(null)
   const press = useRef<{ x: number; y: number; moved: boolean; fresh: boolean; id: string; step?: string } | null>(null)
@@ -204,6 +206,7 @@ export function Garden({ id, quarter, four, pawns, walls, steps, mine, wallProbl
         })}
         {wall && <WallShape wall={wall} quarter={quarter} kind={why ? 'draft no' : 'draft'} />}
       </svg>
+      {type}
       <div className="tray">
         {wall ? <>
           {why && <p role="status">{WHY[why]}</p>}

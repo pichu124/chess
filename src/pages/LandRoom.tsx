@@ -78,11 +78,14 @@ function Table({ s: live, at, offline, accept, fail, latest }: { s: LandRoom; at
   const sitting = useRef<HTMLDivElement>(null), alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const playing = s.status === 'playing', waiting = s.status === 'waiting', over = s.status === 'over', myTurn = playing && me === s.side && idle
-  const name = useCallback((x: Seat) => (x === me ? 'Bạn' : s.seats[x]?.name || (over && s.result?.names[x]) || `Máy ${SEAT_NAMES[x]!.toLowerCase()}`), [me, s])
+  /** Whoever sits there now, and who played the game that has just ended. */
+  const sits = useCallback((x: Seat) => (x === me ? 'Bạn' : s.seats[x]?.name || (over && s.result?.names[x]) || `Máy ${SEAT_NAMES[x]!.toLowerCase()}`), [me, s])
+  const f = over ? s.finish : null, was = f ? f.seat as Seat | null : me
+  const name = useCallback((x: Seat) => (!f ? sits(x) : x === was ? 'Bạn' : f.names[x] || `Máy ${SEAT_NAMES[x]!.toLowerCase()}`), [sits, f, was])
 
   // Counted from when everything was shown, so that news arriving meanwhile does not start the wait again.
   const rest = useRef(0)
-  useEffect(() => { rest.current = Date.now() }, [idle, s.step])
+  useEffect(() => { rest.current = Date.now() }, [s.step])
   // The server has no clock of its own: whoever sits here says that a machine is to move or a time is up, one after another.
   useEffect(() => {
     if (!playing || me === null || !idle || sending) return
@@ -128,7 +131,7 @@ function Table({ s: live, at, offline, accept, fail, latest }: { s: LandRoom; at
   useEffect(() => {
     if (!order) return
     if (watched.current) play('end')
-    if (me !== null && s.plays[me]) landStore.recordRace({ id: `${id}:${s.game}`, at: new Date().toISOString(), kind: 'friend', horses: s.goal, place: order.indexOf(me) + 1, order: order.map(name) })
+    if (was !== null && s.plays[was]) landStore.recordRace({ id: `${id}:${s.game}`, at: new Date().toISOString(), kind: 'friend', horses: s.goal, place: order.indexOf(was) + 1, order: order.map(name) })
   }, [over])
 
   // Where something may be put now.
@@ -191,7 +194,7 @@ function Table({ s: live, at, offline, accept, fail, latest }: { s: LandRoom; at
           return (
             <li key={x} className={`tribe l${x}${active ? ' active' : ''}${p ? '' : ' vacant'}${x === me ? ' me' : ''}`} data-at={`seat-${x}`}>
               <House side={x} town={!!p && !waiting && p.points >= 4} />
-              <div>{who ? <Asked name={who} /> : <strong title={p ? name(x) : undefined}>{p ? name(x) : 'Trống'}</strong>}{(waiting || !p || p.away) && !open && !who && <small>{p?.away ? 'Vắng, máy đi hộ' : SEAT_NAMES[x]}</small>}</div>
+              <div>{who ? <Asked name={who} /> : <strong title={p ? sits(x) : undefined}>{p ? sits(x) : 'Trống'}</strong>}{(waiting || !p || p.away) && !open && !who && <small>{p?.away ? 'Vắng, máy đi hộ' : SEAT_NAMES[x]}</small>}</div>
               {p && !waiting && <b className="score" aria-label={`${p.points} điểm`}>{p.points}{x === me && secret > 0 && <i title="Điểm thắng còn giấu">+{secret}</i>}</b>}
               {open && <button className="btn" aria-pressed={wanted === x} disabled={busy} aria-label={`${me === null ? 'Ngồi' : 'Đổi sang'} màu ${SEAT_NAMES[x]!.toLowerCase()}`} onClick={() => choose(x)}>{me === null ? 'Ngồi đây' : 'Đổi chỗ'}</button>}
               {!open && p && !waiting && <small className="stats"><span>{p.hand} lá</span><span>{p.cards} thẻ</span><span className={s.army === x ? 'best' : ''}>Lính {p.knights}</span><span className={s.longest === x ? 'best' : ''}>Đường {p.road}</span></small>}
@@ -227,14 +230,14 @@ function Table({ s: live, at, offline, accept, fail, latest }: { s: LandRoom; at
         {me !== null && <span className="unseen" role="status">{myTurn ? 'Đến lượt bạn' : ''}</span>}
       </div>
       <aside className="play-side">
-        {over && order && <LandFinish s={s} order={order} name={name} won={s.winner === me} />}
+        {over && order && <LandFinish s={s} order={order} name={name} won={s.winner === was} />}
         {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Chủ phòng bấm bắt đầu là ván hiện ra ở đây.' : 'Bạn đang xem ván này. Bài của mọi người được giấu.'}</p>}
         <HostPanel s={live} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} value={{ turn: +set.turn_ms / 1000, goal: +set.goal, board: +set.board }} />
-        {me !== null && <Voice s={live} accept={accept} topic={id} name={s.seats[me]?.name ?? ''} />}
+        {live.voice && me !== null && <Voice s={live} accept={accept} topic={live.voice!} name={s.seats[me]?.name ?? ''} />}
         {me !== null && <Talk onSay={(c) => sayIn<LandRoom>(id, c).then(accept)} />}
         {!waiting && <section><h2>Giá xây</h2><Prices /></section>}
         {events.list.length > 0 && <section><h2>Nhật ký</h2><LongList label="Nhật ký ván này" older="Xem trước đó" more={events.more} busy={events.busy} onMore={events.next}>{events.list.filter((x) => x.e.t !== 'end' && x.e.n <= s.noted).map(({ e }) => <li key={e.n} className={`land-row l${e.by}`}>{tell(e, name)}</li>)}</LongList></section>}
-        {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số ván thắng</h2><ul className="book">{SEATS.filter((x) => s.seats[x]).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{name(x)}</span><small>{SEAT_NAMES[x]}</small><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}
+        {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số ván thắng</h2><ul className="book">{SEATS.filter((x) => s.seats[x]).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{sits(x)}</span><small>{SEAT_NAMES[x]}</small><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}
         {waiting && <p className="quiet">Ai được {s.goal} điểm trước thì thắng, {s.turnMs / 1000} giây mỗi lượt. Mã phòng: <strong>{id}</strong>. {taken}/4 người.</p>}
         <HowTo goal={s.goal} />
         <PaceChoice />

@@ -7,7 +7,7 @@ export interface FourRoom extends Omit<Hosted, 'host'> {
   id: string; turnMs: number; level: number; names: string[]; people: boolean[]
   host: Seat; first: Seat; moves: string[]; gone: boolean[]; lapses: number[]; side: Seat
   elapsedMs: number; status: 'waiting' | 'playing' | 'over'; winner: Seat | null; reason: 'goal' | 'threefold' | 'last' | 'empty' | null
-  nextId: string | null; version: number; seat: Seat | null
+  nextId: string | null; nextVoice?: string | null; version: number; seat: Seat | null
   teams?: boolean; says?: Said[]
 }
 export { RoomError }

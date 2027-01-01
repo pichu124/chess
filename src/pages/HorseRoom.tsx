@@ -115,13 +115,15 @@ function Table({ s, at, offline, accept, fail, latest }: { s: HorseRoom; at: num
   useEffect(() => { if (me !== null) scrollTo({ top: 0, behavior: 'smooth' }) }, [me])
   useEffect(() => { if (wanted !== null) sitting.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [wanted])
 
-  const name = (x: Side) => { const p = s.seats[x]; return x === me ? 'Bạn' : !p || p.bot ? `Máy ${SIDE_NAMES[x].toLowerCase()}` : p.name || SIDE_NAMES[x] }
+  /** Whoever sits there now, and who played the game that has just ended. */
+  const sits = (x: Side) => { const p = s.seats[x]; return x === me ? 'Bạn' : !p || p.bot ? `Máy ${SIDE_NAMES[x].toLowerCase()}` : p.name || SIDE_NAMES[x] }
+  const f = ended ? s.finish : null, was = f ? f.seat as Side | null : me, name = (x: Side) => (!f ? sits(x) : x === was ? 'Bạn' : f.names[x] || `Máy ${SIDE_NAMES[x].toLowerCase()}`)
   const places = over ? replayRace(s.turns, rules).places() : undefined
   const seen = useRef(!ended)
   useEffect(() => {
     if (!places) return
     if (seen.current) play('end')
-    if (me !== null && s.plays[me]) horseStore.recordRace({ id: `${id}:${s.game}`, at: new Date().toISOString(), kind: 'friend', horses: s.horses, place: places.indexOf(me) + 1, order: places.map(name) })
+    if (was !== null && s.plays[was]) horseStore.recordRace({ id: `${id}:${s.game}`, at: new Date().toISOString(), kind: 'friend', horses: s.horses, place: places.indexOf(was) + 1, order: places.map(name) })
   }, [over])
 
   const taken = s.seats.filter(Boolean).length, people = s.seats.filter((x) => x && !x.bot).length, free = !playing && !(ended && !over)
@@ -156,7 +158,7 @@ function Table({ s, at, offline, accept, fail, latest }: { s: HorseRoom; at: num
     <div className="play horses">
       <div className="play-board">
         <HorseBoard show={show} plays={waiting ? s.seats.map(Boolean) : s.plays} horses={s.horses} bottom={me ?? 0} me={me} running={playing || (ended && !over)} places={places} says={says}
-          plates={SIDES.map((x): Plate | null => { const p = s.seats[x]; return p || (s.plays[x] && !waiting) ? { name: !p || p.bot ? 'Máy' : name(x), bot: p?.bot, note: p?.away ? 'Vắng, máy đi hộ' : undefined } : null })}
+          plates={SIDES.map((x): Plate | null => { const p = s.seats[x]; return p || (s.plays[x] && !waiting) ? { name: !p || p.bot ? 'Máy' : sits(x), bot: p?.bot, note: p?.away ? 'Vắng, máy đi hộ' : undefined } : null })}
           options={options} onPick={(h) => void send((step) => moveHorse(id, step, h), s.step)} onRoll={ready && !sending ? roll : undefined} onGrip={grip} shaking={ready && (grips || sending)}
           clock={playing && show.idle && held && !held.bot && !held.away ? { ms: s.turnMs - s.elapsedMs, since: at } : null} inside={inside} />
         <div className="bar">
@@ -181,12 +183,12 @@ function Table({ s, at, offline, accept, fail, latest }: { s: HorseRoom; at: num
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván vẫn được giữ.</p>}
       </div>
       <aside className="play-side">
-        {over && <Finish order={places!.map(name)} won={places![0] === me} side={places![0]!}>{null}</Finish>}
+        {over && <Finish order={places!.map(name)} won={places![0] === was} side={places![0]!}>{null}</Finish>}
         {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Chủ phòng bấm bắt đầu là ván hiện ra ở đây.' : 'Bạn đang xem ván này.'}</p>}
         <HostPanel s={s} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} value={{ turn: +set.turn_ms / 1000, level: +set.level, horses: +set.horses }} />
-        {me !== null && <Voice s={s} accept={accept} topic={id} name={s.seats[me]?.name ?? ''} />}
+        {s.voice && me !== null && <Voice s={s} accept={accept} topic={s.voice!} name={s.seats[me]?.name ?? ''} />}
         {me !== null && <Talk onSay={(c) => sayIn<HorseRoom>(id, c).then(accept)} />}
-        {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số lần về nhất</h2><ul className="book">{SIDES.filter((x) => s.seats[x]).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{name(x)}</span><small>{SIDE_NAMES[x]}</small><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}
+        {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số lần về nhất</h2><ul className="book">{SIDES.filter((x) => s.seats[x]).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{sits(x)}</span><small>{SIDE_NAMES[x]}</small><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}
         {waiting && <p className="quiet">{s.horses} ngựa mỗi người, {s.turnMs / 1000} giây mỗi lượt. Mã phòng: <strong>{id}</strong>.</p>}
         <HowTo horses={s.horses} />
         <PaceChoice />

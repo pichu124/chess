@@ -18,7 +18,7 @@ import { play } from '../lib/sound'
 import { useGame } from '../lib/sport'
 import { store as settings, unoStore } from '../lib/store'
 import { type Card, SEATS, type Tint, type UnoRoom, around, choices, sorted, tell } from '../lib/uno'
-import { useSync } from '../lib/useSync'
+import { useDue, useSync } from '../lib/useSync'
 import { Invite, NameField, Share, message } from './Online'
 import { HowTo, ROOM, UnoFriends } from './Uno'
 
@@ -55,14 +55,15 @@ function Room({ s, at, offline, accept, fail, latest }: { s: UnoRoom; at: number
   const deal = useDeal(s.hand, playing ? ins * 7 : 0, fresh.current), held = s.turn === null ? null : s.seats[s.turn]
   const myTurn = playing && me !== null && s.turn === me && deal !== 'fly', can = choices(s)
 
+  const nextAt = useDue(`${s.hand} ${s.status}`, between ? s.nextMs : null, at)
   // The server has no clock of its own: whoever sits here says that a machine is to move or a time is up, one after another.
   useEffect(() => {
     if (me === null || waiting || deal || (between && s.nextMs === null)) return
-    const queue = s.seats.flatMap((p, i) => (p && !p.bot && !p.away ? [i] : [])).indexOf(me), wait = (queue < 0 ? 4 : queue) * 700, passed = Date.now() - at
-    const due = playing ? (held?.bot ? (s.naked !== null ? CATCH : BOT) : held?.away ? AWAY : s.turnMs + 800) - s.elapsedMs : s.nextMs!
+    const queue = s.seats.flatMap((p, i) => (p && !p.bot && !p.away ? [i] : [])).indexOf(me), wait = (queue < 0 ? 4 : queue) * 700
+    const due = playing ? at + (held?.bot ? (s.naked !== null ? CATCH : BOT) : held?.away ? AWAY : s.turnMs + 800) - s.elapsedMs : nextAt!
     let t = 0
     const tick = () => { void tickUno(id, s.step).then(accept, fail); t = window.setTimeout(tick, 2000) }
-    t = window.setTimeout(tick, Math.max(120, due + 60 - passed + wait))
+    t = window.setTimeout(tick, Math.max(120, due + 60 - Date.now() + wait))
     return () => clearTimeout(t)
   }, [s, deal])
 
@@ -185,7 +186,6 @@ function Room({ s, at, offline, accept, fail, latest }: { s: UnoRoom; at: number
           {between && <>
             {own && !own.away && s.nextMs !== null && (own.ready ? <p className="quiet">Chờ mọi người xem xong.</p> : <button className="btn primary big" disabled={busy} onClick={() => void attempt(() => readyUno(id, s.hand))}>Ván tiếp</button>)}
             {s.nextMs !== null ? <Clock label="Ván sau trong" ms={s.nextMs} since={at} /> : <p role="status">Cần ít nhất hai người, hoặc thêm máy, để chia ván sau.</p>}
-            {s.hosting && s.nextMs === null && taken > 1 && <button className="btn primary big" disabled={busy} onClick={() => void attempt(() => startUno(id))}>Chia bài</button>}
           </>}
           {waiting && (me !== null || s.hosting) && <div className="sit">
             {!s.hosting ? <p role="status">Đang chờ {host ?? 'chủ phòng'} bấm chia bài.</p> : taken > 1 ? <button className="btn primary big" disabled={busy} onClick={() => void attempt(() => startUno(id))}>Chia bài</button> : <p>Gửi link cho bạn bè, hoặc thêm máy vào ghế trống.</p>}
@@ -206,7 +206,7 @@ function Room({ s, at, offline, accept, fail, latest }: { s: UnoRoom; at: number
         {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Chủ phòng bấm chia bài là ván hiện ra ở đây.' : 'Bạn đang xem bàn này. Bài trên tay mọi người được giấu đến hết ván.'}</p>}
         <HostPanel s={s} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} value={{ turn: +set.turn_ms / 1000, stack: set.stack ? 1 : 0, until: set.until_ ? 1 : 0 }} pack={(v) => ({ turn: v.turn, stack: !!v.stack, until: !!v.until })} />
         {s.hosting && between && <section><h2>Máy</h2><div className="row">{free !== undefined && <button className="btn" disabled={busy} onClick={() => void attempt(() => botUno(id, free, true))}>Thêm máy</button>}{s.seats.map((p, x) => p?.bot && <button key={x} className="btn" disabled={busy} onClick={() => void attempt(() => botUno(id, x, false))}>Bỏ {p.name}</button>)}</div></section>}
-        {me !== null && <Voice s={s} accept={accept} topic={id} name={own!.name} />}
+        {s.voice && me !== null && <Voice s={s} accept={accept} topic={s.voice!} name={own!.name} />}
         {me !== null && <Talk onSay={(c) => sayIn<UnoRoom>(id, c).then(accept)} />}
         {s.hand > 0 && <section><h2>Tổng điểm</h2><ul className="book">{SEATS.filter((x) => s.seats[x]).sort((a, b) => s.seats[b]!.points - s.seats[a]!.points).map((x) => <li key={x} className={x === me ? 'me' : ''}><span>{name(x)}</span><small>{s.seats[x]!.wins} ván thắng</small><b>{s.seats[x]!.points}</b></li>)}</ul></section>}
         {s.log.length > 0 && <section><h2>Ván này</h2><ul className="past long un-log" tabIndex={0} aria-label="Diễn biến ván này">{[...s.log].reverse().map((e) => <li key={e.n}>{tell(e, playing ? name : (x) => (r ? was(x) : name(x)))}</li>)}</ul></section>}

@@ -453,3 +453,18 @@ describe('the stakes of a new table', () => {
     for (const { start, big } of [withStart({ start: 1000, big: 10 }, 0), withStart({ start: 1000, big: 1000 }, 333), withSmall({ start: 20, big: 2 }, 500), withStart({ start: 20, big: 2 }, 1e9)]) expect((await db.query<{ r: PokerRoom }>("select public.poker_create($1, '', $2, $3, 30, false) as r", ['1'.repeat(8) + '-1111-4111-8111-' + '1'.repeat(12), start, big])).rows[0]!.r).toMatchObject({ start, big })
   })
 })
+
+describe('the big blind', () => {
+  it('is never paid twice running when people leave and come, and everybody gets there', async () => {
+    const { id } = await table([1000, 1000, 1000, 1000])
+    const big = async () => (await admin<{ blind: number; dealt: boolean[] }>('select blind, dealt from private.poker_rooms where id = $1', [id]))[0]!
+    const next = async () => { for (let i = 0; i < 9 && (await state(id)).status === 'playing'; i++) await act(id, 'fold'); await late(id, 60_000); await call('tick', id, T[0]); return big() }
+    let last = (await big()).blind
+    const paid = [last]
+    for (let n = 0; n < 16; n++) {
+      if (n === 2) await call('leave', id, T[1]); if (n === 5) await call('join', id, T[1], NAMES[1], 1); if (n === 7) await call('leave', id, T[3]); if (n === 9) await call('leave', id, T[2])
+      const { blind, dealt } = await next(); expect(dealt[blind - 1]).toBe(true); expect(blind).not.toBe(last); last = blind; paid.push(blind)
+    }
+    expect(new Set(paid).size).toBe(4)
+  })
+})

@@ -60,8 +60,12 @@ export class RoomError extends Error {
 /** What to tell somebody whose request failed. */
 export const message = (e: unknown) => (e instanceof RoomError ? (e.retry ? 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.' : e.message) : 'Có lỗi xảy ra. Thử lại.')
 
+/** A phone that changes network can leave a request without an answer or an error for minutes; whoever waits for it would wait as long. */
+const PATIENCE = 10_000
 export async function rpc<T = RoomState>(name: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase().rpc(name, args)
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), PATIENCE)
+  const { data, error } = await supabase().rpc(name, args).abortSignal(ctl.signal)
+  clearTimeout(t)
   if (error) throw new RoomError(Object.keys(MESSAGES).find((c) => error.message.includes(c)) ?? 'NETWORK')
   return data as T
 }

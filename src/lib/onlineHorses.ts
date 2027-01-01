@@ -1,6 +1,6 @@
 import type { Side, Turn } from './horses'
 import { rpc, seatToken } from './online'
-import type { Hosted } from './host'
+import type { Finish, Hosted } from './host'
 import type { Said } from './says'
 
 export interface HorseSeat { name: string; bot: boolean; away: boolean; lapses: number; wins: number }
@@ -11,6 +11,8 @@ export interface HorseRoom extends Hosted {
   plays: boolean[]; first: Side; seats: (HorseSeat | null)[]; turns: Turn[]; side: Side
   /** Rolled, and waiting for a horse to be chosen. */
   die: number | null
+  /** Since seats change hands after a game. */
+  finish?: Finish | null
   step: number; winner: Side | null; elapsedMs: number; seat: Side | null; says: Said[]; version: number
 }
 const call = (name: string, args: Record<string, unknown>) => rpc<HorseRoom>(`horse_${name}`, { ...args, p_token: seatToken() })

@@ -100,11 +100,11 @@
   }
   :root[data-sport='ships'] {
     --bg: #0b1c29; --surface: #15303f; --soft: #1c3c4e; --ink: #eef7fb; --muted: #a5c2d0; --line: #2f5568;
-    --accent: #1c86a8; --accent-deep: #0d4d63; --link: #93daf0; --tint: #5b3a30; --tile: #214658; --body-line: #07141d;
+    --accent: #187c9c; --accent-deep: #0d4d63; --link: #93daf0; --tint: #5b3a30; --tile: #214658; --body-line: #07141d;
   }
   :root[data-sport='land'] {
     --bg: #191c0c; --surface: #2a2f17; --soft: #353b1f; --ink: #f6f8df; --muted: #c0c596; --line: #525a30;
-    --accent: #6f8720; --accent-deep: #445410; --link: #cfe07a; --tint: #4a5226; --tile: #3d4423; --body-line: #12140a;
+    --accent: #677d1e; --accent-deep: #445410; --link: #cfe07a; --tint: #4a5226; --tile: #3d4423; --body-line: #12140a;
   }
   :root[data-sport='uno'] {
     --bg: #17122a; --surface: #262040; --soft: #312a50; --ink: #f2effa; --muted: #bdb4d6; --line: #4b4270;
@@ -128,7 +128,7 @@
   }
   :root[data-sport='quan'] {
     --bg: #1d1a0f; --surface: #2e2a18; --soft: #3a3520; --ink: #fbf4db; --muted: #cbbf94; --line: #57502f;
-    --accent: #3f8a4d; --accent-deep: #235c2f; --link: #a5dba9; --tint: #51492a; --tile: #443e25; --body-line: #14110a;
+    --accent: #398046; --accent-deep: #235c2f; --link: #a5dba9; --tint: #51492a; --tile: #443e25; --body-line: #14110a;
   }
   :root[data-sport='walls'] {
     --bg: #0e2135; --surface: #17324d; --soft: #1e3f60; --ink: #eaf3fc; --muted: #a9c3dc; --line: #315578;
@@ -138,7 +138,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1rem/1.55 var(--body); }
-h1, h2 { font-family: var(--display); font-weight: 800; line-height: 1.12; margin: 0; text-wrap: balance; }
+h1, h2 { font-family: var(--display); font-weight: 800; line-height: 1.12; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
 h1 { font-size: clamp(1.9rem, 1.4rem + 1.8vw, 2.75rem); }
 h2 { font-size: 1.5rem; font-weight: 700; }
 p { margin: 0; max-width: 62ch; }
@@ -499,7 +499,7 @@ b.up { color: var(--jade); } b.down { color: var(--brick); } .past li { display:
 .status.solved h2, .status.wrong h2, .status.shown h2 { color: inherit; }
 .status .row { margin-top: .5rem; }
 .delta { font-weight: 600; }
-.notice { display: grid; gap: .6rem; padding: .9rem 1.1rem; border-radius: 16px; background: var(--soft); justify-items: start; width: 100%; }
+.notice { display: grid; gap: .6rem; padding: .9rem 1.1rem; border-radius: 16px; background: var(--soft); justify-items: start; width: 100%; overflow-wrap: anywhere; }
 .notice.bad { background: #ffdcd6; color: #561a17; }
 .moves { list-style: none; margin: 0; padding: .5rem; max-height: min(38vh, 22rem); overflow-y: auto; position: relative; background: var(--soft); border-radius: 16px; }
 .moves li { display: grid; grid-template-columns: 2.6rem 1fr 1fr; align-items: center; }
@@ -910,7 +910,7 @@ button.wo-one .villager { outline: 3px solid #fffdf4; outline-offset: 2px; } but
 .c0 { --u: #cf3a34; --ud: #a3241f; } .c1 { --u: #f2b632; --ud: #dc9612; } .c2 { --u: #2f8f58; --ud: #1d6c3e; } .c3 { --u: #2c69b8; --ud: #194c8e; }
 .uc.wild .ground, .uc.back .ground { fill: #2b2147; } .uc .bit, .leaf path { fill: var(--u); } .uc.wild:not(.cw) .edge { fill: var(--u); } .leaf { flex: none; } .uc.wild text.big { paint-order: stroke; stroke: #2b2147; stroke-width: 6; }
 .un-icon { display: block; } .un-icon .uc { position: absolute; left: 8%; top: 4%; width: 58%; height: 88%; rotate: -12deg; } .un-icon .uc + .uc { left: 38%; rotate: 11deg; }
-.un-fan { display: flex; justify-content: center; font-size: clamp(1.7rem, 8vw, 2.6rem); padding: .4em 0 .8em; } .un-fan span { margin: 0 -.32em; transform-origin: 50% 120%; } .un-fan .uc { filter: drop-shadow(0 .08em .1em rgb(40 25 70 / .3)); }
+.un-fan { display: flex; justify-content: center; font-size: clamp(1.3rem, 7vw, 2.6rem); padding: .4em 0 .8em; overflow-x: clip; } .un-fan span { margin: 0 -.32em; transform-origin: 50% 120%; } .un-fan .uc { filter: drop-shadow(0 .08em .1em rgb(40 25 70 / .3)); }
 .un-kinds .uc { flex: none; font-size: 1.1rem; } .un-leaves { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; } .un-leaves span { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; }
 
 .play.uno { --size: 100%; grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem); } .play.uno .play-board { gap: .8rem; } .play.uno .play-side section { display: grid; gap: .5rem; } .play.uno .play-side h2 { font-size: 1.25rem; } .un-log li { display: block; }
@@ -978,3 +978,8 @@ button.wo-one .villager { outline: 3px solid #fffdf4; outline-offset: 2px; } but
 /* An amount to drag or to type. */
 .slide { border: 0; margin: 0; padding: 0; width: 100%; min-width: 0; } .slide legend { font-weight: 600; padding: 0; margin-bottom: .3rem; } .slide-row { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .9rem; } .slide input[type='range'] { flex: 1 1 10rem; min-width: 0; height: 2.75rem; margin: 0; accent-color: var(--accent); cursor: pointer; touch-action: pan-y; } .slide p { margin: .1rem 0 0; font-size: .92rem; }
 .slide-boxes { display: flex; align-items: center; } .slide-boxes > span { display: flex; align-items: center; gap: .3rem; } .slide-boxes > span + span { margin-left: .3rem; } .slide-boxes input { box-sizing: content-box; min-height: 2.5rem; padding: 0 .35rem; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: 700 1.1rem/1 var(--display); font-variant-numeric: tabular-nums; text-align: center; } .slide-boxes input:focus { border-color: var(--accent); outline: none; }
+
+/* Typing a move: out of sight until the keyboard gets there, then over whatever is below the board. */
+.walls, .caro { position: relative; }
+.type-move { position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + .3rem); display: grid; gap: .3rem; padding: .7rem .9rem; border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: 0 6px 24px rgb(0 0 0 / .35); opacity: 0; pointer-events: none; }
+.type-move:focus-within { opacity: 1; pointer-events: auto; } .type-move label { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; font-weight: 600; } .type-move input { flex: 1 1 7rem; min-width: 0; } .type-move p { margin: 0; } .type-move p:empty { display: none; }

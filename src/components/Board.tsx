@@ -6,6 +6,7 @@ import type { DrawShape } from 'chessground/draw'
 import type { Key } from 'chessground/types'
 import { type Color, destsOf, isPromotion } from '../lib/game'
 import { still } from '../lib/pace'
+import { TypeMove } from './TypeMove'
 import type { Pos } from '../lib/rules'
 
 const full = (c: Color) => (c === 'w' ? 'white' : 'black')
@@ -72,6 +73,7 @@ export function Board({ chess: position, orientation, movable, lastMove, onMove,
     <div className="board" role="group" aria-label={label ?? 'Bàn cờ'}
       data-check={chess.inCheck() && !chess.isCheckmate() ? chess.turn() : undefined} data-mate={chess.isCheckmate() ? chess.turn() : undefined}>
       <div ref={host} className="board-ground" />
+      {onMove && !chess.isGameOver() && <TypeMove pos={chess} mine={!!movable && (movable === 'both' || movable === chess.turn())} example="e2e4" onMove={onMove} />}
       {promo && (
         <div className="promo" onClick={() => setPromo(null)}>
           <div className="promo-row cg-wrap" style={{ left: `${Math.min(4, Math.max(0, (orientation === 'w' ? file : 7 - file) - 1)) * 12.5}%` }}>

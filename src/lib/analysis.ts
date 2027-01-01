@@ -1,5 +1,5 @@
 import type { Engine } from './engine.ts'
-import type { Color } from './game.ts'
+import { type Color, winFor } from './game.ts'
 import { type Opening, type OpeningBook, bookKey, findOpening } from './openings.ts'
 import { type Rules, chessRules } from './rules.ts'
 
@@ -86,7 +86,11 @@ export async function analyseGame(moves: readonly string[], engine: Searcher, op
     let after: number
     let next: typeof current = null
     if (chess.isCheckmate()) { evalMover = { cp: null, mate: 0 }; after = 100 }
-    else if (over && over.reason !== 'threefold' && over.reason !== 'perpetual') { evalMover = { cp: 0, mate: null }; after = 50 }
+    else if (over && over.reason !== 'threefold' && over.reason !== 'perpetual') {
+      // Won without mating: by points, or because the other side can no longer move.
+      after = over.result === '1/2-1/2' ? 50 : over.result === winFor(color) ? 100 : 0
+      evalMover = { cp: (after - 50) * 20, mate: null }
+    }
     else {
       next = await lookup(i + 1)
       const l = next.lines[0]
@@ -94,10 +98,10 @@ export async function analyseGame(moves: readonly string[], engine: Searcher, op
       after = winPercent(evalMover)
     }
     const obvious = !!move.plain || (move.captured && (target === move.to || move.unguarded))
-    const isBest = moves[i] === best || chess.isCheckmate()
+    const won = !!over && over.result === winFor(color), isBest = moves[i] === best || chess.isCheckmate() || won
     const quality = classify({
       before, after: isBest ? Math.max(after, before) : after, second: second ? winPercent(second) : null, isBest,
-      inBook: !fen && !!book[bookKey(chess)], onlyMove: legal === 1, sacrifice: isBest && !chess.isCheckmate() && move.sacrifice, obvious,
+      inBook: !fen && !!book[bookKey(chess)], onlyMove: legal === 1, sacrifice: isBest && !won && !chess.isCheckmate() && move.sacrifice, obvious,
     })
     const sign = color === 'w' ? 1 : -1
     const flip = (v: number | null) => (v === null ? null : v * sign || 0)

@@ -2,6 +2,7 @@ import type { Color } from '../lib/game'
 import type { Pos } from '../lib/rules'
 import type { Walls } from '../lib/walls'
 import type { BoardProps } from './Board'
+import { TypeMove } from './TypeMove'
 import { Garden, Runner } from './Garden'
 
 export function WallsBoard({ chess, orientation, movable, lastMove, onMove, marks: given, shapes, label, onRefuse }: BoardProps) {
@@ -14,7 +15,8 @@ export function WallsBoard({ chess, orientation, movable, lastMove, onMove, mark
   const pawns = (['w', 'b'] as const).map((look) => ({ look, cell: pos.cell(look), cheer: over && pos.cell(look)[1] === (look === 'w' ? '9' : '1') }))
   return (
     <Garden id={pos.fen()} quarter={flip ? 2 : 0} pawns={pawns} walls={pos.walls()} steps={mine ? pos.steps() : []} mine={mine} wallProblem={(w) => pos.wallProblem(w)}
-      lastMove={lastMove} marks={marks} onMove={onMove} onRefuse={onRefuse} label={label}>
+      lastMove={lastMove} marks={marks} onMove={onMove} onRefuse={onRefuse} label={label}
+      type={onMove && !over && <TypeMove pos={pos} mine={mine} example="e2, e3h" onMove={onMove} />}>
       {mine && <p>{start ? <>Đích của bạn: hàng <strong className={`ink-${turn}`}>{turn === 'w' ? 'xanh' : 'cam'}</strong> phía {(turn === 'w') === !flip ? 'trên' : 'dưới'}. </> : null}{pos.left(turn) ? 'Chạm ô sáng để đi, chạm khe giữa các ô để đặt tường.' : 'Bạn đã hết tường: chạm một ô sáng để đi.'}</p>}
     </Garden>
   )

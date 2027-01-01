@@ -5,6 +5,7 @@ import { Xiangqi, type XqType } from '../lib/xiangqi'
 import { XQ_GLYPHS } from '../lib/xqGlyphs'
 import { type Motion, STILL, follow } from '../lib/xqMotion'
 import type { BoardProps } from './Board'
+import { TypeMove } from './TypeMove'
 
 const NAMES: Record<XqType, string> = { k: 'Tướng', a: 'Sĩ', b: 'Tượng', r: 'Xe', n: 'Mã', c: 'Pháo', p: 'Tốt' }
 
@@ -150,6 +151,7 @@ export function XiangqiBoard({ chess, orientation, movable, lastMove, onMove, sh
           </svg>
         )}
       </div>
+      {onMove && !pos.isGameOver() && <TypeMove pos={pos} mine={!!mine} example="h2e2" onMove={onMove} />}
     </div>
   )
 }

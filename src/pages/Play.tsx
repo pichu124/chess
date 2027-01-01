@@ -7,6 +7,7 @@ import { Choice, ConfirmButton, MoveList, NoEngine, PaceChoice, PlayerBar } from
 import { winPercent } from '../lib/analysis'
 import { type Clock, newClock, press, remaining, stop } from '../lib/clock'
 import { isAbort } from '../lib/engine'
+import { PASS } from '../lib/flip'
 import { type Color, type Outcome, opposite, winFor } from '../lib/game'
 import { LEVELS, nearestLevel, rankOf } from '../lib/levels'
 import { play } from '../lib/sound'
@@ -191,7 +192,9 @@ function BotGame({ game, setGame }: { game: Game; setGame: (g: Game | null) => v
 
   const undo = () => {
     // Back to our previous turn: one move if the machine has not answered, otherwise two.
-    const n = moves.length - (turn === me ? 2 : 1)
+    let n = moves.length - (turn === me ? 2 : 1)
+    // A turn that was lost gave nothing to choose, so further back to one that did.
+    while (n >= 2 && moves[n] === PASS) n -= 2
     if (n < 0) return
     accepted.current = -1
     setWarn(null); setHint(null); setView(null)

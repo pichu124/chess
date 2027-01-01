@@ -7,7 +7,7 @@ const KEY = 'o-co:poker:hands', MOST = 400
 const sound = (h: unknown): h is Kept => { const x = h as Kept; return !!x && typeof x.room === 'string' && typeof x.hand === 'number' && typeof x.seat === 'number' && [x.board, x.acts, x.names, x.stacks, x.paid, x.cards, x.result?.won, x.result?.pots].every(Array.isArray) && typeof x.result.shown === 'object' }
 const read = (): Kept[] | null => { try { const l: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(l) ? l.filter(sound) : [] } catch { return null } }
 
-let list: Kept[] = typeof localStorage === 'undefined' ? [] : read() ?? []
+let list: Kept[] = read() ?? []
 const heard = new Set<() => void>()
 const tell = () => heard.forEach((f) => f())
 if (typeof addEventListener !== 'undefined') addEventListener('storage', (e) => { if (e.key === KEY) { list = read() ?? list; tell() } })

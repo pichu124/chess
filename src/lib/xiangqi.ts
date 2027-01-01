@@ -189,6 +189,9 @@ export class Xiangqi {
     return m
   }
 
+  /** How a move from here is written. */
+  nameOf(uci: string): string { return this.describe(index(uci.slice(0, 2)), index(uci.slice(2, 4))) }
+
   /** Vietnamese notation: piece, file (or t/g/s for front/middle/back), then `-` sideways, `.` forward, `/` back. */
   private describe(from: number, to: number): string {
     const p = this.board[from]!, color = colorOf(p), type = typeOf(p)

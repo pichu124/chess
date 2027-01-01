@@ -236,3 +236,20 @@ describe('a room', () => {
     await expect(db.query('select public.say($1, $2, 3)', [id, T[1]])).rejects.toThrow('NOT_A_PLAYER'); await expect(call('state', '7zzzzzzzz', T[0])).rejects.toThrow('ROOM_NOT_FOUND')
   })
 })
+
+describe('what the review found', () => {
+  it('takes only arrays numbered from one, or others could be read', async () => {
+    const id = await room(3), { hand } = await state(id)
+    for (const c of ['[0:12]={1,2,3,4,5,6,7,8,9,10,11,12,13}', '[-25:-13]={1,2,3,4,5,6,7,8,9,10,11,12,13}'])
+      await expect(db.query('select public.binh_lay($1, $2, $3, $4::int[], false)', [id, T[0], hand, c])).rejects.toThrow('BAD_INPUT')
+  })
+  it('lets somebody who left watch, then come back to the same seat', async () => {
+    const id = await room(3)
+    await call('leave', id, T[2])
+    const s = await state(id, 2), { hand } = s
+    expect(s).toMatchObject({ seat: null, cards: null, left: true, voice: null }); expect((await state(id, 0)).left).toBe(false); expect((await state(id, 4)).left).toBe(false)
+    const laid = async () => JSON.stringify(await admin('select laid, done, lapses from private.binh_rooms where id = $1', [id])), was = await laid(), [r] = await admin<{ c: number[] }>('select laid[27:39] as c from private.binh_rooms where id = $1', [id])
+    await call('lay', id, T[2], hand, [...r!.c].reverse(), false); expect(await laid()).toBe(was)
+    expect(await call('join', id, T[2], 'Chi', null)).toMatchObject({ seat: 2, left: false })
+  })
+})

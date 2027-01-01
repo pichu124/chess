@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { type Hosted, hostAnswer, seatAsk, seatUnask } from '../lib/host'
+import { type Hosted, hostAnswer, hostRefuse, seatAsk, seatUnask } from '../lib/host'
 import { RoomError, message } from '../lib/online'
 import { play } from '../lib/sound'
 
@@ -74,7 +74,7 @@ export function useDoor<T extends Room>({ s, seated, open, host, room = 'phòng'
   const who = host ?? `chủ ${room}`, Who = who.charAt(0).toUpperCase() + who.slice(1)
   let bar: ReactNode = null
   if (first) bar = <><p><strong>{nameOf(first)}</strong> muốn vào chơi{asks.length > 1 && <small>và {asks.length - 1} người nữa</small>}</p>
-    <button className="btn primary" disabled={busy} onClick={() => void run(() => hostAnswer<T>(id, first.n, true))}>Đồng ý</button><button className="btn" disabled={busy} onClick={() => void run(() => hostAnswer<T>(id, first.n, false))}>Từ chối</button></>
+    <button className="btn primary" disabled={busy} onClick={() => void run(() => hostAnswer<T>(id, first.n, true))}>Đồng ý</button><button className="btn" disabled={busy} onClick={() => void run(() => hostAnswer<T>(id, first.n, false))}>Từ chối</button>{asks.length > 2 && <button className="btn" disabled={busy} onClick={() => void run(() => hostRefuse<T>(id))}>Từ chối cả {asks.length} người</button>}</>
   else if (asking) bar = <><p>Đang chờ {who} đồng ý{s!.hostAway && <small>Chủ {room} đang vắng. Người đang ngồi nhận làm chủ {room} thì duyệt được cho bạn.</small>}</p><button className="btn" disabled={busy} onClick={() => { wish.current = null; void run(() => seatUnask<T>(id)) }}>Thôi</button></>
   else if (error) bar = <><p>{error}</p><button className="btn" onClick={() => setError('')}>Đã hiểu</button></>
   else if (state === 'no' && !read) bar = <><p>{Who} chưa cho bạn vào chơi<small>Bạn vẫn xem được, và xin lại được sau một phút.</small></p><button className="btn" onClick={() => setRead(true)}>Đã hiểu</button></>

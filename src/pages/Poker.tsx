@@ -18,7 +18,7 @@ import { POKER_PATH, replaceWith } from '../lib/route'
 import { play } from '../lib/sound'
 import { useGame, useNav } from '../lib/sport'
 import { pokerStore, store as settings, useSettings, useStoreOf } from '../lib/store'
-import { useSync } from '../lib/useSync'
+import { useDue, useSync } from '../lib/useSync'
 import { FriendsPage, Invite, NameField, Share, message } from './Online'
 import { SettingsPanel } from './Profile'
 
@@ -143,13 +143,14 @@ function useTable(id: string) {
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const s = room?.s
+  const nextAt = useDue(`${s?.hand}`, s?.status === 'between' ? s.nextMs : null, room?.at ?? 0)
   // The server has no clock of its own: whoever has the table open says that a time is up, one after another.
   useEffect(() => {
     if (!s || s.seat === null) return
     const queue = s.seats.flatMap((p, i) => (p && !p.gone ? [i] : [])).indexOf(s.seat)
-    const due = s.status === 'playing' ? s.limitMs - s.elapsedMs + (s.side === s.seat ? 80 : 700 + queue * 600) : s.status === 'between' && s.nextMs !== null ? s.nextMs + 80 + queue * 600 : null
+    const due = s.status === 'playing' ? room!.at + s.limitMs - s.elapsedMs + (s.side === s.seat ? 80 : 700 + queue * 600) : nextAt !== null ? nextAt + 80 + queue * 600 : null
     if (due === null) return
-    const t = setTimeout(() => void tickPoker(id).then(accept, fail), Math.max(400, due - (Date.now() - room!.at)))
+    const t = setTimeout(() => void tickPoker(id).then(accept, fail), Math.max(400, due - Date.now()))
     return () => clearTimeout(t)
   }, [room])
   const send = useCallback(async (a: Pick<Act, 'move' | 'to'>) => {
@@ -296,7 +297,7 @@ function RoomView({ id }: { id: string }) {
       <aside className="play-side">
         {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Muốn chơi thì chạm vào một ghế trống trên bàn. Trước ván đầu bạn vẫn đổi chỗ được.' : `${lost ? 'Bàn đã đầy mà bạn vắng mặt, nên ghế của bạn được nhường cho người khác. ' : ''}Bạn đang xem, bài úp của mọi người không hiện ở đây. Muốn chơi từ ván sau thì chạm vào một ghế trống. ${here}/8 ghế đã có người.`}</p>}
         <HostPanel s={s} seated={mine} others={others} room="bàn" playing={!waiting} accept={accept} fields={TABLE} value={{ start: set.start, big: set.big, turn: set.turn_ms / 1000 }} pack={(v) => v} />
-        {me !== null && <Voice s={s} accept={accept} topic={id} name={s.seats[me]?.name ?? ''} />}
+        {s.voice && me !== null && <Voice s={s} accept={accept} topic={s.voice!} name={s.seats[me]?.name ?? ''} />}
         {mine && <Talk onSay={(c) => sayIn<PokerRoom>(id, c).then(accept)} />}
         {waiting ? <>{rules}<p className="quiet">Mã bàn: <strong>{id}</strong>. Bắt đầu rồi vẫn vào thêm được.</p></> : <section><h2>Lãi lỗ buổi này</h2>
           <ul className="book">{[...s.book].map((b) => ({ ...b, net: b.net - (shown !== null && b.seat !== null ? wonIn(s, b.seat) : 0) })).sort((a, b) => b.net - a.net).map((b, i) => <li key={i} className={b.me ? 'me' : ''}><span>{b.name}{b.me ? ' (bạn)' : ''}</span><small>{b.hands} ván{b.seat === null ? ', đã rời' : ''}</small><Net n={b.net} /></li>)}</ul>

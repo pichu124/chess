@@ -120,3 +120,10 @@ describe('people coming and going', () => {
   })
   it('hides who is who', async () => { const id = await open(2); expect(JSON.stringify(await state(id))).not.toMatch(/-1111-/) })
 })
+
+describe('bets with holes', () => {
+  it('are turned away', async () => {
+    const id = await open(2); await call('crab_start', id, T[0]); const { round } = await state(id)
+    for (const b of ['[0:5]={1,1,1,1,1,1}', '[3:8]={1,1,1,1,1,1}', '{1,NULL,0,0,0,0}']) await expect(db.query('select public.crab_bet($1, $2, $3, $4::int[], false)', [id, T[1], round, b])).rejects.toThrow('BAD_INPUT')
+  })
+})

@@ -3,6 +3,7 @@ import { type Caro, SIDE, nameOf, placeOf } from '../lib/caro'
 import type { Color } from '../lib/game'
 import type { Pos } from '../lib/rules'
 import type { BoardProps } from './Board'
+import { TypeMove } from './TypeMove'
 
 const CELL = 10, LEFT = 6, TOP = 2.4, W = LEFT + SIDE * CELL + 2.4, H = TOP + SIDE * CELL + 6
 /** Middle of a cell. Row 1 is at the bottom. */
@@ -67,6 +68,7 @@ export function CaroBoard({ chess, movable, lastMove, onMove, marks: given, shap
           {cell && <g className="ca-draft" data-draft={cell} transform={`translate(${middle(cell).join(' ')})`}><rect x="-4.7" y="-4.7" width="9.4" height="9.4" rx="1" /><Pen side={turn} /></g>}
         </svg>
       </div>
+      {onMove && !over && <TypeMove pos={pos} mine={mine} example="h8" onMove={play} />}
       <div className="tray">{cell
         ? <><button className="btn" onClick={() => setDraft(null)}>Bỏ</button><button className="btn primary" onClick={() => play(cell)}>Đánh ô {cell}</button></>
         : mine && <p>Bạn đánh <strong className={`ca-word ${turn === 'w' ? 'x' : 'o'}`}>{turn === 'w' ? 'X' : 'O'}</strong>. {stones.length < 2 ? 'Năm quân liền nhau là thắng, bị chặn hai đầu thì không tính.' : 'Chạm một ô trống.'}</p>}</div>

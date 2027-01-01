@@ -159,3 +159,14 @@ describe('the company', () => {
 })
 
 it('counts votes', () => { expect(tally([3, 3, 1, 0, NOBODY])).toEqual([{ at: 3, by: [0, 1] }, { at: 1, by: [2] }, { at: 13, by: [4] }]); expect(SEATS).toHaveLength(12) })
+
+describe('leaving in the middle of a vote', () => {
+  it('sets free the votes for whoever left, and drops theirs', async () => {
+    const id = await village(1, 6, 6, 6, 6, 6)
+    await act(id, 0, { at: 5 }); for (const i of [0, 1, 2]) await act(id, i, {})
+    expect((await state(id)).phase).toBe('vote')
+    await act(id, 0, { at: 1 }); await act(id, 2, { at: 1 }); await act(id, 1, { at: 0 })
+    const s = await call('wolf_leave', id, T[1]), [r] = await admin<{ picks: (number | null)[]; phase: string }>('select picks, phase from private.wolf_rooms where id = $1', [id])
+    expect(s.seats[1]!.alive).toBe(false); expect(r!.picks.slice(0, 6).every((p) => !p)).toBe(true)
+  })
+})

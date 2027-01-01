@@ -1517,10 +1517,54 @@ const tests = {
     await a.getByRole('button', { name: /^Ván 47/ }).click(); await a.waitForFunction(() => document.querySelectorAll('.past.long .bi-hands .pc').length === 52)
     return a
   },
+  'keyboard: moves are typed in every board game': async () => {
+    const page = await open()
+    for (const [path, good, bad, done] of [['', 'e4', 'e5', 'e4'], ['co-tuong/', 'h2e2', 'a0a9', 'P2-5'], ['vuot-tuong/', 'ngang e3', 'e9', 'Ngang e3'], ['co-caro/', 'h8', 'z9', 'h8']]) {
+      await page.goto(`${base}#/${path}dau-may`); await page.getByRole('group', { name: 'Bạn cầm quân' }).getByRole('button').first().click(); await page.getByRole('button', { name: 'Bắt đầu ván' }).click(); await page.locator('.type-move').waitFor({ state: 'attached' })
+      const field = page.locator('.type-move input'), up = () => page.locator('.type-move').evaluate((f) => getComputedStyle(f).opacity)
+      assert.equal(await up(), '0')
+      for (let i = 0; i < 60 && await up() === '0'; i++) await page.keyboard.press('Tab')
+      assert.equal(await up(), '1'); await page.keyboard.type(bad); await page.keyboard.press('Enter'); await saw(page, 'Không có nước đi'); await page.waitForTimeout(200); await shot(page, `typed-${path.replace('/', '') || 'co-vua'}`)
+      await field.fill(''); await page.keyboard.type(good); await page.keyboard.press('Enter'); await page.locator('.moves .mv').first().getByText(done).waitFor()
+      await page.goto(`${base}#/`)
+    }
+    return page
+  },
+  'found in review: coming back to a hand of bài binh, long names, and a result nobody played': async () => {
+    const [a, b, c] = await Promise.all([open(), open({ viewport: { width: 360, height: 740 } }), open()]), long = 'Nguyễnvănkhôngcókhoảngtrắng'.slice(0, 20)
+    await a.goto(`${base}#/bai-binh/ban-be`); await a.getByRole('button', { name: 'Mở phòng', exact: true }).click(); await a.getByRole('button', { name: 'Ngồi chỗ 1' }).click(); await a.getByLabel('Tên của bạn').fill('An'); await a.getByRole('button', { name: 'Ngồi vào chiếu' }).click(); await a.locator('.bi-seats li:first-child.own').waitFor()
+    for (const [p, n] of [[b, 2], [c, 3]]) { await p.goto(a.url()); await p.getByLabel('Tên của bạn').fill(long); await p.getByRole('button', { name: `Ngồi chỗ ${n}` }).click(); await admit(a); await p.locator('.bi-seats .own').waitFor() }
+    await a.getByRole('button', { name: 'Chia bài' }).click(); await b.locator('[data-at="0"]').waitFor(); assert.equal(await wide(b), false)
+    const id = a.url().split('/').pop(), fix = () => fake.admin("update private.binh_rooms set status = 'playing', done = '{f,f,f,f}', result = null, turn_at = now(), version = version + 1 where id = $1", [id]); await fix()
+    await b.getByRole('button', { name: 'Rời phòng' }).first().click(); await b.getByRole('button', { name: /^Chắc chắn/ }).click()
+    await b.goto(`${base}#/`); await b.goto(a.url()); await b.getByRole('button', { name: 'Quay lại chơi' }).waitFor(); assert.equal(await b.locator('[data-at]').count(), 0); await shot(b, 'binh-left')
+    await b.getByRole('button', { name: 'Quay lại chơi' }).click(); await b.locator('.bi-seats .own').waitFor()
+    // A dishonest browser says that it has won after one move.
+    await a.goto(`${base}#/co-caro/ban-be`); await a.getByRole('button', { name: 'Tạo phòng' }).click(); const link = await a.getByLabel('Link mời').inputValue(), room = link.split('/').pop()
+    await c.goto(link); await c.getByRole('button', { name: 'Vào chơi' }).click(); await admit(a); await a.getByRole('button', { name: 'Bắt đầu ván' }).click(); await c.locator('.ca').waitFor()
+    await fake.admin("update private.rooms set moves = '{h8}', status = 'over', result = '1-0', reason = 'five', version = version + 1 where id = $1", [room])
+    await saw(c, 'không khớp với các nước đã đi'); await shot(c, 'claimed'); assert.equal(await c.evaluate(() => JSON.stringify(localStorage).includes('"five"')), false)
+    return a
+  },
+  'found in review: rooms go on when the first seats are away and nothing but polling works': async () => {
+    const a = await open(), b = await open()
+    await a.goto(`${base}#/bau-cua/ban-be`); await a.getByRole('button', { name: 'Mở phòng', exact: true }).click(); await a.getByRole('button', { name: 'Ngồi ghế 1' }).click(); await a.getByLabel('Tên của bạn').fill('An'); await a.getByRole('button', { name: /^Ngồi vào ghế/ }).click(); const id = a.url().split('/').pop()
+    await b.goto(a.url()); await b.getByRole('button', { name: 'Ngồi ghế 6' }).click(); await b.getByLabel('Tên của bạn').fill('Bình'); await b.getByRole('button', { name: /^Ngồi vào ghế/ }).click(); await admit(a); await b.waitForTimeout(500)
+    // Four more who have sat down and do nothing: they are all asked before the one who is still looking.
+    await fake.admin('update private.crab_rooms set door = false where id = $1', [id])
+    for (const n of [2, 3, 4, 5]) { const r = await fetch(`http://localhost:${port + 1}/rest/v1/rpc/crab_join`, { method: 'POST', body: JSON.stringify({ p_id: id, p_token: crypto.randomUUID(), p_name: `Vắng ${n}`, p_seat: n - 1 }) }); assert.equal(r.status, 200) }
+    await a.waitForTimeout(1700)
+    await a.getByRole('button', { name: 'Xóc bát' }).click(); await b.waitForTimeout(500)
+    // The first one closes the page; the one left is the last in line.
+    await a.goto('about:blank'); await fake.admin("update private.crab_rooms set due_at = now() + interval '1 second', version = version + 1 where id = $1", [id])
+    const t = Date.now(); let over = false
+    while (!over && Date.now() - t < 12000) { await b.waitForTimeout(300); over = await b.evaluate(async ([url, room]) => { const r = await (await fetch(url, { method: 'POST', body: JSON.stringify({ p_id: room, p_token: null }) })).json(); return r.status === 'between' || r.round > 1 }, [`http://localhost:${port + 1}/rest/v1/rpc/crab_state`, id]) }
+    assert.equal(over, true); return b
+  },
 }
 
 const only = process.env.ONLY
-const results = await Promise.all(Object.entries(tests).filter(([n], i) => (!only || n.includes(only)) && i % shares === share - 1).map(async ([name, run]) => {
+const results = await Promise.all(Object.entries(tests).filter(([n], i) => (!only || only.split('|').some((o) => n.includes(o))) && i % shares === share - 1).map(async ([name, run]) => {
   const t = Date.now()
   try {
     const page = await run()

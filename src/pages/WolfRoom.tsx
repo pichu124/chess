@@ -87,7 +87,7 @@ function Village({ s, at, offline, accept, fail, latest }: { s: WolfRoom; at: nu
   useEffect(() => {
     if (!playing || me === null) return
     const wait = SEATS.filter((x) => s.seats[x]?.here).indexOf(me), passed = s.elapsedMs + Date.now() - at
-    const t = setTimeout(() => void tickWolf(id, s.step).then(accept, fail), Math.max(500, s.limitMs - passed + 1000) + wait * 700)
+    const t = setTimeout(() => void tickWolf(id, s.step).then(accept, fail), Math.max(500, s.limitMs - passed + 1000 + wait * 700))
     return () => clearTimeout(t)
   }, [s])
   // At night the village sleeps and the dead keep silent, so the game holds their microphones.
@@ -226,7 +226,7 @@ function Village({ s, at, offline, accept, fail, latest }: { s: WolfRoom; at: nu
         {over && <WolfFinish s={s} me={me !== null && s.seats[me]?.name === s.result!.names[me] ? me : null} name={name} />}
         {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Chủ phòng bấm bắt đầu là ván hiện ra ở đây.' : playing ? 'Bạn đang xem, vai của người còn sống được giấu. Muốn chơi thì chờ hết ván này rồi chọn chỗ.' : 'Bạn đang xem ván này. Vai của người còn sống được giấu.'}</p>}
         <HostPanel s={s} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} pack={pack} value={unpack(+next.turn_ms, +next.wolves, +next.roles)} />
-        {me !== null && <Voice s={s} accept={accept} topic={id} name={s.seats[me]?.name ?? ''} />}
+        {s.voice && me !== null && <Voice s={s} accept={accept} topic={s.voice!} name={s.seats[me]?.name ?? ''} />}
         {me !== null && !quiet && <Talk onSay={(c) => sayIn<WolfRoom>(id, c).then(accept)} />}
         {s.story.length > 0 && !waiting && <section><h2>{over ? 'Chuyện đã xảy ra' : 'Nhật ký'}</h2><ol className="past long wo-story" tabIndex={0} aria-label="Nhật ký ván này">{s.story.slice().reverse().map((e) => <li key={e.n} className={e.t}>{e.t !== 'start' && e.t !== 'end' && <small>{['vote', 'shot', 'left'].includes(e.t) ? 'Ngày' : 'Đêm'} {e.day}</small>}<span>{told(e)}{e.t === 'vote' && tally(e.votes).map((v) => <em key={v.at}>{upper(v.by.map(inside).join(', '))} {v.at === NOBODY ? 'không treo ai' : `chọn ${inside(v.at - 1)}`}</em>)}</span></li>)}</ol></section>}
         {s.seats.some((p) => p && p.wins > 0) && <section><h2>Số ván thắng</h2><ul className="book">{SEATS.filter((x) => s.seats[x]?.here).sort((a, b) => s.seats[b]!.wins - s.seats[a]!.wins).map((x) => <li key={x}><span>{x === me ? 'Bạn' : s.seats[x]!.name}</span><small /><b>{s.seats[x]!.wins}</b></li>)}</ul></section>}

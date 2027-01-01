@@ -17,7 +17,7 @@ import { CRAB_PATH, replaceWith } from '../lib/route'
 import { clack, play } from '../lib/sound'
 import { useGame } from '../lib/sport'
 import { crabStore, store as settings } from '../lib/store'
-import { useSync } from '../lib/useSync'
+import { useDue, useSync } from '../lib/useSync'
 import { CrabFriends, HowTo, ROOM } from './Crab'
 import { Invite, NameField, Share, message } from './Online'
 
@@ -65,14 +65,14 @@ function Room({ s, at, offline, accept, fail, latest }: { s: CrabRoom; at: numbe
     return () => clearTimeout(t)
   }, [playing, s.round])
 
+  const due = useDue(`${s.round} ${s.status}`, playing ? s.leftMs : between ? s.nextMs : null, at)
   // The server has no clock of its own: whoever sits here says that the time is up, one after another.
   useEffect(() => {
-    const due = playing ? s.leftMs : between ? s.nextMs : null
     if (me === null || due === null) return
     const queue = s.seats.flatMap((p, i) => (p && !p.bot && !p.away ? [i] : [])).indexOf(me), wait = (queue < 0 ? 4 : queue) * 700
     let t = 0
     const tick = () => { void tickCrab(id, s.step).then(accept, fail); t = window.setTimeout(tick, 2000) }
-    t = window.setTimeout(tick, Math.max(120, due + (playing ? 660 : 60) - (Date.now() - at) + wait))
+    t = window.setTimeout(tick, Math.max(120, due + (playing ? 660 : 60) - Date.now() + wait))
     return () => clearTimeout(t)
   }, [s])
 
@@ -89,7 +89,8 @@ function Room({ s, at, offline, accept, fail, latest }: { s: CrabRoom; at: numbe
         if (e instanceof RoomError && !e.retry) { setError(e.message); setDraft(null); break }
         fail(e)
         await new Promise((go) => setTimeout(go, 700))
-        if (latest.current?.round !== w.round || latest.current.status !== 'playing') break
+        // Too late for this one; a newer wish still goes out.
+        if (wish.current === w && (latest.current?.round !== w.round || latest.current.status !== 'playing')) break
       }
     }
     flying.current = false
@@ -219,7 +220,7 @@ function Room({ s, at, offline, accept, fail, latest }: { s: CrabRoom; at: numbe
         {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Chủ phòng bấm xóc bát là bàn hiện ra ở đây.' : 'Bạn đang xem bàn này.'}</p>}
         <HostPanel s={s} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} value={{ bank: +set.bank, most: +set.most, turn: +set.turn_ms / 1000 }} />
         {s.hosting && !waiting && <section><h2>Máy</h2><div className="row">{free !== undefined && <button className="btn" disabled={busy} onClick={() => void attempt(() => botCrab(id, free, true))}>Thêm máy</button>}{s.seats.map((p, x) => p?.bot && <button key={x} className="btn" disabled={busy} onClick={() => void attempt(() => botCrab(id, x, false))}>Bỏ {p.name}</button>)}</div></section>}
-        {me !== null && <Voice s={s} accept={accept} topic={id} name={own!.name} />}
+        {s.voice && me !== null && <Voice s={s} accept={accept} topic={s.voice!} name={own!.name} />}
         {me !== null && <Talk onSay={(c) => sayIn<CrabRoom>(id, c).then(accept)} />}
         {s.round > 0 && <section><h2>Tổng điểm</h2><ul className="book">{SEATS.filter((x) => s.seats[x]).sort((a, b) => points(b) - points(a)).map((x) => <li key={x} className={x === me ? 'me' : ''}><span>{name(x)}</span><small>{s.seats[x]!.played} ván</small><b>{signed(points(x))}</b></li>)}</ul></section>}
         {past.length > 0 && <section><h2>Các ván trước</h2><ul className="past long cr-past" tabIndex={0} aria-label="Các ván trước">{past.map((p) => <li key={p.round}><span className="dice" role="img" aria-label={`Ra ${tell(p.dice)}`}>{p.dice.map((d, i) => <Print key={i} p={d} />)}</span><span><strong>Ván {p.round}</strong><small>{p.net.filter((n) => n.net).map((n) => `${n.name || 'Một người'} ${signed(n.net)}`).join(', ') || 'Không ai được mất'}</small></span></li>)}</ul></section>}

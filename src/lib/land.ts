@@ -1,6 +1,6 @@
 // The island of Khai Hoang: 19 hexagons, the corners where villages stand and the edges where roads run.
 // The server keeps the same map (land_corners and land_roads) and decides everything; this side only draws and points out what is allowed.
-import type { Hosted } from './host'
+import type { Finish, Hosted } from './host'
 import type { Said } from './says'
 
 export type Seat = 0 | 1 | 2 | 3
@@ -75,6 +75,8 @@ export interface LandRoom extends Hosted {
   longest: Seat | null; army: Seat | null; offer: Offer | null
   elapsedMs: number; limitMs: number; winner: Seat | null
   result: { names: string[]; points: number[]; secret: number[] } | null
+  /** Since seats change hands after a game. */
+  finish?: Finish | null
   log: LandEvent[]; noted: number; seat: Seat | null; says: Said[]; version: number
 }
 

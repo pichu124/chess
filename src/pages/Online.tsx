@@ -180,6 +180,15 @@ function RoomView({ id }: { id: string }) {
   const chess = useMemo(() => rules.replay(moves), [moves])
   const sans = useMemo(() => chess.history(), [chess])
   const turn = chess.turn()
+  /** The server does not know the rules and takes the word of the browser that moved. Ends that the board can show are checked here:
+   *  a result that does not follow from the moves is not kept. */
+  const doubt = useMemo(() => {
+    if (s?.status !== 'over' || !s.reason || ['resign', 'agreement', 'aborted'].includes(s.reason)) return false
+    if (broken) return true
+    const end = rules.outcomeOf(rules.replay(received))
+    if (s.reason.startsWith('timeout')) { const due = rules.timeoutOutcome(rules.replay(received), received.length % 2 ? 'b' : 'w'); return !!end || due.result !== s.result || due.reason !== s.reason }
+    return end?.result !== s.result || end?.reason !== s.reason
+  }, [s?.status, s?.reason, s?.result, received, broken])
   // The clock belongs to whoever the server says is to move, even while our move is on its way.
   const serverTurn: Color = received.length % 2 ? 'b' : 'w'
   // It keeps falling until the server has our move, because that is how the server counts it.
@@ -205,7 +214,7 @@ function RoomView({ id }: { id: string }) {
     count.current = moves.length
   }, [moves.length, !!s])
   useEffect(() => {
-    if (s?.status !== 'over' || (s.sport ?? 'chess') !== sport.id || !s.seat || !s.result || !s.reason || s.reason === 'aborted') return
+    if (s?.status !== 'over' || (s.sport ?? 'chess') !== sport.id || !s.seat || !s.result || !s.reason || s.reason === 'aborted' || doubt) return
     if (store.get().games.some((g) => g.id === s.id)) return
     void sown(landed ? lag : 0).then(() => play('end'))
     store.recordGame({ id: s.id, at: new Date().toISOString(), kind: 'friend', moves: received, white: s.white || sides.w, black: s.black || sides.b, me: s.seat, result: s.result, reason: s.reason, rated: false, ...(s.pair ? { pair: s.pair } : {}) })
@@ -294,21 +303,22 @@ function RoomView({ id }: { id: string }) {
       </div>
       <aside className="play-side">
         {offline && <p className="notice bad" role="status">Mất kết nối. Đang nối lại, ván cờ vẫn được giữ.</p>}
-        {broken && <p className="notice bad">Máy bên kia gửi một nước không hợp lệ. Hai bên tải lại trang để tiếp tục.</p>}
+        {broken && !over && <p className="notice bad">Máy bên kia gửi một nước không hợp lệ. Hai bên tải lại trang để tiếp tục.</p>}
+        {doubt && <p className="notice bad" role="status">Máy bên kia báo một kết quả không khớp với các nước đã đi, nên ván này không được tính.</p>}
         {!me && <p className="notice">Bạn đang xem ván này.</p>}
         {told && s.result && s.reason && (
           <div className="status solved" aria-live="polite">
-            <Buddy size={76} mood={me && s.result === winFor(me) ? 'joy' : me && s.result === winFor(opposite(me)) ? 'oops' : 'happy'} />
+            <Buddy size={76} mood={doubt ? 'think' : me && s.result === winFor(me) ? 'joy' : me && s.result === winFor(opposite(me)) ? 'oops' : 'happy'} />
             <div>
-            <h2>{titleOf(sport, s.result, s.reason, me)}</h2>
-            <p>Kết thúc do {reasonText(sport, s.reason)}.</p>
+            <h2>{doubt ? 'Ván đã dừng' : titleOf(sport, s.result, s.reason, me)}</h2>
+            {!doubt && <p>Kết thúc do {reasonText(sport, s.reason)}.</p>}
             {friend && friend.won + friend.lost + friend.drawn > 1 && <p>Bạn với {nameOf(opposite(me!))}: {tally(friend)}.</p>}
             {me && (
               <div className="row">
                 <button className="btn primary" disabled={s.rematchOffer === me} onClick={() => void act('rematch')}>
                   {s.rematchOffer === me ? 'Đang chờ người kia…' : s.rematchOffer ? 'Nhận lời đấu lại' : 'Đấu lại, đổi màu'}
                 </button>
-                {s.reason !== 'aborted' && <button className="btn" onClick={() => go(`/phan-tich/${s.id}`)}>Phân tích ván này</button>}
+                {s.reason !== 'aborted' && !doubt && <button className="btn" onClick={() => go(`/phan-tich/${s.id}`)}>Phân tích ván này</button>}
               </div>
             )}
             </div>

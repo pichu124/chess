@@ -16,6 +16,8 @@ export interface BinhRoom extends Hosted {
   /** One's own thirteen, as the server last had them. */
   cards: Lay | null
   lapses: number | null
+  /** Left while the hand goes on; coming back is possible until it ends. */
+  left?: boolean
   result: BinhResult | null
   /** What wins how much in this hand or the one just over, then in the next, and who changed that. */
   pay: Pay; nextPay: Pay; payBy: string

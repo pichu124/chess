@@ -18,7 +18,7 @@ import { BINH_PATH, replaceWith } from '../lib/route'
 import { play } from '../lib/sound'
 import { useGame, useNav } from '../lib/sport'
 import { binhStore, store as settings } from '../lib/store'
-import { useSync } from '../lib/useSync'
+import { useDue, useSync } from '../lib/useSync'
 import { BinhDeal, LayBar, Rules, verdict } from './Binh'
 import { FriendsPage, Invite, NameField, Share, message } from './Online'
 
@@ -84,11 +84,12 @@ function Room({ s, at, offline, accept, fail, latest }: { s: BinhRoom; at: numbe
   const lay = draft?.hand === s.hand ? draft.lay : s.cards, laying = playing && !!own?.dealt && !!s.cards && !!lay, white = laying ? whiteOf(s.cards!, s.pay) : null
   const people = s.seats.filter(Boolean).length, account = s.book.find((b) => b.me)
 
+  const nextAt = useDue(`${s.hand}`, between ? s.nextMs : null, at)
   // The server has no clock of its own: whoever sits here says that a time is up, one after another.
   useEffect(() => {
     if (me === null || waiting || (between && s.nextMs === null)) return
-    const queue = s.seats.flatMap((p, i) => (p && !p.away ? [i] : [])).indexOf(me), wait = (queue < 0 ? 4 : queue) * 700, passed = Date.now() - at
-    const due = Math.max(300, (playing ? s.turnMs + 1700 - s.elapsedMs : s.nextMs! + 100) - passed + wait)
+    const queue = s.seats.flatMap((p, i) => (p && !p.away ? [i] : [])).indexOf(me), wait = (queue < 0 ? 4 : queue) * 700
+    const due = Math.max(300, (playing ? at + s.turnMs + 1700 - s.elapsedMs : nextAt! + 100) - Date.now() + wait)
     const t = setTimeout(() => void tickBinh(id).then(accept, fail), due)
     return () => clearTimeout(t)
   }, [s])
@@ -144,7 +145,7 @@ function Room({ s, at, offline, accept, fail, latest }: { s: BinhRoom; at: numbe
     <div className="play binh">
       <div className={`play-board${deal === 'fly' ? ' dealing' : deal ? ' turning' : ''}`}>
         {deal === 'fly' && <BinhDeal key={s.hand} seats={[0, 1, 2, 3].filter(inHand)} me={me} />}
-        <Sitters seats={seats} me={me} says={says} busy={busy} wanted={wanted} onSit={me === null || waiting ? choose : undefined} asked={door.at} />
+        <Sitters seats={seats} me={me} says={says} busy={busy} wanted={wanted} onSit={(me === null && !s.left) || waiting ? choose : undefined} asked={door.at} />
         <Mat className={between ? 'open' : ''}>
           {between && r ? <Reveal lays={r.laid} pay={s.pay} names={names} seats={[0, 1, 2, 3]} me={mine} step={step} />
             : laying ? <Arrange key={s.hand} pay={s.pay} lay={white?.lay ?? lay!} locked={own!.done || busy} onLay={(l) => setDraft({ hand: s.hand, lay: l })} />
@@ -169,7 +170,8 @@ function Room({ s, at, offline, accept, fail, latest }: { s: BinhRoom; at: numbe
             {people < 4 && me !== null && invite}
             <Closing ms={s.closesMs} since={at} />
           </div>}
-          {me === null && !door.asking && <div className="sit" ref={sitting}>
+          {s.left && <><p role="status">Bạn đã rời ván này. Bài của bạn vẫn được tính khi mọi người mở.</p><button className="btn primary" disabled={busy} onClick={() => void attempt(() => door.enter(null))}>Quay lại chơi</button></>}
+          {me === null && !s.left && !door.asking && <div className="sit" ref={sitting}>
             {waiting && host && <p><strong>{host} mời bạn chơi bài binh</strong></p>}
             <p role="status">{wanted !== null ? `Bạn chọn chỗ ${wanted + 1}. Ghi tên rồi bấm nút bên dưới.` : people < 4 ? 'Chạm vào một chỗ trống để ngồi.' : 'Chiếu đã đủ 4 người. Bạn xem ở đây, có chỗ trống thì vào.'}</p>
             {people < 4 && <><NameField /><button className={wanted === null ? 'btn' : 'btn primary big'} disabled={busy} onClick={() => join(wanted)}>{busy ? 'Đang vào…' : wanted === null ? 'Ngồi chỗ bất kỳ' : 'Ngồi vào chiếu'}</button></>}
@@ -183,7 +185,7 @@ function Room({ s, at, offline, accept, fail, latest }: { s: BinhRoom; at: numbe
         {ended && mine !== null && <section><h2>Ván {s.hand}</h2><Account lays={r!.laid} pay={s.pay} names={names} me={mine} /></section>}
         {me === null && <p className="notice">{waiting ? 'Bạn đang xem. Chủ phòng bấm chia bài là ván hiện ra ở đây.' : 'Bạn đang xem chiếu này. Bài chỉ hiện khi mọi người cùng mở.'}</p>}
         <HostPanel s={s} seated={me !== null} others={others} playing={!waiting} accept={accept} fields={ROOM} value={{ turn: +set.turn_ms / 1000, hints: set.hints ? 1 : 0 }} pack={(v) => ({ turn: v.turn, hints: !!v.hints })} />
-        {me !== null && <Voice s={s} accept={accept} topic={id} name={s.seats[me]?.name ?? ''} />}
+        {s.voice && me !== null && <Voice s={s} accept={accept} topic={s.voice!} name={s.seats[me]?.name ?? ''} />}
         {me !== null && <Talk onSay={(c) => sayIn<BinhRoom>(id, c).then(accept)} />}
         {s.book.length > 0 && (ended || !between) && <section><h2>Tổng điểm</h2><ul className="book">{s.book.map((b, i) => <li key={i}><span>{b.me ? 'Bạn' : b.name || 'Một người'}</span><small>{b.hands} ván</small><Points n={b.net} /></li>)}</ul></section>}
         {older.list.length > 0 && <section><h2>Các ván trước</h2><p className="quiet">Chạm vào ván để xem lại bài mọi người.</p><LongList label="Các ván trước" more={older.more} busy={older.busy} onMore={older.next}>{older.list.map((p) => <PastRow key={p.hand} h={p} load={() => binhPast(id, p.hand + 1).then((l) => l.find((x) => x.hand === p.hand))} />)}</LongList></section>}

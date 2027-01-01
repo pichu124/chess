@@ -164,7 +164,7 @@ function RoomView({ id }: { id: string }) {
     return (
       <div className="page narrow setup">
         <h1>{me === null ? `${called(s.host)} mời bạn chơi 4 người` : host ? 'Gửi link này cho cả nhóm' : 'Bạn đã vào phòng'}</h1>
-        {me !== null && <Voice s={s} accept={accept} topic={id} name={called(me)} />}
+        {s.voice && me !== null && <Voice s={s} accept={accept} topic={s.voice!} name={called(me)} />}
         {teams && <p>2 đấu 2: hai ghế cạnh nhau dưới đây là một đội. {me !== null && here > 1 ? 'Đổi chỗ để chọn đồng đội.' : ''}</p>}
         <ul className={`chairs${teams ? ' teams' : ''}`} aria-label="Bốn ghế">{(teams ? [0, 2, 1, 3] as Seat[] : SEATS).map((x) => (
           <li key={x} className={s.people[x] ? 'filled' : ''} data-chair={x}><Face seat={x} />{!s.people[x] && door.queue[vacant.indexOf(x)] ? <Asked name={door.queue[vacant.indexOf(x)]!} /> : <><strong>{s.people[x] ? s.names[x] || SEAT_NAMES[x] : 'Còn trống'}</strong><small>{x === me ? 'bạn' : x === s.host ? 'chủ phòng' : s.people[x] ? 'đã vào' : 'máy ngồi thay'}</small></>}
@@ -195,7 +195,7 @@ function RoomView({ id }: { id: string }) {
   const ply = view ?? moves.length, live = ply === moves.length
   const broken = received.length < s.moves.length
   const result = over && s.reason !== 'empty' && s.reason ? { winner: s.winner, reason: s.reason } as FourOutcome : null
-  const again = () => void attempt(async () => { const next = (await fourAgain(id)).id; voice.next(next); go(`/phong/${next}`) })
+  const again = () => void attempt(async () => { const next = await fourAgain(id); voice.next(next.voice ?? ''); go(`/phong/${next.id}`) })
   return (
     <div className="play">
       <FourTable pos={live ? pos : replayFour(moves.slice(0, ply), first)} over={over} bottom={me ?? 0} me={me} teams={teams} says={says} names={names} movable={myTurn && !stuck && live} lastMove={moves[ply - 1]}
@@ -223,7 +223,7 @@ function RoomView({ id }: { id: string }) {
         {!over && me === null && <p className="notice">Bạn đang xem ván này.</p>}
         {!over && out && <p className="notice">Bạn đã rời ván. Những người khác vẫn đang chơi.</p>}
         {myTurn && s.lapses[me!]! > 0 && <p className="notice" role="alert">Lượt trước bạn hết giờ nên app đã đi hộ. Hết giờ lần nữa là {teams ? 'máy chơi thay bạn' : 'rời ván'}.</p>}
-        {me !== null && !out && <Voice s={s} accept={accept} topic={id} name={s.names[me] ?? ''} heir={s.nextId} />}
+        {s.voice && me !== null && !out && <Voice s={s} accept={accept} topic={s.voice!} name={s.names[me] ?? ''} heir={s.nextVoice} />}
         {me !== null && !out && <Talk onSay={(c) => sayIn<FourRoom>(id, c).then(accept)} />}
         <FourMoves pos={pos} ply={ply} onSelect={(p) => setView(p === moves.length ? null : p)} />
         {!live && <button className="btn" onClick={() => setView(null)}>Về thế hiện tại</button>}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { analyseGame, classify, gameAccuracy, moveAccuracy, winPercent, type Searcher } from '../src/lib/analysis'
 import { findOpening, type OpeningBook } from '../src/lib/openings'
 import { replay } from '../src/lib/game'
+import { flipRules, quanRules } from '../src/lib/rules'
 
 describe('win chances', () => {
   it('is even at zero and symmetric', () => {
@@ -92,5 +93,21 @@ describe('openings', () => {
   it('returns the deepest named position', () => {
     expect(findOpening(['e2e4', 'c7c5', 'a2a3'], book)).toEqual({ eco: 'B20', name: 'Sicilian Defense', ply: 2 })
     expect(findOpening(['a2a3'], book)).toBeNull()
+  })
+})
+
+describe('games won without mate', () => {
+  const quiet: Searcher = { search: async () => ({ best: '', lines: [{ depth: 1, multipv: 1, cp: 0, mate: null, pv: [] }] }) }
+  it('scores the last move by who has won, whichever side played it', async () => {
+    let seen = 0
+    for (const rules of [quanRules, flipRules]) for (let n = 0; n < 12; n++) {
+      const pos = rules.replay([]) as unknown as { moves(): string[] } & ReturnType<typeof rules.replay>, moves: string[] = []
+      for (let i = n; !pos.isGameOver(); i = (i * 7 + 3) % 1009) { const l = pos.moves(), m = l[i % l.length]!; rules.push(pos, m); moves.push(m) }
+      const { result } = rules.outcomeOf(pos)!, { moves: r } = await analyseGame(moves, quiet, { book: {}, rules }), last = r.at(-1)!
+      expect(last.winWhite).toBe(result === '1-0' ? 100 : result === '0-1' ? 0 : 50)
+      if (result === (last.color === 'w' ? '1-0' : '0-1')) { expect(last.accuracy).toBe(100); expect(['best', 'great', 'forced']).toContain(last.quality); seen++ }
+      else if (result !== '1/2-1/2') expect(last.evalAfter.cp).toBe(last.color === 'w' ? -1000 : 1000)
+    }
+    expect(seen).toBeGreaterThan(3)
   })
 })

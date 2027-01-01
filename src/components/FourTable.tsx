@@ -4,6 +4,7 @@ import { Bubble } from './Talk'
 import { useSport } from '../lib/sport'
 import { Choice } from './bits'
 import { Garden, type Look, Runner } from './Garden'
+import { TypeMove } from './TypeMove'
 
 export const SEAT_NAMES = ['Xanh', 'Tím', 'Cam', 'Hồng'] as const
 export const LOOKS: readonly Look[] = ['w', 'r', 'b', 'p']
@@ -56,6 +57,7 @@ export function FourTable({ pos, over: ended, bottom, me, names, movable, lastMo
     <div className="play-board">
       <div className="places">{[1, 2, 3].map((n) => { const s = ((bottom + n) % 4) as Seat; return <Place key={s} pos={pos} seat={s} name={names[s]!} mate={teams && me !== null && s === partner(me)} over={over} clock={clock} say={says[s]} /> })}</div>
       <Garden id={`${pos.key()} ${pos.history().length}`} four quarter={bottom} label="Bàn cờ Vượt Tường 4 người" walls={pos.walls()} steps={steps} mine={mine} wallProblem={(w) => pos.wallProblem(w)} lastMove={lastMove} onMove={onMove}
+        type={onMove && !over && <TypeMove pos={pos} mine={mine} example="e2, e3h" onMove={onMove} />}
         pawns={SEATS.filter((s) => !pos.gone(s)).map((s) => ({ look: LOOKS[s]!, cell: pos.cell(s), cheer: over && isGoal(s, pos.yard.cell[s]!) }))}>
         {mine && <p>{pos.history().length < 4 && <>Đích của bạn: hàng <strong className={`ink-${LOOKS[bottom]}`}>{SEAT_NAMES[bottom].toLowerCase()}</strong> trên cùng. </>}
           {pos.left(pos.turn()) ? 'Chạm ô sáng để đi, chạm khe giữa các ô để đặt tường.' : steps.length ? 'Bạn đã hết tường: chạm một ô sáng để đi.' : 'Bạn bị vây kín và hết tường, lượt này được bỏ qua.'}</p>}

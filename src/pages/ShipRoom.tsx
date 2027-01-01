@@ -153,7 +153,7 @@ function Room({ s, at, offline, accept, fail }: { s: ShipRoom; at: number; offli
         {me === null && !laying && <p className="notice">{full ? 'Bạn đang xem ván này. Tàu chưa chìm thì không ai thấy ngoài chủ của nó.' : 'Có một chỗ trống trong phòng này.'}</p>}
         {me === null && over && !full && !door.asking && <><NameField /><button className="btn primary" disabled={busy} onClick={enter}>Vào chơi</button></>}
         {(s.wins[0] > 0 || s.wins[1] > 0) && <section><h2>Tỉ số</h2><ul className="book">{([side, them] as (0 | 1)[]).map((i) => <li key={i}><span>{i === me ? 'Bạn' : nameOf(i)}</span><b>{s.wins[i]}</b></li>)}</ul></section>}
-        {me !== null && <Voice s={s} accept={accept} topic={id} name={s.names[me]} />}
+        {s.voice && me !== null && <Voice s={s} accept={accept} topic={s.voice!} name={s.names[me]} />}
         {me !== null && full && <Talk onSay={(c) => sayIn<ShipRoom>(id, c).then(accept)} />}
         <ShipRules again={s.again} />
         {me !== null && <div className="row">{playing ? <ConfirmButton confirm="Chắc chắn đầu hàng?" disabled={busy} onConfirm={() => void attempt(() => leaveShips(id))}>Đầu hàng</ConfirmButton> : <LeaveRoom s={s} seated others={others} busy={busy} leave={async () => accept(await leaveShips(id))} />}</div>}
